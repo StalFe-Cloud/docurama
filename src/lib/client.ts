@@ -5,9 +5,39 @@
  *
  * Connected to persistent server-side API routes (/api/*).
  * Sends authenticated requests with session credentials and Bearer token.
+ *
+ * The in-browser demo store (src/lib/demo-store.ts) is used only when the
+ * build sets VITE_DEMO_MODE=true. Without that flag a 404 or an unreachable
+ * server surfaces as an error: the client never invents data, and in
+ * particular never reports a demo verification code as attested.
  */
 
 import { demoRequest, DemoError } from "@/lib/demo-store";
+
+/** Build-time opt-in for the client-side demo store. Off unless explicitly "true". */
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+
+function isVerifyPath(path: string): boolean {
+  return path.startsWith("/api/v1/verify/") || path.startsWith("/api/workspace/verify");
+}
+
+function unavailableError(path: string, status: number): ApiError {
+  return new ApiError(
+    isVerifyPath(path)
+      ? "Verification unavailable: the verification service could not be reached. No result can be shown."
+      : "Service unavailable: the server could not be reached.",
+    status,
+  );
+}
+
+async function fromDemoStore<T>(method: string, path: string, body?: unknown): Promise<T> {
+  try {
+    return (await demoRequest(method, path, body)) as T;
+  } catch (demoErr) {
+    if (demoErr instanceof DemoError) throw new ApiError(demoErr.message, demoErr.status);
+    throw demoErr;
+  }
+}
 
 export class ApiError extends Error {
   status: number;
@@ -70,10 +100,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
-      if (res.status === 404) {
-        // Graceful fallback to client-side store when endpoint is not implemented on server
-        return (await demoRequest(method, path, body)) as T;
+      if (res.status === 404 && DEMO_MODE) {
+        // Demo builds only: serve endpoints the server does not implement from the local store.
+        return fromDemoStore<T>(method, path, body);
       }
+      if (res.status === 404 && isVerifyPath(path)) throw unavailableError(path, 404);
       const message = (data && typeof data === "object" && "error" in data)
         ? String(data.error)
         : `Request failed with status ${res.status}`;
@@ -84,14 +115,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch (err) {
     if (err instanceof ApiError) throw err;
 
-    // Graceful fallback to demo store if server is unreachable
-    console.warn(`[API] Server unavailable for ${method} ${path}, checking fallback store...`, err);
-    try {
-      return (await demoRequest(method, path, body)) as T;
-    } catch (demoErr) {
-      if (demoErr instanceof DemoError) throw new ApiError(demoErr.message, demoErr.status);
-      throw demoErr;
+    if (DEMO_MODE) {
+      console.warn(`[API] Server unavailable for ${method} ${path}, using demo store`, err);
+      return fromDemoStore<T>(method, path, body);
     }
+    throw unavailableError(path, 503);
   }
 }
 
