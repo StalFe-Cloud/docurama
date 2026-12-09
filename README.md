@@ -1,3 +1,8 @@
+> [!WARNING]
+> **Prototype UI — not the production Docurama app.** This repository is a Lovable / TanStack Start
+> prototype. Production runs a separate Next.js codebase. Do **not** deploy this app to a public domain.
+> Its client-side demo store (`src/lib/demo-store.ts`) is only enabled by building with `VITE_DEMO_MODE=true`.
+
 # Docurama
 
 **EU-Native, Audit-Grade Electronic Signature & Document Intelligence Platform**
