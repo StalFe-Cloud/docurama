@@ -35,3 +35,7 @@ dist-ssr
 .env.local
 *.db
 *.db-journal
+
+# Local runtime data and the hidden e2e env file
+storage/
+.env.e2e-hidden
