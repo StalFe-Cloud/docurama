@@ -11,34 +11,6 @@ import { Label } from "@/components/ui/label";
 import { ApiError, setSessionToken } from "@/lib/client";
 import { BrandLogo, BRAND_LEGAL_NAME, BRAND_ADDRESS } from "@/components/brand/logo";
 
-/**
- * One-click sign-in for the QA dataset. These are working credentials printed
- * in plain text, so the block is gated behind an explicit opt-in rather than
- * shipped by default: PRODUCTION-PLAN.md carries "demo accounts removed or
- * rotated" as a go-live item, and a login page that advertises a platform
- * administrator password is the sort of thing that survives to production by
- * accident. Unset or "false" in any real deployment.
- *
- * NEXT_PUBLIC_* is inlined at build time, so a production build with the flag
- * unset drops this code path entirely rather than merely hiding it.
- */
-const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
-
-const DEMO_ACCOUNTS = [
-  {
-    label: "Platform Admin - VOIRIA SASU (Docurama)",
-    email: "admin@docurama.eu",
-    password: "StalFe2026!Admin",
-    desc: "Full admin control panel: tenants, compliance, billing, ops",
-  },
-  {
-    label: "Workspace Admin - StålFe",
-    email: "admin@docurama.eu",
-    password: "StalFe2026!Admin",
-    desc: "Enterprise user portal: documents, templates, settings",
-  },
-];
-
 type LoginBody = {
   ok?: boolean;
   error?: string;
@@ -429,31 +401,6 @@ export function SignIn() {
                 Create a free account
               </a>
             </p>
-          )}
-
-          {DEMO_MODE && view === "signin" && !challenge && (
-            <div className="space-y-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Demo accounts - one click to enter
-              </p>
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => {
-                    setEmail(acc.email);
-                    setPassword(acc.password);
-                    setChallenge(null);
-                    login.mutate({ email: acc.email, password: acc.password });
-                  }}
-                  className="w-full rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/50 hover:bg-primary-soft/40 focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  <span className="block text-sm font-medium">{acc.label}</span>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">{acc.desc}</span>
-                  <span className="mt-2 block font-mono text-xs text-muted-foreground">{acc.email} · {acc.password}</span>
-                </button>
-              ))}
-            </div>
           )}
         </main>
       </div>
