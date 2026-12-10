@@ -8,7 +8,7 @@
 
 ## Reporting a Vulnerability
 
-**VOIRIA SASU** takes the security of Docurama and its users seriously.
+**VOIRIA SAS** takes the security of Docurama and its users seriously.
 
 If you discover a security vulnerability, please report it responsibly:
 
@@ -45,4 +45,4 @@ This policy applies to:
 
 ---
 
-*© 2024-2026 VOIRIA SASU · 1 Rue Marguerin, 75014 Paris, France · SIREN 131 914 012*
+*© 2024-2026 VOIRIA SAS · 1 Rue Marguerin, 75014 Paris, France · SIREN 131 914 012*

@@ -19,7 +19,7 @@ export async function seedDatabase() {
   // 1. Create Default Tenant / Workspace
   const tenant = await db.tenant.create({
     data: {
-      name: "VOIRIA SASU (Docurama)",
+      name: "VOIRIA SAS (Docurama)",
       slug: "voiria-docurama",
       planCode: "BUSINESS",
       status: "ACTIVE",

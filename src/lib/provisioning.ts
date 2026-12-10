@@ -1,9 +1,9 @@
 /**
  * Docurama platform provisioning catalog — docurama.eu.
- * Docurama is a flagship product engineered and operated by VOIRIA (VOIRIA SASU).
+ * Docurama is a flagship product engineered and operated by VOIRIA (VOIRIA SAS).
  *
  * Single source of truth for:
- *  - Company identity: VOIRIA SASU, 1 Rue Marguerin, Paris, Île-de-France 75014, France.
+ *  - Company identity: VOIRIA SAS, 1 Rue Marguerin, Paris, Île-de-France 75014, France.
  *    SIREN 131 914 012, SIRET 131 914 012 00011, RCS Paris, VAT FR90131914012.
  *  - The 12 role-based email addresses (transactional, business, legal/privacy,
  *    RFC 5321/2142 standards) with mailbox vs alias semantics.
@@ -36,7 +36,7 @@ export interface CompanyIdentity {
 }
 
 export const COMPANY: CompanyIdentity = {
-  legalName: "VOIRIA SASU",
+  legalName: "VOIRIA SAS",
   productName: "Docurama",
   productRelationship: "Docurama is a product of VOIRIA",
   address: "1 Rue Marguerin, 75014 Paris, France",
@@ -46,7 +46,7 @@ export const COMPANY: CompanyIdentity = {
   siret: "131 914 012 00011",
   rcs: "Paris",
   vatNumber: "FR90131914012",
-  shareCapital: "Société par Actions Simplifiée Unipersonnelle (SASU)",
+  shareCapital: "3 786,00 € (fixed)",
   dpoEmail: "legal@voiria.com",
   legalEmail: "legal@voiria.com",
   securityEmail: "technology@voiria.com",

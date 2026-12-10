@@ -7,7 +7,7 @@
 
 **EU-Native, Audit-Grade Electronic Signature & Document Intelligence Platform**
 
-> **Docurama** is engineered and operated by **VOIRIA** (**VOIRIA SASU** · 1 Rue Marguerin, 75014 Paris, France · SIREN 131 914 012 · R.C.S. Paris · TVA FR90131914012)  
+> **Docurama** is engineered and operated by **VOIRIA** (**VOIRIA SAS** · 1 Rue Marguerin, 75014 Paris, France · SIREN 131 914 012 · R.C.S. Paris · TVA FR90131914012)  
 > **Jurisdiction:** French Republic & European Union Law · **Data Residency:** Paris, France (EU-West)  
 > **Cryptographic Standards:** PAdES (ETSI EN 319 142-1/-2), RFC 3161 TSA, SHA-256, RSA-2048/4096  
 > **Compliance Frameworks:** eIDAS (Regulation EU 910/2014), GDPR (Regulation EU 2016/679), FDA 21 CFR Part 11
@@ -103,4 +103,4 @@ npx nitro deploy --prebuilt
 
 ---
 
-*© 2024–2026 VOIRIA SASU (Docurama is a product of VOIRIA) · 1 Rue Marguerin, 75014 Paris, France · SIREN 131 914 012 · All rights reserved.*
+*© 2024–2026 VOIRIA SAS (Docurama is a product of VOIRIA) · 1 Rue Marguerin, 75014 Paris, France · SIREN 131 914 012 · All rights reserved.*

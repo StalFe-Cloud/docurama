@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 export const BRAND_NAME = "Docurama";
 export const BRAND_COMPANY = "VOIRIA";
-export const BRAND_LEGAL_NAME = "VOIRIA SASU";
+export const BRAND_LEGAL_NAME = "VOIRIA SAS";
 export const BRAND_PRODUCT_NOTICE = "Docurama is a product of VOIRIA";
 export const BRAND_ADDRESS = "1 Rue Marguerin, 75014 Paris, France";
 export const BRAND_SIREN = "131 914 012";
