@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "18 September 2026";
+const UPDATED = "11 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -84,7 +84,8 @@ export default function PrivacyPage() {
                 <p className="font-medium">Transactional email records</p>
                 <p className="mt-1 text-muted-foreground">
                   A ledger of system emails (verification, invitations, signing links, reminders)
-                  including recipient address and message content, kept as proof of dispatch.
+                  kept as proof of dispatch: recipient address, subject and delivery status. The
+                  message content, which can include signing links, is cleared 90 days after sending.
                   Basis: contract performance (Art. 6(1)(b)).
                 </p>
               </div>
@@ -141,12 +142,41 @@ export default function PrivacyPage() {
           <section>
             <h2 className="text-lg font-semibold tracking-tight">6. Retention</h2>
             <p className="mt-3">
-              Documents and their audit trails are kept for the life of the workspace under the
-              retention policy configured by the organization, and are deleted when a workspace is
-              deleted or a document is erased on request, except where a legal hold applies.
-              Sessions expire after 7 days. Email verification tokens expire after 24 hours.
-              Account data is deleted when the account is closed, subject to the same legal-hold
-              exceptions and invoicing retention duties under French commercial law.
+              Docurama delivers signed documents to the people who signed them rather than keeping
+              them. Each document has two kinds of data, kept for different periods. The workspace
+              that sends a document chooses the periods within the limits below, in Settings, Data
+              &amp; retention; the defaults are shown.
+            </p>
+            <ul className="mt-3 list-disc space-y-1.5 pl-5">
+              <li>
+                <span className="font-medium text-foreground">Files</span> (the uploaded document, its page
+                previews, the signed document, the signature certificate and drawn signatures): deleted
+                7 days after the document is signed by everyone (from 1 day up to 90 days, 1 year or
+                10 years depending on the plan; the Enterprise plan can keep them until deleted), and 7
+                days after a document is declined, voided or expires (1 to 30 days). Every party receives
+                the signed document and its certificate by email when signing completes. Uploads never
+                sent for signature are deleted after 24 hours.
+              </li>
+              <li>
+                <span className="font-medium text-foreground">Evidence record</span> (title, parties, audit
+                trail with times and IP addresses, entered values, seal): kept 10 years after signing (5
+                or 10 years), or 1 year for a document that was not signed (1 to 5 years), then
+                anonymised. Anonymisation removes names, email addresses, IP addresses, entered values and
+                the title; the verification code, dates, fingerprints and the seal remain, so a signed
+                document stays verifiable.
+              </li>
+              <li>Documents awaiting signature expire at their signing deadline, 30 days after sending by default (1 to 120 days).</li>
+              <li>One-time signing codes are deleted 30 days after the document is completed or ends.</li>
+              <li>Message content in the email ledger is cleared 90 days after sending.</li>
+              <li>A legal hold placed by a workspace or by us pauses deletion and anonymisation within its scope.</li>
+              <li>Deleted data leaves our encrypted backups within 30 days.</li>
+            </ul>
+            <p className="mt-3">
+              Documents and evidence records are also deleted when a workspace is deleted or a document
+              is erased on request, except where a legal hold applies. Sessions expire after 7 days.
+              Email verification tokens expire after 24 hours. Account data is deleted when the
+              account is closed, subject to the same legal-hold exceptions and invoicing retention
+              duties under French commercial law.
             </p>
           </section>
 

@@ -1,29 +1,39 @@
 /**
- * The sealed PDF: the document everyone signed, as one self-verifying file.
+ * The sealed files of a completed envelope: the signed document and, as a
+ * separate file, its signature certificate.
  *
  * Built once, right after sealing (and lazily on first download if that
- * failed): the uploaded PDF with every adopted signature and filled value
- * stamped where the sender placed it, plus a signature-certificate page (who
- * signed when and how, the seal digest, the timestamp and a QR code to the
- * public verification page). The whole file is then signed with PAdES by the
- * workspace seal identity (src/lib/seal-identity.ts), with an RFC 3161
- * signature timestamp from the workspace's TSA (src/lib/tsa.ts).
+ * failed):
+ *   - the signed document: the uploaded PDF (or the template's contract text,
+ *     typeset) with every adopted signature and filled value stamped where the
+ *     sender placed it;
+ *   - the signature certificate: who took part and how they proved who they
+ *     were, the event timeline, the fingerprints of the original and of the
+ *     signed document, the seal digest and timestamp, a QR code to the public
+ *     verification page, and the canonical seal manifest and timestamp token
+ *     as attached files, so it verifies offline after the files are deleted.
+ * Each is signed with PAdES by the workspace seal identity
+ * (src/lib/seal-identity.ts), with an RFC 3161 signature timestamp from the
+ * workspace's TSA (src/lib/tsa.ts). Envelopes sealed before the split keep
+ * one file whose last page is the certificate (certificateKey "EMBEDDED").
  *
  * The original upload is untouched and stays the fingerprint the seal binds
- * (src/lib/seal.ts); the sealed PDF is a derived artefact whose own signature
- * protects it, and whose hash is recorded on the envelope and in its ledger.
+ * (src/lib/seal.ts); the files are derived artefacts whose own signatures
+ * protect them, and whose hashes are recorded on the envelope and in its ledger.
+ * They are delivered to every party by email at completion and deleted from
+ * storage under the workspace's retention policy (src/lib/lifecycle.ts).
  *
- * Long-term upkeep (maintainSealedPdfs, run by the background worker): a file
- * that stayed at B-T or B-LT because a proof was unobtainable is retried with
- * backoff for 30 days, and a B-LTA file gets a new archive timestamp a year
- * before its TSA certificate expires. Each update appends to the file, so an
- * earlier copy is a prefix of the current one; its fingerprint is kept in
- * signedPdfRevisions so copies downloaded before still verify.
+ * Long-term upkeep (maintainSealedPdfs, run by the background worker, while the
+ * signed document is stored): a file that stayed at B-T or B-LT because a proof
+ * was unobtainable is retried with backoff for 30 days, and a B-LTA file gets a
+ * new archive timestamp a year before its TSA certificate expires. Each update
+ * appends to the file, so an earlier copy is a prefix of the current one; its
+ * fingerprint is kept in signedPdfRevisions so copies downloaded before still verify.
  */
 import QRCode from "qrcode";
 import { PDFDocument, StandardFonts, degrees, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { db } from "@/lib/db";
-import { readSealedPdf, readStoredBytes, storeSealedPdf } from "@/lib/document-store";
+import { deleteSealedPdf, readSealedPdf, readStoredBytes, storeSealedPdf } from "@/lib/document-store";
 import { addSignaturePlaceholder, signPdf } from "@/lib/pades";
 import { getSealIdentity } from "@/lib/seal-identity";
 import { assignedTsa } from "@/lib/tsa";
@@ -202,92 +212,201 @@ async function kitFor(pdf: PDFDocument): Promise<Kit> {
   return { pdf, fonts: { script, body, bold, italic, boldItalic, mono }, imageFor };
 }
 
-/** The signature-certificate page, then the (invisible) signature field on it. */
-async function finishSealedPdf(kit: Kit, input: SealedPdfBase): Promise<Uint8Array> {
-  const { pdf, fonts: { script, body, bold, mono }, imageFor } = kit;
-  const page = pdf.addPage([595.28, 841.89]);
-  const M = 48;
-  const W = 595.28 - M * 2;
-  let y = 841.89 - M;
+/** The signed document: the stamped pages, with an invisible PAdES signature field on the last one. */
+async function finishSignedDocument(kit: Kit, input: SealedPdfBase): Promise<Uint8Array> {
+  const { pdf } = kit;
+  const pages = pdf.getPages();
+  addSignaturePlaceholder(pdf, pages[pages.length - 1], {
+    name: input.identity.label,
+    reason: `Sealed by Docurama after all signers completed (${input.code})`,
+    location: input.tenantName,
+    contactInfo: publicVerifyUrl(input.code),
+    signingTime: input.sealedAt,
+  });
+  return pdf.save({ useObjectStreams: false, updateFieldAppearances: false });
+}
+
+/* ── The signature certificate: a separate, signed PDF ─────────────────────── */
+
+export type CertificateRecipient = {
+  order: number; step?: number; name: string; email: string; role: string; status: string;
+  /** How the person proved who they were, as recorded at signing (e.g. "signing link + email code"). */
+  verification: string | null;
+  signedAt: Date | null; method: string | null; image: string | null;
+};
+
+export type CertificateInput = Omit<SealedPdfBase, "signers" | "fields"> & {
+  sentAt: Date;
+  /** The signed document this certificate belongs to (null: no document, e.g. a legacy template envelope). */
+  signedDocument: { sha256: string; bytes: number; pages: number; filename: string } | null;
+  recipients: CertificateRecipient[];
+  events: { at: Date; actor: string; action: string; detail: string | null }[];
+  /** Signing order, when recorded (e.g. "One after another"). */
+  routing?: string | null;
+  consent?: { version: string; digest: string } | null;
+  /** Canonical seal manifest (SHA-256 = seal digest) and the RFC 3161 token over it, embedded as files. */
+  manifestJson: string | null;
+  timestampToken: string | null;
+};
+
+const ROLE_LABEL: Record<string, string> = { SIGNER: "Signer", APPROVER: "Approver", CC: "Copy" };
+const STATUS_LABEL: Record<string, string> = { SIGNED: "Signed", APPROVED: "Approved", DECLINED: "Declined", SKIPPED: "Not needed", PENDING: "Did not act", DELIVERED: "Did not act", WAITING: "Did not act" };
+
+/**
+ * The certificate as its own document: who took part and how they proved who
+ * they were, the full event timeline, the fingerprints of the original and of
+ * the signed document, and the seal. The canonical seal manifest and its
+ * timestamp token travel inside it as attached files, so the seal can be
+ * checked offline long after Docurama has deleted the files.
+ */
+export async function composeCertificatePdf(input: CertificateInput): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create();
+  pdf.setTitle(`Signature certificate ${input.code}`);
+  pdf.setSubject(input.title);
+  pdf.setProducer("Docurama");
+  pdf.setCreator("Docurama");
+  pdf.setCreationDate(input.sealedAt);
+  pdf.setModificationDate(input.sealedAt);
+  const kit = await kitFor(pdf);
+  const { fonts: { script, body, bold, mono }, imageFor } = kit;
+  const [PW, PH, M] = [595.28, 841.89, 48];
+  const W = PW - M * 2;
+  const pages: PDFPage[] = [];
+  let page!: PDFPage;
+  let y = 0;
+  const newPage = () => {
+    page = pdf.addPage([PW, PH]);
+    pages.push(page);
+    y = PH - M;
+    if (pages.length > 1) {
+      text(`Signature certificate · ${input.code} (continued)`, { size: 8.5, color: MUTED });
+      y -= 18;
+    }
+  };
   const text = (t: string, o: { x?: number; size?: number; font?: PDFFont; color?: ReturnType<typeof rgb> } = {}) => {
     const font = o.font ?? body;
     page.drawText(safe(font, t), { x: o.x ?? M, y, size: o.size ?? 9, font, color: o.color ?? TEXT });
   };
+  const ensure = (needed: number) => { if (y - needed < M + 28) newPage(); };
   const rule = () => { page.drawLine({ start: { x: M, y }, end: { x: M + W, y }, thickness: 0.6, color: RULE }); };
+  const heading = (t: string) => { ensure(40); y -= 6; rule(); y -= 18; text(t, { size: 11, font: bold }); y -= 16; };
+  const fact = (k: string, v: string, labelWidth = 140) => {
+    const font = /^[0-9a-f]{64}$/.test(v) ? mono : body;
+    const size = font === mono ? 7.6 : 9;
+    const lines = font === mono ? [v] : wrap(body, safe(body, v), size, W - labelWidth);
+    ensure(lines.length * 12 + 2);
+    text(k, { size: 8.5, color: MUTED });
+    for (const line of lines) { text(line, { x: M + labelWidth, size, font }); y -= 12; }
+  };
 
+  newPage();
   text("Signature certificate", { size: 18, font: bold });
   text("Docurama", { x: M + W - bold.widthOfTextAtSize("Docurama", 12), size: 12, font: bold, color: ACCENT });
-  y -= 16;
-  text("This page is part of the sealed document and is covered by its digital signature.", { size: 8.5, color: MUTED });
-  y -= 14; rule(); y -= 20;
-
-  for (const line of wrap(bold, safe(bold, input.title), 13, W).slice(0, 3)) { text(line, { size: 13, font: bold }); y -= 17; }
-  y -= 2;
-  const facts: [string, string][] = [
-    ["Organization", input.tenantName],
-    ["Verification code", input.code],
-    ["Sealed", fmtUtc(input.sealedAt)],
-    ["Digitally signed by", `${input.identity.label} (${input.identity.selfSigned ? "self-signed" : `issued by ${input.identity.issuer}`})`],
-  ];
-  for (const [k, v] of facts) {
-    text(k, { size: 8.5, color: MUTED });
-    for (const line of wrap(body, safe(body, v), 9.5, W - 130).slice(0, 2)) { text(line, { x: M + 130, size: 9.5 }); y -= 13; }
-  }
-  y -= 8; rule(); y -= 18;
-
-  text("Signers", { size: 11, font: bold }); y -= 16;
-  for (const s of [...input.signers].sort((a, b) => a.order - b.order)) {
-    text(`${s.order}.`, { size: 9.5, font: bold, color: MUTED });
-    text(s.name, { x: M + 18, size: 10, font: bold });
-    text(s.signedAt ? fmtUtc(s.signedAt) : "not signed", { x: M + W - 150, size: 9 });
-    y -= 12;
-    text(s.email, { x: M + 18, size: 8.5, color: MUTED });
-    text(METHOD_LABEL[s.method ?? "type"] ?? "Typed signature", { x: M + W - 150, size: 8.5, color: MUTED });
-    y -= 8;
-    const img = await imageFor(s.image);
-    if (img) {
-      const h = 26, w = Math.min(140, (img.width / img.height) * h);
-      page.drawImage(img, { x: M + 18, y: y - h, width: w, height: h });
-      y -= h + 6;
-    } else if (s.signedAt) {
-      const t = safe(script, s.name);
-      page.drawText(t, { x: M + 18, y: y - 18, size: fitSize(script, t, 200, 18), font: script, color: INK });
-      y -= 28;
-    }
-    y -= 12;
-    if (y < 260) break;
-  }
-  y -= 4; rule(); y -= 18;
-
-  text("Evidence", { size: 11, font: bold }); y -= 16;
-  const evidence: [string, string][] = [
-    ["Seal digest (SHA-256)", input.sealDigest],
-    [input.documentLabel, input.documentSha256],
-    ["Seal timestamp", input.manifestTimestamp ? `RFC 3161, ${fmtUtc(input.manifestTimestamp.at)}, ${input.manifestTimestamp.tsa}` : "none"],
-  ];
-  for (const [k, v] of evidence) {
-    text(k, { size: 8.5, color: MUTED });
-    const font = /^[0-9a-f]{64}$/.test(v) ? mono : body;
-    text(v, { x: M + 150, size: font === mono ? 7.6 : 8.5, font });
-    y -= 14;
-  }
-
-  // QR code to the public verification page.
-  const url = publicVerifyUrl(input.code);
-  const qr = await pdf.embedPng(await QRCode.toBuffer(url, { type: "png", margin: 1, width: 300, errorCorrectionLevel: "M" }));
-  const qrSize = 92;
-  page.drawImage(qr, { x: M + W - qrSize, y: M + 44, width: qrSize, height: qrSize });
-  y = M + 118;
-  text("Verify this document", { size: 10, font: bold }); y -= 14;
-  for (const line of wrap(body, `Scan the code or open ${url}. Your PDF reader's signature panel also shows whether any byte changed after sealing.`, 8.5, W - qrSize - 16)) {
+  y -= 15;
+  for (const line of wrap(body, "A separate document that belongs with the signed document. It is digitally signed, and it carries the seal's manifest and timestamp as attached files, so it can be verified even after the files are deleted from Docurama.", 8.5, W)) {
     text(line, { size: 8.5, color: MUTED }); y -= 11;
   }
-  y = M + 20;
-  text(`Docurama by VOIRIA SAS, 1 Rue Marguerin, 75014 Paris, France. Seal format docurama-seal/2, PDF signature PAdES (ETSI EN 319 142).`, { size: 6.5, color: MUTED });
+  y -= 6; rule(); y -= 20;
+  for (const line of wrap(bold, safe(bold, input.title), 13, W).slice(0, 3)) { text(line, { size: 13, font: bold }); y -= 17; }
+  y -= 2;
+  fact("Organization", input.tenantName);
+  fact("Verification code", input.code);
+  fact("Sent", fmtUtc(input.sentAt));
+  fact("Completed and sealed", fmtUtc(input.sealedAt));
+  if (input.routing) fact("Signing order", input.routing);
+  if (input.consent) fact("Electronic signature terms", `${input.consent.version} (SHA-256 ${input.consent.digest.slice(0, 16)}...)`);
+  fact("Certificate signed by", `${input.identity.label} (${input.identity.selfSigned ? "self-signed" : `issued by ${input.identity.issuer}`})`);
 
-  addSignaturePlaceholder(pdf, page, {
+  heading("Documents");
+  fact(input.documentLabel.replace(/ \(SHA-256\)$/, ""), input.documentSha256);
+  if (input.signedDocument) {
+    fact("Signed document", `${input.signedDocument.filename} · ${input.signedDocument.pages} page(s) · ${input.signedDocument.bytes.toLocaleString("en-US")} bytes`);
+    fact("Signed document SHA-256", input.signedDocument.sha256);
+  }
+
+  heading("Participants");
+  const sorted = [...input.recipients].sort((a, b) => (a.step ?? a.order) - (b.step ?? b.order) || a.order - b.order);
+  for (const r of sorted) {
+    const img = await imageFor(r.image);
+    const needed = 44 + (img || (r.signedAt && r.role === "SIGNER") ? 34 : 0);
+    ensure(needed);
+    text(`${r.step ? `Step ${r.step}` : `${r.order}.`}`, { size: 8.5, font: bold, color: MUTED });
+    text(r.name, { x: M + 46, size: 10, font: bold });
+    const state = `${ROLE_LABEL[r.role] ?? r.role} · ${STATUS_LABEL[r.status] ?? r.status}`;
+    text(state, { x: M + W - body.widthOfTextAtSize(safe(body, state), 8.5), size: 8.5, color: MUTED });
+    y -= 12;
+    text(r.email, { x: M + 46, size: 8.5, color: MUTED });
+    if (r.signedAt) {
+      const when = fmtUtc(r.signedAt);
+      text(when, { x: M + W - body.widthOfTextAtSize(when, 8.5), size: 8.5 });
+    }
+    y -= 12;
+    const how = [r.verification ? `Verified by ${r.verification}` : null, r.role === "SIGNER" && r.signedAt ? METHOD_LABEL[r.method ?? "type"] ?? "Typed signature" : null].filter(Boolean).join(" · ");
+    if (how) { text(how, { x: M + 46, size: 8.5, color: MUTED }); y -= 6; }
+    if (img) {
+      const h = 26, w = Math.min(140, (img.width / img.height) * h);
+      page.drawImage(img, { x: M + 46, y: y - h, width: w, height: h });
+      y -= h + 4;
+    } else if (r.signedAt && r.role === "SIGNER") {
+      const t = safe(script, r.name);
+      page.drawText(t, { x: M + 46, y: y - 18, size: fitSize(script, t, 200, 18), font: script, color: INK });
+      y -= 24;
+    }
+    y -= 12;
+  }
+
+  heading("Seal");
+  fact("Seal digest (SHA-256)", input.sealDigest);
+  fact("Seal timestamp", input.manifestTimestamp ? `RFC 3161, ${fmtUtc(input.manifestTimestamp.at)}, ${input.manifestTimestamp.tsa}` : "none");
+  fact("Attached files", input.manifestJson
+    ? `seal-manifest.json (its SHA-256 is the seal digest)${input.timestampToken ? " and seal-timestamp.tsr (the RFC 3161 token over it)" : ""}`
+    : "none (seal made before manifests were stored)");
+
+  heading("Event timeline");
+  for (const ev of input.events) {
+    const detail = ev.detail ? safe(body, ev.detail) : "";
+    const lines = detail ? wrap(body, detail, 7.5, W - 150) : [];
+    ensure(12 + Math.min(lines.length, 6) * 9.5);
+    text(fmtUtc(ev.at), { size: 7.5, color: MUTED });
+    text(`${ev.action.replace(/_/g, " ").toLowerCase()} · ${ev.actor}`, { x: M + 150, size: 8, font: bold });
+    y -= 10;
+    for (const line of lines.slice(0, 6)) { text(line, { x: M + 150, size: 7.5, color: MUTED }); y -= 9.5; }
+    y -= 3;
+  }
+
+  // Verification: QR code to the public page.
+  const url = publicVerifyUrl(input.code);
+  const qr = await pdf.embedPng(await QRCode.toBuffer(url, { type: "png", margin: 1, width: 300, errorCorrectionLevel: "M" }));
+  const qrSize = 84;
+  ensure(qrSize + 24);
+  y -= 8; rule(); y -= 16;
+  const qrTop = y;
+  text("Verify", { size: 10, font: bold }); y -= 14;
+  for (const line of wrap(body, `Scan the code or open ${url}. To check a file you received, upload it on that page: the signed document's SHA-256 above must match, and your PDF reader's signature panel shows whether any byte changed after sealing. This certificate also verifies on its own: its attached manifest hashes to the seal digest, and the timestamp token proves when the seal was made.`, 8, W - qrSize - 16)) {
+    text(line, { size: 8, color: MUTED }); y -= 10.5;
+  }
+  page.drawImage(qr, { x: M + W - qrSize, y: qrTop - qrSize + 8, width: qrSize, height: qrSize });
+
+  pages.forEach((p, i) => {
+    const footer = `Docurama by VOIRIA SAS, 1 Rue Marguerin, 75014 Paris, France · PDF signature PAdES (ETSI EN 319 142) · page ${i + 1} of ${pages.length}`;
+    p.drawText(safe(body, footer), { x: M, y: M / 2, size: 6.5, font: body, color: MUTED });
+  });
+
+  if (input.manifestJson) {
+    await pdf.attach(Buffer.from(input.manifestJson, "utf8"), "seal-manifest.json", {
+      mimeType: "application/json", description: `Canonical seal manifest of ${input.code}; its SHA-256 is the seal digest`,
+      creationDate: input.sealedAt, modificationDate: input.sealedAt,
+    });
+  }
+  if (input.timestampToken) {
+    await pdf.attach(Buffer.from(input.timestampToken, "base64"), "seal-timestamp.tsr", {
+      mimeType: "application/timestamp-reply", description: "RFC 3161 TimeStampToken over seal-manifest.json",
+      creationDate: input.sealedAt, modificationDate: input.sealedAt,
+    });
+  }
+  addSignaturePlaceholder(pdf, pages[0], {
     name: input.identity.label,
-    reason: `Sealed by Docurama after all signers completed (${input.code})`,
+    reason: `Signature certificate for ${input.code}, issued by Docurama`,
     location: input.tenantName,
     contactInfo: url,
     signingTime: input.sealedAt,
@@ -295,7 +414,7 @@ async function finishSealedPdf(kit: Kit, input: SealedPdfBase): Promise<Uint8Arr
   return pdf.save({ useObjectStreams: false, updateFieldAppearances: false });
 }
 
-/** Uploaded PDF: stamp every placed value, then the certificate page. */
+/** Uploaded PDF: stamp every placed value where the sender placed it. */
 export async function composeSealedPdf(input: SealedPdfInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(input.original, { updateMetadata: false });
   const kit = await kitFor(pdf);
@@ -314,7 +433,7 @@ export async function composeSealedPdf(input: SealedPdfInput): Promise<Uint8Arra
       caption: isSignature ? `Docurama ${input.code}${signer?.signedAt ? ` · ${fmtUtc(signer.signedAt)}` : ""}` : undefined,
     }, kit.fonts);
   }
-  return finishSealedPdf(kit, { ...input, documentLabel: "Original document (SHA-256)" });
+  return finishSignedDocument(kit, { ...input, documentLabel: "Original document (SHA-256)" });
 }
 
 /* ── Template envelopes: the contract text as sent, typeset ────────────────── */
@@ -364,7 +483,7 @@ export type SealedTextInput = Omit<SealedPdfBase, "documentLabel"> & { contractT
 /**
  * Template envelope: the contract text exactly as sent, typeset on A4 pages,
  * then a signatures section (each adopted signature and the values each
- * signer entered), then the certificate page.
+ * signer entered). The certificate is a separate file (composeCertificatePdf).
  */
 export async function composeTemplateSealedPdf(input: SealedTextInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
@@ -467,30 +586,113 @@ export async function composeTemplateSealedPdf(input: SealedTextInput): Promise<
   // Page numbers on the contract pages.
   const pages = pdf.getPages();
   pages.forEach((p, i) => {
-    const label = `${input.code} · page ${i + 1} of ${pages.length + 1}`;
+    const label = `${input.code} · page ${i + 1} of ${pages.length}`;
     p.drawText(label, { x: PW - M - fonts.body.widthOfTextAtSize(label, 7), y: M / 2, size: 7, font: fonts.body, color: MUTED });
   });
 
-  return finishSealedPdf(kit, { ...input, documentLabel: "Contract text as sent (SHA-256)" });
+  return finishSignedDocument(kit, { ...input, documentLabel: "Contract text as sent (SHA-256)" });
 }
 
 export type SealPdfOutcome =
-  | { status: "SIGNED"; level: string; sha256: string }
+  | { status: "SIGNED"; level: string; sha256: string; certificate: { sha256: string; level: string } | null }
   | { status: "ALREADY" }
   | { status: "SKIPPED"; reason: string }
   | { status: "FAILED"; reason: string };
 
+/** Legacy marker (set by the 20261211 migration): the certificate is the last page of the signed PDF. */
+export const EMBEDDED_CERTIFICATE = "EMBEDDED";
+
+const host = (u: string) => { try { return new URL(u).host; } catch { return u; } };
+
+type Identity = Awaited<ReturnType<typeof getSealIdentity>>;
+
+/** PAdES-sign, then raise B-T to B-LT and B-LTA when every proof is obtainable. */
+async function signLongTerm(prepared: Uint8Array, identity: Identity, tsaUrl: string | null) {
+  const signed = await signPdf(prepared, identity, { tsaUrl });
+  let pdf = signed.pdf;
+  let level: string = signed.level;
+  let note = "";
+  let archiveExpires: Date | null = null;
+  if (signed.level === "PAdES-B-T" && tsaUrl) {
+    const ltv = await extendToLongTerm(signed.pdf, { signerCms: signed.cms, extraCerts: identity.chainPems.map(pemToDer), tsaUrl });
+    pdf = ltv.pdf;
+    level = ltv.level;
+    archiveExpires = ltv.archiveExpires;
+    note = ltv.level === "PAdES-B-T"
+      ? `; not raised to B-LT: ${ltv.notes.join("; ").slice(0, 300)}`
+      : `; validation data: ${ltv.validation.certs} certificate(s), ${ltv.validation.ocsps} OCSP response(s), ${ltv.validation.crls} CRL(s)` +
+        (ltv.archiveTimestamp ? `; archive timestamp ${ltv.archiveTimestamp.toISOString()}` : `; ${ltv.notes.join("; ").slice(0, 200)}`);
+  }
+  const stamp = signed.timestamp ? `; signature timestamp ${host(signed.timestamp.tsaUrl)} ${signed.timestamp.genTime.toISOString()}`
+    : signed.timestampError ? `; no signature timestamp: ${signed.timestampError.slice(0, 160)}` : "";
+  return { pdf: Buffer.from(pdf), level, archiveExpires, note: stamp + note };
+}
+
+const envelopeForPdf = (envelopeId: string) => db.envelope.findUnique({
+  where: { id: envelopeId },
+  include: { document: true, recipients: true, events: { orderBy: { at: "asc" } }, tenant: { select: { name: true } } },
+});
+type PdfEnvelope = NonNullable<Awaited<ReturnType<typeof envelopeForPdf>>>;
+
+function baseFilename(e: { title: string; document?: { filename: string } | null }): string {
+  return (e.document?.filename || e.title).replace(/\.pdf$/i, "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "_").trim().slice(0, 100) || "document";
+}
+export const signedDocumentFilename = (e: { title: string; publicCode: string; document?: { filename: string } | null }) => `${baseFilename(e)} (signed ${e.publicCode}).pdf`;
+export const certificateFilename = (e: { title: string; publicCode: string; document?: { filename: string } | null }) => `${baseFilename(e)} (signature certificate ${e.publicCode}).pdf`;
+
+function sealIdentityFacts(identity: Identity) {
+  return { label: identity.label, issuer: identity.issuer.replace(/^.*?CN=([^,]+).*$/, "$1"), selfSigned: identity.selfSigned };
+}
+
+/** "via signing link + email code (" in the SIGNED event, which records what actually happened. */
+function realizedVerification(e: PdfEnvelope, r: PdfEnvelope["recipients"][number]): string | null {
+  const ev = e.events.find((x) => (x.action === "SIGNED" || x.action === "APPROVED") && x.detail?.includes(`<${r.email}>`));
+  const m = ev?.detail ? /\bvia (.+?) \(/.exec(ev.detail) : null;
+  return m ? m[1] : null;
+}
+
+function parseConsent(snapshot: string | null): { version: string; digest: string } | null {
+  try {
+    const c = snapshot ? JSON.parse(snapshot) : null;
+    return c && typeof c.version === "string" && typeof c.digest === "string" ? { version: c.version, digest: c.digest } : null;
+  } catch { return null; }
+}
+
+const ROUTING_LABEL: Record<string, string> = { PARALLEL: "Everyone at once", SEQUENTIAL: "One after another", STEPS: "Custom steps" };
+
+/** The certificate for an envelope whose signed document is (or is not) stored. */
+async function buildCertificate(e: PdfEnvelope, identity: Identity, signedDocument: CertificateInput["signedDocument"]): Promise<Uint8Array> {
+  const documentSha256 = e.document?.sha256 ?? (e.contractText ? createHash("sha256").update(e.contractText, "utf8").digest("hex") : e.sha256!);
+  const routing = (e as { routing?: string | null }).routing ?? null;
+  return composeCertificatePdf({
+    code: e.publicCode, title: e.title, tenantName: e.tenant.name,
+    sealedAt: e.sealedAt!, sentAt: e.createdAt, sealDigest: e.sha256!,
+    documentSha256, documentLabel: e.document ? "Original document (SHA-256)" : "Contract text as sent (SHA-256)",
+    manifestTimestamp: e.sealTimestampAt && e.sealTimestampTsa ? { at: e.sealTimestampAt, tsa: host(e.sealTimestampTsa) } : null,
+    identity: sealIdentityFacts(identity),
+    signedDocument,
+    recipients: e.recipients.map((r) => ({
+      order: r.order, step: (r as { step?: number }).step, name: r.name, email: r.email, role: r.role, status: r.status,
+      verification: realizedVerification(e, r), signedAt: r.signedAt, method: r.signatureMethod, image: r.signatureImage,
+    })),
+    events: e.events.filter((ev) => ev.at.getTime() <= e.sealedAt!.getTime() + 1000).map((ev) => ({ at: ev.at, actor: ev.actor, action: ev.action, detail: ev.detail })),
+    routing: routing ? ROUTING_LABEL[routing] ?? routing : null,
+    consent: parseConsent(e.consentSnapshot),
+    manifestJson: e.sealManifest, timestampToken: e.sealTimestamp,
+  });
+}
+
 /**
- * Produce and store the sealed PDF of a sealed envelope. Idempotent; never
- * throws (the seal already exists; this adds the signed copy).
+ * Produce and store the two files of a sealed envelope: the signed document
+ * and its signature certificate. Idempotent; never throws (the seal already
+ * exists; this adds the files). A certificate that failed alone is produced
+ * on its own next time.
  */
 export async function sealEnvelopePdf(envelopeId: string): Promise<SealPdfOutcome> {
-  const e = await db.envelope.findUnique({
-    where: { id: envelopeId },
-    include: { document: true, recipients: true, tenant: { select: { name: true } } },
-  });
+  const e = await envelopeForPdf(envelopeId);
   if (!e || !e.sealedAt || !e.sha256 || e.status !== "COMPLETED") return { status: "SKIPPED", reason: "not sealed" };
-  if (e.signedPdfKey) return { status: "ALREADY" };
+  if (e.filesDeletedAt) return { status: "SKIPPED", reason: "files deleted under the retention policy" };
+  if (e.signedPdfKey && e.certificateKey) return { status: "ALREADY" };
   // A template envelope is typeset from its text snapshot; one sent before
   // snapshots existed has no reliable text (the template may have changed).
   if (!e.document && !e.contractText) return { status: "SKIPPED", reason: "no uploaded PDF and no contract text snapshot" };
@@ -498,70 +700,94 @@ export async function sealEnvelopePdf(envelopeId: string): Promise<SealPdfOutcom
   try {
     const identity = await getSealIdentity(e.tenantId);
     const tsa = await assignedTsa(e.tenantId);
-    let fields: SealedPdfInput["fields"] = [];
-    try { fields = e.fields ? JSON.parse(e.fields) : []; } catch { fields = []; }
-    const host = (u: string) => { try { return new URL(u).host; } catch { return u; } };
-
-    const common = {
-      code: e.publicCode, title: e.title, tenantName: e.tenant.name,
-      sealedAt: e.sealedAt, sealDigest: e.sha256,
-      manifestTimestamp: e.sealTimestampAt && e.sealTimestampTsa ? { at: e.sealTimestampAt, tsa: host(e.sealTimestampTsa) } : null,
-      identity: { label: identity.label, issuer: identity.issuer.replace(/^.*?CN=([^,]+).*$/, "$1"), selfSigned: identity.selfSigned },
-      signers: e.recipients.filter((r) => r.role === "SIGNER").map((r) => ({
-        order: r.order, name: r.name, email: r.email, signedAt: r.signedAt,
-        method: r.signatureMethod, font: r.signatureFont, image: r.signatureImage,
-      })),
-      fields: Array.isArray(fields) ? fields.filter((f) => f && typeof f.id === "string") : [],
-    };
-    let prepared: Uint8Array;
-    if (e.document) {
-      const original = await readStoredBytes(e.document.storageKey);
-      if (createHash("sha256").update(original).digest("hex") !== e.document.sha256) {
-        throw new Error("the stored file no longer matches its upload fingerprint");
-      }
-      prepared = await composeSealedPdf({ ...common, original, documentSha256: e.document.sha256 });
-    } else {
-      prepared = await composeTemplateSealedPdf({
-        ...common, contractText: e.contractText!, documentSha256: createHash("sha256").update(e.contractText!, "utf8").digest("hex"),
-      });
-    }
-    const signed = await signPdf(prepared, identity, { tsaUrl: tsa?.url ?? null });
-    // B-T -> B-LT (validation data) -> B-LTA (document timestamp), when every proof is obtainable.
-    let finalPdf = signed.pdf;
-    let level: string = signed.level;
-    let longTerm = "";
-    let archiveExpires: Date | null = null;
-    if (signed.level === "PAdES-B-T" && tsa) {
-      const ltv = await extendToLongTerm(signed.pdf, { signerCms: signed.cms, extraCerts: identity.chainPems.map(pemToDer), tsaUrl: tsa.url });
-      finalPdf = ltv.pdf;
-      level = ltv.level;
-      archiveExpires = ltv.archiveExpires;
-      longTerm = ltv.level === "PAdES-B-T"
-        ? `; not raised to B-LT: ${ltv.notes.join("; ").slice(0, 300)}`
-        : `; validation data: ${ltv.validation.certs} certificate(s), ${ltv.validation.ocsps} OCSP response(s), ${ltv.validation.crls} CRL(s)` +
-          (ltv.archiveTimestamp ? `; archive timestamp ${ltv.archiveTimestamp.toISOString()}` : `; ${ltv.notes.join("; ").slice(0, 200)}`);
-    }
-    const stored = await storeSealedPdf(e.tenantId, finalPdf);
     const signerText = `${identity.label} (${identity.selfSigned ? "self-signed" : `issued by ${identity.issuer}`}, SHA-256 ${identity.thumbprint.replace(/:/g, "").slice(0, 16).toLowerCase()})`;
-    const now = new Date();
-    await db.$transaction([
-      db.envelope.update({
-        where: { id: e.id },
-        data: {
-          signedPdfKey: stored.storageKey, signedPdfSha256: stored.sha256, signedPdfLevel: level, signedPdfSigner: signerText, signedPdfAt: now,
-          signedPdfCheckAt: nextLongTermCheck(level, archiveExpires, now, now),
-        },
-      }),
-      db.envelopeEvent.create({
-        data: {
-          envelopeId: e.id, actor: "Docurama", action: "PDF_SEALED",
-          detail: `${level} signed PDF (${finalPdf.length} bytes, SHA-256 ${stored.sha256.slice(0, 12)}...) by ${signerText}` +
-            (signed.timestamp ? `; signature timestamp ${host(signed.timestamp.tsaUrl)} ${signed.timestamp.genTime.toISOString()}` : signed.timestampError ? `; no signature timestamp: ${signed.timestampError.slice(0, 160)}` : "") +
-            longTerm,
-        },
-      }),
-    ]);
-    return { status: "SIGNED", level, sha256: stored.sha256 };
+    let docSha = e.signedPdfSha256;
+    let docLevel = e.signedPdfLevel ?? "";
+    let docInfo: CertificateInput["signedDocument"] = null;
+
+    if (!e.signedPdfKey) {
+      let fields: SealedPdfInput["fields"] = [];
+      try { fields = e.fields ? JSON.parse(e.fields) : []; } catch { fields = []; }
+      const common = {
+        code: e.publicCode, title: e.title, tenantName: e.tenant.name,
+        sealedAt: e.sealedAt, sealDigest: e.sha256,
+        manifestTimestamp: e.sealTimestampAt && e.sealTimestampTsa ? { at: e.sealTimestampAt, tsa: host(e.sealTimestampTsa) } : null,
+        identity: sealIdentityFacts(identity),
+        signers: e.recipients.filter((r) => r.role === "SIGNER").map((r) => ({
+          order: r.order, name: r.name, email: r.email, signedAt: r.signedAt,
+          method: r.signatureMethod, font: r.signatureFont, image: r.signatureImage,
+        })),
+        fields: Array.isArray(fields) ? fields.filter((f) => f && typeof f.id === "string") : [],
+      };
+      let prepared: Uint8Array;
+      if (e.document) {
+        const original = await readStoredBytes(e.document.storageKey);
+        if (createHash("sha256").update(original).digest("hex") !== e.document.sha256) {
+          throw new Error("the stored file no longer matches its upload fingerprint");
+        }
+        prepared = await composeSealedPdf({ ...common, original, documentSha256: e.document.sha256 });
+      } else {
+        prepared = await composeTemplateSealedPdf({
+          ...common, contractText: e.contractText!, documentSha256: createHash("sha256").update(e.contractText!, "utf8").digest("hex"),
+        });
+      }
+      const doc = await signLongTerm(prepared, identity, tsa?.url ?? null);
+      const stored = await storeSealedPdf(e.tenantId, doc.pdf);
+      const now = new Date();
+      // Conditional: a concurrent producer (download while the sign route seals) that got there first wins.
+      const won = await db.$transaction(async (tx) => {
+        const claimed = await tx.envelope.updateMany({
+          where: { id: e.id, signedPdfKey: null },
+          data: {
+            signedPdfKey: stored.storageKey, signedPdfSha256: stored.sha256, signedPdfLevel: doc.level, signedPdfSigner: signerText, signedPdfAt: now,
+            signedPdfCheckAt: nextLongTermCheck(doc.level, doc.archiveExpires, now, now),
+          },
+        });
+        if (!claimed.count) return false;
+        await tx.envelopeEvent.create({
+          data: {
+            envelopeId: e.id, actor: "Docurama", action: "PDF_SEALED",
+            detail: `${doc.level} signed document (${doc.pdf.length} bytes, SHA-256 ${stored.sha256.slice(0, 12)}...) by ${signerText}${doc.note}`,
+          },
+        });
+        return true;
+      });
+      if (!won) { await deleteSealedPdf(stored.storageKey); return { status: "ALREADY" }; }
+      docSha = stored.sha256;
+      docLevel = doc.level;
+      docInfo = { sha256: stored.sha256, bytes: doc.pdf.length, pages: (await PDFDocument.load(doc.pdf, { updateMetadata: false })).getPageCount(), filename: signedDocumentFilename(e) };
+    } else if (e.signedPdfSha256) {
+      const bytes = await readSealedPdf(e.signedPdfKey);
+      docInfo = { sha256: e.signedPdfSha256, bytes: bytes.length, pages: (await PDFDocument.load(bytes, { updateMetadata: false })).getPageCount(), filename: signedDocumentFilename(e) };
+    }
+
+    // The certificate. Its failure keeps the signed document; it is retried on its own.
+    let certificate: { sha256: string; level: string } | null = null;
+    try {
+      const cert = await signLongTerm(await buildCertificate(e, identity, docInfo), identity, tsa?.url ?? null);
+      const stored = await storeSealedPdf(e.tenantId, cert.pdf);
+      const won = await db.$transaction(async (tx) => {
+        const claimed = await tx.envelope.updateMany({ where: { id: e.id, certificateKey: null }, data: { certificateKey: stored.storageKey, certificateSha256: stored.sha256 } });
+        if (!claimed.count) return false;
+        await tx.envelopeEvent.create({
+          data: {
+            envelopeId: e.id, actor: "Docurama", action: "CERTIFICATE_SEALED",
+            detail: `${cert.level} signature certificate (${cert.pdf.length} bytes, SHA-256 ${stored.sha256.slice(0, 12)}...) by ${signerText}, ` +
+              `bound to the signed document SHA-256 ${(docSha ?? "").slice(0, 12)}...${cert.note}`,
+          },
+        });
+        return true;
+      });
+      if (won) certificate = { sha256: stored.sha256, level: cert.level };
+      else await deleteSealedPdf(stored.storageKey);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.warn(`[signed-pdf] ${e.publicCode}: certificate: ${reason}`);
+      await db.envelopeEvent.create({
+        data: { envelopeId: e.id, actor: "Docurama", action: "CERTIFICATE_FAILED", detail: `Signature certificate not produced: ${reason.slice(0, 300)}` },
+      }).catch(() => undefined);
+    }
+    return { status: "SIGNED", level: docLevel, sha256: docSha ?? "", certificate };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.warn(`[signed-pdf] ${e.publicCode}: ${reason}`);
@@ -572,17 +798,47 @@ export async function sealEnvelopePdf(envelopeId: string): Promise<SealPdfOutcom
   }
 }
 
-/** The sealed PDF's bytes, producing it first when an earlier attempt failed. */
+export type EnvelopeFile = {
+  kind: "document" | "certificate"; bytes: Buffer; filename: string; sha256: string; level: string | null;
+  /** Legacy single file: the certificate is its last page. */
+  includesCertificate?: boolean;
+};
+
+/** The signed document's bytes, producing the files first when an earlier attempt failed. */
 export async function sealedPdfBytes(envelopeId: string): Promise<{ bytes: Buffer; filename: string; level: string | null } | null> {
-  let e = await db.envelope.findUnique({ where: { id: envelopeId }, include: { document: { select: { filename: true } } } });
-  if (!e) return null;
-  if (!e.signedPdfKey) {
+  const files = await envelopeFiles(envelopeId);
+  const doc = files?.find((f) => f.kind === "document");
+  return doc ? { bytes: doc.bytes, filename: doc.filename, level: doc.level } : null;
+}
+
+/**
+ * Both files of a completed envelope: the signed document and the signature
+ * certificate (a legacy envelope has one file, the certificate being its last
+ * page). Null when the envelope has none: not completed, nothing to seal, or
+ * files deleted under the retention policy.
+ */
+export async function envelopeFiles(envelopeId: string): Promise<EnvelopeFile[] | null> {
+  const select = {
+    id: true, status: true, title: true, publicCode: true, filesDeletedAt: true,
+    signedPdfKey: true, signedPdfSha256: true, signedPdfLevel: true, certificateKey: true, certificateSha256: true,
+    document: { select: { filename: true } },
+  } as const;
+  let e = await db.envelope.findUnique({ where: { id: envelopeId }, select });
+  if (!e || e.status !== "COMPLETED" || e.filesDeletedAt) return null;
+  if (!e.signedPdfKey || !e.certificateKey) {
     await sealEnvelopePdf(e.id);
-    e = await db.envelope.findUnique({ where: { id: envelopeId }, include: { document: { select: { filename: true } } } });
+    e = await db.envelope.findUnique({ where: { id: envelopeId }, select });
     if (!e?.signedPdfKey) return null;
   }
-  const base = (e.document?.filename || e.title).replace(/\.pdf$/i, "").replace(/[\\/:*?"<>|]+/g, "_").slice(0, 100);
-  return { bytes: await readSealedPdf(e.signedPdfKey), filename: `${base} (signed ${e.publicCode}).pdf`, level: e.signedPdfLevel };
+  const out: EnvelopeFile[] = [{
+    kind: "document", bytes: await readSealedPdf(e.signedPdfKey), filename: signedDocumentFilename(e),
+    sha256: e.signedPdfSha256 ?? "", level: e.signedPdfLevel, includesCertificate: e.certificateKey === EMBEDDED_CERTIFICATE,
+  }];
+  if (e.certificateKey && e.certificateKey !== EMBEDDED_CERTIFICATE) {
+    const bytes = await readSealedPdf(e.certificateKey).catch(() => null);
+    if (bytes) out.push({ kind: "certificate", bytes, filename: certificateFilename(e), sha256: e.certificateSha256 ?? "", level: null });
+  }
+  return out;
 }
 
 /* ── Long-term upkeep ──────────────────────────────────────────────────────── */
@@ -652,7 +908,9 @@ async function maintainOne(envelopeId: string, now: Date): Promise<PassOutcome> 
         signedPdfRevisions: JSON.stringify(revisions), signedPdfCheckAt: nextLongTermCheck(pass.level, pass.archiveExpires, sealedAt, now),
       },
     });
-    if (!updated.count) return "NONE";
+    if (!updated.count) { await deleteSealedPdf(stored.storageKey); return "NONE"; }
+    // The superseded copy is a prefix of the new file (its fingerprint stays in signedPdfRevisions).
+    await deleteSealedPdf(e.signedPdfKey);
     const what = pass.action === "RENEWED"
       ? `Archive timestamp renewed ${pass.archiveTimestamp?.toISOString()}, before the previous one's TSA certificate expires`
       : `Raised from ${e.signedPdfLevel} to ${pass.level}`;

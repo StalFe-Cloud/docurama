@@ -150,6 +150,10 @@ model MailOutbox {
   // (NotificationSettings), else through the platform relay.
   tenantId  String?
   linkUrl   String?
+  // JSON [{ kind: "document" | "certificate", envelopeId }]: files attached at
+  // send time, read from storage then (no file bytes in the database).
+  attachments String?
+  bodyClearedAt DateTime? // body text removed by the retention pass; the delivery log stays
   createdAt DateTime  @default(now())
   sentAt    DateTime?
 
@@ -280,6 +284,19 @@ model Envelope {
   signedPdfAt       DateTime?
   signedPdfCheckAt  DateTime? // next long-term pass: retry B-T/B-LT, or renew the archive timestamp before its TSA certificate expires
   signedPdfRevisions String?  // JSON: earlier copies superseded by long-term updates [{ sha256, bytes, level, supersededAt }]
+  // The signature certificate, a separate PAdES-signed PDF (src/lib/signed-pdf.ts).
+  // Envelopes sealed before it existed carry the certificate as the last page of signedPdfKey.
+  certificateKey    String?
+  certificateSha256 String?
+  // ── Data lifecycle (src/lib/lifecycle.ts). Null dates = not managed (envelopes from before the lifecycle). ──
+  signingDeadline   DateTime? // EXPIRED after this unless completed
+  deadlineReminders Int       @default(0) // 1 = 3-day reminder sent, 2 = 1-day reminder sent
+  endedAt           DateTime? // when it became DECLINED, VOIDED or EXPIRED
+  filesDeleteAt     DateTime? // documents, previews, signed PDF, certificate and signature images go then
+  filesWarnedAt     DateTime? // sender told the files are about to be deleted
+  filesDeletedAt    DateTime?
+  anonymiseAt       DateTime? // personal data removed from the evidence record then
+  anonymisedAt      DateTime?
   completedAt       DateTime?
   voidedAt          DateTime?
   voidReason        String?
@@ -307,6 +324,9 @@ model Envelope {
   @@index([tenantId, createdAt])
   @@index([tenantId, titleLower])
   @@index([signedPdfCheckAt])
+  @@index([status, signingDeadline])
+  @@index([filesDeleteAt])
+  @@index([anonymiseAt])
 }
 
 model Recipient {
@@ -432,6 +452,7 @@ model Document {
 
   createdAt DateTime  @default(now())
   analyzedAt DateTime?
+  fileDeletedAt DateTime? // bytes removed by the retention pass; sha256 stays, the seal binds it
 
   tenant     Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   uploadedBy User           @relation("uploadedDocuments", fields: [uploadedById], references: [id])
@@ -683,6 +704,14 @@ model EsignPreferences {
   defaultSignerAuth      String   @default("EMAIL") // EMAIL (= private link only) | EMAIL_OTP | SMS_OTP | EMAIL_AND_SMS_OTP
   consentText            String?
   consentVersion         String   @default("v1.0")
+  // Data lifecycle (Settings > Data & retention; limits per plan in src/lib/plans.ts)
+  draftDays              Int      @default(30)  // drafts never sent
+  deadlineDays           Int      @default(30)  // signing deadline after sending
+  endedFilesDays         Int      @default(7)   // files of expired, declined or voided envelopes
+  signedFilesDays        Int      @default(7)   // files of completed envelopes; -1 = until deleted (Enterprise)
+  evidenceYears          Int      @default(10)  // completed: evidence record, then anonymised
+  endedEvidenceYears     Int      @default(1)   // not completed: evidence record, then anonymised
+  attachFilesToEmail     Boolean  @default(true)
   updatedAt              DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -996,6 +1025,7 @@ model LegalHold {
   tenantId  String
   reason    String
   scope     String
+  envelopeId String?  // one envelope; null = the whole workspace
   status    String    @default("ACTIVE") // ACTIVE | RELEASED
   issuedBy  String
   issuedAt  DateTime  @default(now())

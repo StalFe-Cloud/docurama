@@ -183,7 +183,7 @@ describe("sender alerts and signed copies", () => {
     for (const r of e.recipients) {
       const copies = (await outboxFor(r.email)).filter((m) => m.template === "DOCUMENT_COPY");
       expect(copies.length).toBe(1);
-      expect(copies[0]).toMatchObject({ linkUrl: `https://app.docurama.test/api/sign/${r.accessToken}/signed-pdf`, replyTo: sender.email });
+      expect(copies[0]).toMatchObject({ linkUrl: `https://app.docurama.test/d/${r.accessToken}`, replyTo: sender.email });
       expect(copies[0].bodyText).toContain(e.publicCode);
     }
   });

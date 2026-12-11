@@ -11,7 +11,8 @@ import { createHash } from "crypto";
 import { db } from "@/lib/db";
 import { queueEnvelopeEvent, retryFailedDeliveries } from "@/lib/webhooks";
 import { processOutbox } from "@/lib/mail";
-import { queueCompletion, queueSenderAlert } from "@/lib/notify";
+import { mailDate, queueCompletion, queueSenderAlert, releaseCompletionMail } from "@/lib/notify";
+import { datesOnCompletion, datesOnEnd } from "@/lib/lifecycle";
 import { checkFieldEntry, fieldLabel, isEnteredField } from "@/lib/field-kinds";
 import { serializableTransaction } from "@/lib/transaction";
 import { requestOrigin } from "@/lib/onboarding";
@@ -105,6 +106,11 @@ async function loadRecipient(tx: Prisma.TransactionClient, token: string) {
   if (recipient.envelope.tenant.status === "SUSPENDED") throw jsonError("This document is not available for signing.", 409);
   if (["VOIDED", "DECLINED", "EXPIRED"].includes(recipient.envelope.status)) {
     throw jsonError(`This document is no longer available for signing (status: ${recipient.envelope.status.toLowerCase()}).`, 409);
+  }
+  // Past the deadline: the worker marks it EXPIRED on its next pass; nobody signs in between.
+  const deadline = recipient.envelope.signingDeadline;
+  if (deadline && deadline.getTime() <= Date.now() && ["SENT", "PARTIALLY_SIGNED"].includes(recipient.envelope.status)) {
+    throw jsonError(`The signing deadline for this document passed on ${mailDate(deadline)}. Contact the sender if you still need to sign: they can send it again.`, 409);
   }
   if (recipient.role !== "SIGNER") throw jsonError("You receive a copy of this document. Only signers can sign it.", 409);
   return recipient;
@@ -255,7 +261,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
         if (recipient.status === "SIGNED") throw jsonError("You have already signed this document - it can no longer be declined.", 409);
         if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) throw jsonError("This document can no longer be declined.", 409);
         await tx.recipient.update({ where: { id: recipient.id }, data: { status: "DECLINED" } });
-        await tx.envelope.update({ where: { id: envelope.id }, data: { status: "DECLINED" } });
+        await tx.envelope.update({ where: { id: envelope.id }, data: { status: "DECLINED", ...(await datesOnEnd(tx, envelope.tenantId, actionAt)) } });
         await tx.envelopeEvent.create({ data: {
           envelopeId: envelope.id, actor: recipient.name, action: "DECLINED", at: actionAt,
           detail: `Declined by ${recipient.name} <${recipient.email}>: ${reason}`,
@@ -350,6 +356,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       const sealed = all.length > 0 && all.every((item) => item.status === "SIGNED");
       const signerCount = all.filter((item) => item.status === "SIGNED").length;
       let saved;
+      let attachFiles = true;
       if (sealed) {
         const senderDomain = envelope.createdBy.email.split("@")[1]?.toLowerCase();
         const verifiedDomain = senderDomain ? await tx.domain.findFirst({
@@ -371,7 +378,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           recipients, events, fields: fieldsJson,
         });
         const digest = sealDigest(manifest);
+        const lifecycle = await datesOnCompletion(tx, envelope.tenantId, actionAt);
+        attachFiles = lifecycle.attachFiles;
         saved = await tx.envelope.update({ where: { id: envelope.id }, data: {
+          filesDeleteAt: lifecycle.filesDeleteAt, anonymiseAt: lifecycle.anonymiseAt,
           status: "COMPLETED", completedAt: actionAt, sealedAt: actionAt, sha256: digest,
           sealFormat: SEAL_FORMAT, sealManifest: sealManifestJson(manifest),
           // B-B until the RFC 3161 timestamp below lands and raises it to B-T.
@@ -398,6 +408,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       if (sealed) {
         await queueCompletion(tx, envelope, envelope.recipients, {
           origin, createdAt: actionAt, hasPdf: !!envelope.document || !!envelope.contractText,
+          filesUntil: saved.filesDeleteAt, attachFiles,
         });
       } else {
         await queueSenderAlert(tx, envelope, "signed", { origin, createdAt: actionAt, signerName: name });
@@ -424,6 +435,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       // The sealed, PAdES-signed PDF (uploaded documents). A failure is logged on
       // the envelope and retried on first download; it never fails the signature.
       await sealEnvelopePdf(envelope.id).catch((error) => console.warn("[sign] sealed PDF failed:", error));
+      // The completion emails waited for their attachments; they can go now (with or without files).
+      if (await releaseCompletionMail(envelope.id).catch(() => 0)) void processOutbox(20).catch(() => undefined);
       const attest = await pushAttestationForEnvelope(envelope.id).catch(() => ({ pushed: false, note: "attestation push crashed" }));
       if (!attest.pushed && process.env.EVIDENCE_PORTAL_URL) console.warn(`[sign] attestation not pushed for ${envelope.publicCode}: ${attest.note}`);
     }

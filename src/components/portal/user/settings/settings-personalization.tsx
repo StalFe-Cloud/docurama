@@ -105,6 +105,7 @@ const SAMPLE = {
   "document.title": "Supply agreement 2026", "document.code": "DOC-7F3A92C1",
   "message": "Hello Camille, here is the agreement we discussed.",
   "verify.link": "https://verify.docurama.eu/?code=DOC-7F3A92C1",
+  "sign.by": "24 December 2026", "files.until": "18 December 2026",
 };
 
 function WordingCards({ data }: { data: Data }) {
@@ -212,7 +213,7 @@ function TemplateEditor({ kind, value, defaults, workspaceName, logoUrl, onChang
 }) {
   const preview = useMemo(() => renderEmail(kind, {
     ...SAMPLE, "workspace.name": workspaceName,
-    link: kind === "copy" ? "https://app.docurama.eu/api/sign/…/signed-pdf" : kind === "completed" ? "https://app.docurama.eu/documents" : "https://app.docurama.eu/sign/…",
+    link: kind === "copy" ? "https://app.docurama.eu/d/…" : kind === "completed" ? "https://app.docurama.eu/documents" : "https://app.docurama.eu/sign/…",
   }, { overrides: { [kind]: value }, logoUrl, brandName: workspaceName }), [kind, value, workspaceName, logoUrl]);
   const changed = value.subject !== defaults.subject || value.body !== defaults.body;
 

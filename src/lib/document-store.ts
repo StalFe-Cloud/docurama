@@ -197,6 +197,17 @@ export async function readSealedPdf(storageKey: string): Promise<Buffer> {
   return readFile(sealedPdfPath(storageKey));
 }
 
+/** Remove a sealed PDF or certificate (retention). Idempotent: a missing file is not an error. */
+export async function deleteSealedPdf(storageKey: string): Promise<void> {
+  if (!SEALED_KEY_RE.test(storageKey)) return;
+  const mode = activeS3();
+  if (mode) {
+    await s3DeleteKey(mode, storageKey).catch(() => undefined);
+    return;
+  }
+  await rm(sealedPdfPath(storageKey), { force: true }).catch(() => undefined);
+}
+
 /** Why an upload was refused. The route maps these onto status codes. */
 export type UploadRejection = "EMPTY" | "TOO_LARGE" | "NOT_A_PDF" | "WRITE_FAILED";
 

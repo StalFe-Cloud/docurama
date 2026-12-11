@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import {
-  BadgeCheck, Ban, CheckCircle2, ChevronLeft, Clock, FileSignature, FileText,
+  BadgeCheck, Ban, CalendarClock, CheckCircle2, ChevronLeft, Clock, FileSignature, FileText,
   Loader2, Lock, PenLine, ShieldCheck, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -57,6 +57,8 @@ export type SignPageState =
       savedSignature?: SavedSignature | null;
       title: string; code: string; tenantName: string;
       message: string | null; pages: number; senderName: string;
+      /** The signing deadline, as a date for people ("31 December 2026"). */
+      signBy?: string | null;
       senderDomainVerified: string | null;
       recipientName: string; recipientEmail: string;
       signers: { name: string; email: string; status: string; order: number }[];
@@ -324,8 +326,8 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                     </Button>
                     {(state.phase === "active" ? !!state.document || !!state.bodyMarkdown : state.phase === "signed" && state.hasDocument === true) && (
                     <Button size="sm" variant="outline" asChild>
-                      <a href={`/api/sign/${encodeURIComponent(token)}/signed-pdf`} data-testid="download-signed-pdf">
-                        <FileText className="h-4 w-4" aria-hidden /> Download the signed PDF
+                      <a href={`/d/${encodeURIComponent(token)}`} data-testid="download-signed-pdf">
+                        <FileText className="h-4 w-4" aria-hidden /> Your signed files
                       </a>
                     </Button>
                     )}
@@ -396,6 +398,11 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                       Sent by <span className="font-medium text-foreground">{state.tenantName}</span>
                       {" · "}{state.document ? state.document.pages : state.pages} page{(state.document ? state.document.pages : state.pages) > 1 ? "s" : ""}
                     </p>
+                    {state.signBy && (
+                      <p className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-400" data-testid="sign-by">
+                        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Please sign by {state.signBy}
+                      </p>
+                    )}
                     {state.senderDomainVerified && (
                       <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600">
                         <ShieldCheck className="h-3 w-3" aria-hidden />

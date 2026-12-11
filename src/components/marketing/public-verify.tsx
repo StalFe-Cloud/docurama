@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import type { VerifyResult } from "@/lib/verify";
 import { sealLevelLabel } from "@/lib/seal-shared";
 import { FileFingerprintCheck, SealCoverage, SealIntegrityFailed } from "@/components/verify/seal-details";
+import { CertificateCheck } from "@/components/verify/certificate-check";
 
 export function PublicVerify() {
   return (
@@ -107,6 +108,12 @@ function VerifyInner() {
             {submitted && !isFetching && error && (
               <p role="alert" className="mt-4 text-sm text-destructive">{(error as Error).message}</p>
             )}
+          </CardContent>
+        </Card>
+
+        <Card className="mt-4">
+          <CardContent className="p-6">
+            <CertificateCheck />
           </CardContent>
         </Card>
 
@@ -240,13 +247,13 @@ function ResultPanel({ result }: { result: VerifyResult }) {
         )}
       </dl>
       <SealCoverage seal={env.seal} />
-      {env.seal.documentSha256 && <FileFingerprintCheck documentSha256={env.seal.documentSha256} signedPdfSha256={env.signedPdf?.sha256} earlierSignedPdfs={env.signedPdf?.earlier} />}
+      {env.seal.documentSha256 && <FileFingerprintCheck documentSha256={env.seal.documentSha256} signedPdfSha256={env.signedPdf?.sha256} earlierSignedPdfs={env.signedPdf?.earlier} certificateSha256={env.certificateSha256} />}
       <div>
         <p className="mb-1.5 text-xs font-medium text-muted-foreground">Signers on record</p>
         <ul className="space-y-1 text-sm">
           {env.signers.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-3 rounded border bg-card px-3 py-1.5">
-              <span>{s.name} <span className="text-xs text-muted-foreground">({s.email})</span></span>
+              <span>{s.name}{s.email && <span className="text-xs text-muted-foreground"> ({s.email})</span>}</span>
               <span className={cn("text-xs", s.signedAt ? "text-primary font-medium" : "text-muted-foreground")}>
                 {s.signedAt ? `Signed ${new Date(s.signedAt).toLocaleDateString("en-GB")}` : "Pending"}
               </span>

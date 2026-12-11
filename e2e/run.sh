@@ -142,6 +142,8 @@ bun test e2e/lead-conversion.test.ts || { echo "!! enterprise lead conversion te
 bun test e2e/blog.test.ts e2e/storage-config.test.ts e2e/docintel.test.ts e2e/seal.test.ts e2e/timestamp.test.ts e2e/pades.test.ts || { echo "!! content/storage/document-intelligence/seal/timestamp/PAdES tests failed"; exit 1; }
 # Own process: it points workspace SMTP at a loopback relay.
 bun test e2e/notifications.test.ts || { echo "!! envelope email and reminder tests failed"; exit 1; }
+# Its own process: it points SMTP settings at a local relay and moves the worker's clock.
+bun test e2e/lifecycle.test.ts || { echo "!! data lifecycle and completion delivery tests failed"; exit 1; }
 # Own invocation: it mocks db and nodemailer module-wide.
 bun test e2e/mail-identity.test.ts || { echo "!! purpose mailbox and Message-ID tests failed"; exit 1; }
 # Own invocation: it replaces fetch to stub the SMS provider.

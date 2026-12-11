@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import QRCode from "qrcode";
-import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileText, Loader2, Scale, Link2, QrCode, FileArchive, ServerCog, Sparkles } from "lucide-react";
+import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileText, Loader2, Scale, Link2, QrCode, FileArchive, ServerCog, ShieldCheck, Sparkles } from "lucide-react";
+import { EnvelopeLifecycle, lifecycleLine } from "@/components/portal/user/envelope-lifecycle";
 import { apiGet, apiPost, apiUpload, ApiError } from "@/lib/client";
 import { DocumentBuilder, type BuilderDraft, type BuilderRecipient, type PlacedField } from "./document-builder";
 import {
@@ -42,6 +43,8 @@ type EnvelopeRow = {
   attestedAt: string | null; attestStatus: string | null; verifiedSenderDomain: string | null;
   sealFormat?: string | null; sealTimestampAt?: string | null; sealTimestampTsa?: string | null;
   documentId?: string | null; hasContractText?: boolean; signedPdfLevel?: string | null; signedPdfSigner?: string | null; signedPdfSha256?: string | null;
+  separateCertificate?: boolean; signingDeadline?: string | null; filesDeleteAt?: string | null; filesDeletedAt?: string | null;
+  anonymiseAt?: string | null; anonymisedAt?: string | null; endedAt?: string | null;
   recipients: Recipient[];
   fields?: PlacedField[];
 };
@@ -104,7 +107,7 @@ export function UserDocuments() {
   const [selectedTemplate, setSelectedTemplate] = useState<{ id: string; name: string; pages: number; category: string } | null>(null);
   const [uploadedDoc, setUploadedDoc] = useState<{ id: string; filename: string; pageCount: number; byteSize: number } | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [form, setForm] = useState({ title: "", message: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
+  const [form, setForm] = useState({ title: "", message: "", signBy: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
   // Work done in the Document Builder survives Back: the fields, each signer's
   // verification, and the recipient list it handed back (to tell whether the
   // dialog's list changed since).
@@ -206,6 +209,7 @@ export function UserDocuments() {
         data: {
           title: override?.title || form.title,
           message: form.message,
+          signBy: form.signBy || undefined,
           documentId: uploadedDoc?.id,
           templateId: selectedTemplate?.id,
           recipients: (override?.recipients && override.recipients.length > 0
@@ -222,7 +226,7 @@ export function UserDocuments() {
       setUploadedDoc(null);
       setBuilderDraft(null);
       setSelectedTemplate(null);
-      setForm({ title: "", message: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
+      setForm({ title: "", message: "", signBy: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
       invalidate();
     },
     onError: (err: ApiError) => toast.error(err.message),
@@ -251,7 +255,18 @@ export function UserDocuments() {
         );
       },
     },
-    { key: "status", header: "Status", render: (e) => <StatusBadge status={e.status} /> },
+    {
+      key: "status", header: "Status",
+      render: (e) => {
+        const line = lifecycleLine(e);
+        return (
+          <div className="space-y-1">
+            <StatusBadge status={e.status} />
+            {line && <p className={cn("whitespace-nowrap text-xs", line.urgent ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground")}>{line.text}</p>}
+          </div>
+        );
+      },
+    },
     { key: "sent", header: "Sent", render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtRelative(e.createdAt)}</span> },
     {
       key: "digest", header: "Evidence digest",
@@ -318,7 +333,7 @@ export function UserDocuments() {
   }
 
   function openBuilder() {
-    const fallback: BuilderRecipient[] = validRecipients.length > 0 ? validRecipients : [{ name: "Signer 1", email: "" }];
+    const fallback: BuilderRecipient[] = validRecipients.length > 0 ? validRecipients : [{ name: "", email: "" }];
     let start = { recipients: fallback, fields: [] as PlacedField[] };
     if (builderDraft) {
       const { draft } = builderDraft;
@@ -469,13 +484,22 @@ export function UserDocuments() {
                     </p>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    {(env.documentId || env.hasContractText) && (
+                    {(env.documentId || env.hasContractText) && !env.filesDeletedAt && (
                       <a
                         href={`/api/workspace/envelopes/${env.id}/signed-pdf`}
                         data-testid="signed-pdf-download"
                         className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <FileText className="h-4 w-4" aria-hidden /> Signed PDF
+                        <FileText className="h-4 w-4" aria-hidden /> Signed document
+                      </a>
+                    )}
+                    {(env.documentId || env.hasContractText) && !env.filesDeletedAt && env.separateCertificate && (
+                      <a
+                        href={`/api/workspace/envelopes/${env.id}/certificate`}
+                        data-testid="certificate-download"
+                        className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border bg-background px-4 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <ShieldCheck className="h-4 w-4" aria-hidden /> Signature certificate
                       </a>
                     )}
                     <a
@@ -490,10 +514,12 @@ export function UserDocuments() {
                     </a>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    {env.documentId || env.hasContractText
-                      ? "The signed PDF carries a PAdES digital signature any PDF reader can check, with every signature and value stamped in place and a certificate page. "
-                      : ""}
-                    The evidence pack adds the seal manifest, the full ledger, the bilingual certificate and an offline verifier.
+                    {env.filesDeletedAt
+                      ? `The files were deleted on ${fmtDate(env.filesDeletedAt)} under your retention settings; every party received them by email. `
+                      : env.documentId || env.hasContractText
+                        ? `The signed document and its signature certificate each carry a PAdES digital signature any PDF reader can check. `
+                        : ""}
+                    The evidence pack adds the seal manifest, the full ledger and an offline verifier.
                   </p>
                 </section>
               )}
@@ -584,6 +610,12 @@ export function UserDocuments() {
                   ))}
                 </ol>
               </section>
+
+              <EnvelopeLifecycle
+                env={env} busy={act.isPending}
+                onExtend={(signBy) => act.mutateAsync({ op: "extend", id: env.id, data: { signBy } })}
+                onDeleteFiles={() => act.mutateAsync({ op: "deleteFiles", id: env.id })}
+              />
 
               {["SENT", "PARTIALLY_SIGNED"].includes(env.status) && (
                 <Button
@@ -729,6 +761,16 @@ export function UserDocuments() {
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 placeholder="Optional context shown on the signing page"
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-sign-by">Sign by <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Input
+                id="doc-sign-by" type="date" value={form.signBy} className="h-11 w-48"
+                min={new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}
+                max={new Date(Date.now() + 120 * 86_400_000).toISOString().slice(0, 10)}
+                onChange={(e) => setForm({ ...form, signBy: e.target.value })}
+              />
+              <p className="text-xs text-muted-foreground">Empty: your workspace default from Settings, Data &amp; retention. Pending signers are reminded 3 days and 1 day before; after it, the document expires.</p>
             </div>
             <div className="space-y-2">
               <Label>Recipients (sign in routing order)</Label>

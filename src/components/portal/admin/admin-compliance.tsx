@@ -41,6 +41,7 @@ type ComplianceDocumentItem = {
 type ComplianceData = {
   controls: { id: string; ref: string; title: string; framework: string; category: string; status: string; owner: string; evidenceCount: number; lastReviewedAt: string | null }[];
   policies: { id: string; name: string; scope: string; retentionDays: number; disposition: string; status: string; lastSweepAt: string | null }[];
+  lifecycle?: { deletingSoon: number; filesDeleted: number; anonymised: number; expired: number; activeHolds: number };
   consents: { id: string; subjectEmail: string; purpose: string; source: string; grantedAt: string; status: string; withdrawnAt: string | null }[];
   incidents: { id: string; title: string; severity: string; status: string; description: string; assignee: string; detectedAt: string; resolvedAt: string | null }[];
   reviews: { id: string; quarter: string; reviewer: string; scope: string; status: string; findings: number; completedAt: string | null }[];
@@ -349,6 +350,22 @@ export function AdminCompliance() {
               </Button>
             </CardHeader>
             <CardContent className="p-0">
+              {data.lifecycle && (
+                <dl className="grid gap-2 border-b p-4 text-sm sm:grid-cols-5" data-testid="lifecycle-counts">
+                  {([
+                    ["Files deleted within 7 days", data.lifecycle.deletingSoon],
+                    ["Envelopes with files deleted", data.lifecycle.filesDeleted],
+                    ["Records anonymised", data.lifecycle.anonymised],
+                    ["Expired unsigned", data.lifecycle.expired],
+                    ["Active legal holds", data.lifecycle.activeHolds],
+                  ] as const).map(([label, n]) => (
+                    <div key={label} className="rounded-lg border p-2.5">
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      <dd className="text-lg font-semibold tabular-nums">{n}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
               <ul className="divide-y">
                 {data.policies.map((p) => (
                   <li key={p.id} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -360,6 +377,9 @@ export function AdminCompliance() {
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={p.status} />
+                      {p.scope.startsWith("lifecycle:") ? (
+                        <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary" title="Enforced by the worker; workspaces set values in Settings, Data & retention">Enforced</span>
+                      ) : (
                       <Button
                         variant="ghost"
                         size="sm"
@@ -380,6 +400,7 @@ export function AdminCompliance() {
                       >
                         <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
                       </Button>
+                      )}
                       <span className="text-xs text-muted-foreground">last sweep {fmtRelative(p.lastSweepAt)}</span>
                     </div>
                   </li>

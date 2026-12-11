@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import type { VerifyResult } from "@/lib/verify";
 import { sealLevelLabel } from "@/lib/seal-shared";
 import { FileFingerprintCheck, SealCoverage, SealIntegrityFailed } from "@/components/verify/seal-details";
+import { CertificateCheck } from "@/components/verify/certificate-check";
 
 /** ?code=DOC-XXXX (the signer's "Verify the seal" link) prefills and runs the check. */
 function codeFromUrl(): string {
@@ -61,6 +62,8 @@ export function UserVerify() {
             {isFetching ? "Checking…" : <><Search className="h-4 w-4" aria-hidden /> Verify</>}
           </Button>
         </form>
+
+        <div className="rounded-lg border border-dashed p-3"><CertificateCheck /></div>
 
         {error && (
           <Card className="border-destructive/40">
@@ -120,7 +123,7 @@ export function UserVerify() {
                     )}
                   </dl>
                   <SealCoverage seal={data.envelope.seal} />
-                  {data.envelope.seal.documentSha256 && <FileFingerprintCheck documentSha256={data.envelope.seal.documentSha256} signedPdfSha256={data.envelope.signedPdf?.sha256} earlierSignedPdfs={data.envelope.signedPdf?.earlier} />}
+                  {data.envelope.seal.documentSha256 && <FileFingerprintCheck documentSha256={data.envelope.seal.documentSha256} signedPdfSha256={data.envelope.signedPdf?.sha256} earlierSignedPdfs={data.envelope.signedPdf?.earlier} certificateSha256={data.envelope.certificateSha256} />}
                   <div>
                     <p className="mb-2 text-sm font-medium">Signers</p>
                     <ul className="space-y-1.5">

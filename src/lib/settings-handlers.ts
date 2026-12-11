@@ -29,6 +29,8 @@ import { seatCapacity, apiAccessAllowed } from "@/lib/billing";
 import { planDef } from "@/lib/plans";
 import { tenantCreationAllowed } from "@/lib/deployment-policy";
 import { readTotpSecret, storeTotpSecret } from "@/lib/totp-secret";
+import { applyToEarlierEnvelopes, recomputeAfterSettingsChange, retentionPrefs } from "@/lib/lifecycle";
+import { DAY_MS, EVIDENCE_YEAR_CHOICES, RANGES, normalisePrefs, signedFilesChoices } from "@/lib/retention";
 
 /**
  * Workspace Settings API - GET sections and POST operations behind
@@ -239,6 +241,38 @@ export async function getSettingsSection(
           consentText: prefs.consentText,
           consentVersion: prefs.consentVersion,
         },
+      });
+    }
+
+    case "settings-retention": {
+      const prefs = await retentionPrefs(db, tenantId);
+      const now = new Date();
+      const soon = new Date(now.getTime() + 7 * DAY_MS);
+      const [earlier, deletingSoon, filesDeleted, anonymised, expired, holds] = await Promise.all([
+        db.envelope.count({ where: { tenantId, anonymiseAt: null, anonymisedAt: null, signingDeadline: null, status: { not: "DRAFT" } } }),
+        db.envelope.count({ where: { tenantId, filesDeletedAt: null, filesDeleteAt: { lte: soon } } }),
+        db.envelope.count({ where: { tenantId, filesDeletedAt: { not: null } } }),
+        db.envelope.count({ where: { tenantId, anonymisedAt: { not: null } } }),
+        db.envelope.count({ where: { tenantId, status: "EXPIRED" } }),
+        db.legalHold.findMany({ where: { tenantId }, orderBy: { issuedAt: "desc" }, take: 50 }),
+      ]);
+      const holdEnvelopes = holds.some((h) => h.envelopeId)
+        ? await db.envelope.findMany({ where: { tenantId, id: { in: holds.flatMap((h) => (h.envelopeId ? [h.envelopeId] : [])) } }, select: { id: true, publicCode: true, title: true } })
+        : [];
+      const { planCode, ...values } = prefs;
+      return jsonOk({
+        prefs: values, planCode,
+        choices: { signedFilesDays: signedFilesChoices(planCode), evidenceYears: EVIDENCE_YEAR_CHOICES, ranges: RANGES },
+        counts: { earlier, deletingSoon, filesDeleted, anonymised, expired },
+        holds: holds.map((h) => {
+          const env = h.envelopeId ? holdEnvelopes.find((x) => x.id === h.envelopeId) : null;
+          return {
+            id: h.id, reason: h.reason, status: h.status, issuedBy: h.issuedBy, issuedAt: h.issuedAt.toISOString(),
+            releasedAt: h.releasedAt?.toISOString() ?? null, envelope: env ? { code: env.publicCode, title: env.title } : null,
+            workspaceWide: !h.envelopeId,
+          };
+        }),
+        canEdit: isWorkspaceAdmin(me),
       });
     }
 
@@ -1029,6 +1063,80 @@ export async function postSettingsOp(
       detail: `21 CFR Part 11 mode ${part11Mode ? "enabled" : "disabled"}${part11Mode ? ` · re-auth ${requireReauth ? "required" : "optional"}` : ""}`,
     });
     return jsonOk({ ok: true, message: `Part 11 compliance mode ${part11Mode ? "enabled" : "disabled"} - ${prefs.consentVersion} agreement saved` });
+  }
+
+  // ── Data & retention ──
+  if (op === "retention.save") {
+    const before = await retentionPrefs(db, tenantId);
+    const wanted = Number(data.signedFilesDays ?? before.signedFilesDays);
+    const choices = signedFilesChoices(before.planCode);
+    if (!choices.includes(wanted)) {
+      return jsonError(`Your plan keeps signed files for ${choices.filter((c) => c > 0).join(", ")} days${choices.includes(-1) ? " or until deleted" : ""}. Upgrade for longer.`);
+    }
+    for (const [key, range] of Object.entries(RANGES) as [keyof typeof RANGES, { min: number; max: number }][]) {
+      if (data[key] === undefined) continue;
+      const n = Number(data[key]);
+      if (!Number.isInteger(n) || n < range.min || n > range.max) return jsonError(`${key} must be between ${range.min} and ${range.max}`);
+    }
+    if (data.evidenceYears !== undefined && !(EVIDENCE_YEAR_CHOICES as readonly number[]).includes(Number(data.evidenceYears))) {
+      return jsonError(`Evidence records are kept ${EVIDENCE_YEAR_CHOICES.join(" or ")} years`);
+    }
+    const { planCode, ...current } = before;
+    const after = normalisePrefs({ ...current, ...data, signedFilesDays: wanted }, planCode);
+    await db.esignPreferences.upsert({ where: { tenantId }, update: { ...after, updatedAt: new Date() }, create: { tenantId, ...after } });
+    const changed = await recomputeAfterSettingsChange(tenantId, current, after);
+    await audit({
+      actor, actorRole: me.role, action: "retention_settings.updated", resource: `tenant:${me.tenantSlug}`, severity: "WARNING",
+      tenantName: me.tenantName,
+      detail: `deadline ${after.deadlineDays}d · signed files ${after.signedFilesDays === -1 ? "until deleted" : `${after.signedFilesDays}d`} · ended files ${after.endedFilesDays}d · ` +
+        `evidence ${after.evidenceYears}y/${after.endedEvidenceYears}y · drafts ${after.draftDays}d · attach ${after.attachFilesToEmail ? "on" : "off"}` +
+        (changed ? ` · ${changed} envelope(s) re-dated` : ""),
+    });
+    return jsonOk({ ok: true, message: changed ? `Retention saved. ${changed} envelope${changed === 1 ? "" : "s"} re-dated (never sooner than in 2 days).` : "Retention saved" });
+  }
+
+  if (op === "retention.apply-earlier") {
+    if (data.confirm !== true) return jsonError("Confirm to apply the rules to earlier envelopes");
+    const changed = await applyToEarlierEnvelopes(tenantId);
+    await audit({
+      actor, actorRole: me.role, action: "retention.applied_to_earlier", resource: `tenant:${me.tenantSlug}`, severity: "WARNING",
+      tenantName: me.tenantName, detail: `${changed} earlier envelope(s) now follow the retention rules; nothing is deleted for 7 days`,
+    });
+    return jsonOk({ ok: true, message: `${changed} earlier envelope${changed === 1 ? "" : "s"} now follow these rules. Nothing is deleted before 7 days from now.` });
+  }
+
+  if (op === "hold.create") {
+    const reason = String(data.reason ?? "").trim();
+    if (reason.length < 5 || reason.length > 500) return jsonError("Give the reason for the hold (5 to 500 characters)");
+    const code = String(data.envelopeCode ?? "").trim().toUpperCase();
+    let envelopeId: string | null = null;
+    if (code) {
+      const env = await db.envelope.findFirst({ where: { tenantId, OR: [{ publicCode: code }, { id: String(data.envelopeCode) }] }, select: { id: true, publicCode: true } });
+      if (!env) return jsonError("No envelope with this code in your workspace", 404);
+      envelopeId = env.id;
+    }
+    const hold = await db.legalHold.create({ data: {
+      tenantId, reason, envelopeId, scope: envelopeId ? `envelope:${code}` : "workspace", issuedBy: actor, status: "ACTIVE",
+    } });
+    await audit({
+      actor, actorRole: me.role, action: "legal_hold.issued", resource: `hold:${hold.id}`, severity: "WARNING", tenantName: me.tenantName,
+      detail: `${envelopeId ? `Envelope ${code}` : "Whole workspace"}: ${reason}`,
+    });
+    return jsonOk({ ok: true, message: envelopeId ? `Legal hold placed on ${code}: nothing in it is deleted or anonymised` : "Legal hold placed on the whole workspace: nothing is deleted or anonymised" });
+  }
+
+  if (op === "hold.release") {
+    const hold = await db.legalHold.findFirst({ where: { id, tenantId, status: "ACTIVE" } });
+    if (!hold) return jsonError("Active legal hold not found", 404);
+    const now = new Date();
+    await db.legalHold.update({ where: { id }, data: { status: "RELEASED", releasedAt: now } });
+    // What fell due during the hold waits 2 more days, so a release is never an instant purge.
+    const grace = new Date(now.getTime() + 2 * DAY_MS);
+    const scope = { tenantId, ...(hold.envelopeId ? { id: hold.envelopeId } : {}) };
+    await db.envelope.updateMany({ where: { ...scope, filesDeletedAt: null, filesDeleteAt: { lt: grace } }, data: { filesDeleteAt: grace } });
+    await db.envelope.updateMany({ where: { ...scope, anonymisedAt: null, anonymiseAt: { lt: grace } }, data: { anonymiseAt: grace } });
+    await audit({ actor, actorRole: me.role, action: "legal_hold.released", resource: `hold:${id}`, severity: "WARNING", tenantName: me.tenantName, detail: hold.reason });
+    return jsonOk({ ok: true, message: "Legal hold released. Deletions that were due resume on the next pass (never sooner than in 2 days)." });
   }
 
   if (op === "esign.save") {

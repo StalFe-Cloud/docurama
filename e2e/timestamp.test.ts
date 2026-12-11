@@ -115,7 +115,8 @@ const { verifyEnvelopeCode } = await import("../src/lib/verify");
 const { buildEvidencePack } = await import("../src/lib/evidence-pack");
 const signRoute = await import("../src/app/api/sign/[token]/route");
 const { storeUpload } = await import("../src/lib/document-store");
-const { sealedPdfBytes, maintainSealedPdfs } = await import("../src/lib/signed-pdf");
+const { sealedPdfBytes, maintainSealedPdfs, envelopeFiles } = await import("../src/lib/signed-pdf");
+const { readCertificateProof } = await import("../src/lib/certificate-proof");
 const { signedPdfRevisions } = await import("../src/lib/seal-shared");
 const { inspectPdfSignature } = await import("../src/lib/pades");
 
@@ -351,12 +352,19 @@ describe("every seal is timestamped by the assigned TSA", () => {
     expect(report.dss!.certs).toBeGreaterThanOrEqual(3);
     expect(Math.abs(report.timestamp!.genTime.getTime() - Date.now())).toBeLessThan(60_000);
     // Two incremental updates on top of the signed revision: the PDF still opens.
-    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(3);
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(2); // the document; the certificate is a separate file
 
     // OpenSSL checks the archive timestamp over the whole file, up to our CA.
     expect(lastArchiveTimestampVerifies(pdf)).toBe(true);
     const detail = (await db.envelopeEvent.findFirstOrThrow({ where: { envelopeId: id, action: "PDF_SEALED" } })).detail!;
-    expect(detail).toContain("PAdES-B-LTA signed PDF");
+    expect(detail).toContain("PAdES-B-LTA signed document");
+    // The certificate carries the seal's own RFC 3161 token: offline proof of the digest and its time.
+    const cert = (await envelopeFiles(id))!.find((f) => f.kind === "certificate")!;
+    const proof = (await readCertificateProof(cert.bytes))!;
+    const sealed = await db.envelope.findUniqueOrThrow({ where: { id } });
+    expect(proof.manifestSha256).toBe(sealed.sha256!);
+    expect(proof.timestampToken).not.toBeNull();
+    expect(tsa.parseTimeStampToken(Buffer.from(proof.timestampToken!)).imprint).toBe(sealed.sha256!);
     expect(detail).toContain("1 OCSP response(s)");
     expect(detail).toContain("archive timestamp");
   });
@@ -453,7 +461,7 @@ describe("long-term upkeep of signed PDFs (the worker pass)", () => {
     expect(lastArchiveTimestampVerifies(renewed)).toBe(true);
     // Each archive timestamp is its own form field.
     expect(renewed.toString("latin1")).toContain("(Docurama archive timestamp 2)");
-    expect((await PDFDocument.load(renewed)).getPageCount()).toBe(3);
+    expect((await PDFDocument.load(renewed)).getPageCount()).toBe(2);
     expect(env.signedPdfSha256).toBe(sha(renewed));
     expect(signedPdfRevisions(env.signedPdfRevisions).map((r) => r.sha256)).toEqual([sha(first)]);
     const detail = (await db.envelopeEvent.findFirstOrThrow({ where: { envelopeId: id, action: "PDF_ARCHIVE_RENEWED" } })).detail!;

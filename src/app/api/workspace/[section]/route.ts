@@ -6,6 +6,7 @@ import { requireUser, recordAudit } from "@/lib/auth";
 import { publicRecipient, isos, iso, envelopeRow, jsonError, jsonOk } from "@/lib/serializers";
 import { getSettingsSection, postSettingsOp } from "@/lib/settings-handlers";
 import { queueInvitations, queueReminders } from "@/lib/notify";
+import { datesOnEnd, deadlineOnSend } from "@/lib/lifecycle";
 import { foldForSearch } from "@/lib/search";
 import { verifyEnvelopeCode } from "@/lib/verify";
 import { dispatchEnvelopeEvent } from "@/lib/webhooks";
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
     // Workspace context requires a tenant membership.
     if (
-      ["envelopes", "templates", "settings", "overview", "settings-account", "settings-esign", "settings-notifications", "settings-personalization", "settings-sms", "settings-mcp", "settings-webhooks"].includes(section) &&
+      ["envelopes", "templates", "settings", "overview", "settings-account", "settings-esign", "settings-notifications", "settings-personalization", "settings-sms", "settings-mcp", "settings-webhooks", "settings-retention"].includes(section) &&
       !tenantId
     ) {
       return jsonError("No workspace membership for this account", 403);
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
     // Production settings sections (account security, eSign, notifications,
     // SMS gateway, MCP, webhooks) are served by the dedicated handlers module.
-    if (["settings-account", "settings-esign", "settings-notifications", "settings-personalization", "settings-sms", "settings-mcp", "settings-webhooks"].includes(section)) {
+    if (["settings-account", "settings-esign", "settings-notifications", "settings-personalization", "settings-sms", "settings-mcp", "settings-webhooks", "settings-retention"].includes(section)) {
       return getSettingsSection(section, me);
     }
 
@@ -151,6 +152,16 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             verifiedSenderDomain: e.verifiedSenderDomain,
             createdBy: `${e.createdBy.firstName} ${e.createdBy.lastName}`,
             fields: e.fields ? JSON.parse(e.fields) : [],
+            // Seal and the two sealed files (never their storage keys).
+            sealFormat: e.sealFormat, sealTimestampAt: e.sealTimestampAt?.toISOString() ?? null, sealTimestampTsa: e.sealTimestampTsa,
+            signedPdfLevel: e.signedPdfLevel, signedPdfSigner: e.signedPdfSigner, signedPdfSha256: e.signedPdfSha256,
+            certificateSha256: e.certificateSha256, templateId: e.templateId,
+            hasContractText: Boolean(e.contractText),
+            separateCertificate: Boolean(e.certificateKey) && e.certificateKey !== "EMBEDDED",
+            // Lifecycle (src/lib/lifecycle.ts).
+            signingDeadline: e.signingDeadline?.toISOString() ?? null, endedAt: e.endedAt?.toISOString() ?? null,
+            filesDeleteAt: e.filesDeleteAt?.toISOString() ?? null, filesDeletedAt: e.filesDeletedAt?.toISOString() ?? null,
+            anonymiseAt: e.anonymiseAt?.toISOString() ?? null, anonymisedAt: e.anonymisedAt?.toISOString() ?? null,
           },
           tenantName: e.tenant.name,
           // Self-scoped: a signing link is the signer's private credential. It
@@ -277,9 +288,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             if (!reservation) throw new EnvelopeQuotaError(await envelopeDeniedMessage(tx, tenantId!));
             const fieldsJson = Array.isArray(data.fields) && data.fields.length > 0 ? JSON.stringify(data.fields) : null;
             const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId!);
+            const signingDeadline = await deadlineOnSend(tx, tenantId!, new Date());
             const envelope = await tx.envelope.create({
               data: {
-                publicCode: code, title, titleLower: foldForSearch(title),
+                publicCode: code, title, titleLower: foldForSearch(title), signingDeadline,
                 tenantId: tenantId!, createdById: me.id, documentId,
                 templateId, // evidence chain: which template produced this envelope
                 status: "SENT", message: String(data.message ?? ""),
@@ -308,7 +320,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             // Signing invitations (and copy notices) into the mail outbox, each
             // signer's carrying their unique signing link (/sign/{token}), in the
             // workspace's wording (src/lib/notify.ts).
-            await queueInvitations(tx, { tenantId: tenantId!, publicCode: code, title, message: envelope.message, createdBy: me },
+            await queueInvitations(tx, { tenantId: tenantId!, publicCode: code, title, message: envelope.message, createdBy: me, signingDeadline },
               valid.map((r, i) => ({
                 name: String(r.name ?? r.email), email: String(r.email).toLowerCase(),
                 role: r.role === "CC" ? "CC" : "SIGNER", accessToken: tokens[i],
@@ -346,7 +358,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           }
           const pending = e.recipients.filter((r) => r.role === "SIGNER" && ["PENDING", "DELIVERED"].includes(r.status));
           if (!pending.length) return jsonError("No pending signers remain");
-          const queued = await queueReminders(db, { tenantId: tenantId!, publicCode: e.publicCode, title: e.title, createdBy: me }, pending, { origin: requestOrigin(req) });
+          const queued = await queueReminders(db, { tenantId: tenantId!, publicCode: e.publicCode, title: e.title, createdBy: me, signingDeadline: e.signingDeadline }, pending, { origin: requestOrigin(req) });
           await db.envelope.update({ where: { id }, data: { lastRemindedAt: new Date(), reminderCount: { increment: 1 } } });
           await db.envelopeEvent.create({ data: { envelopeId: id, actor, action: "REMINDED", detail: `${queued} reminder email(s) queued` } });
           void dispatchEnvelopeEvent(tenantId!, "reminder.sent", { code: e.publicCode, title: e.title, status: e.status }).catch(() => undefined);
@@ -358,8 +370,9 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           if (!reason) return jsonError("A void reason is required");
           const e = await db.envelope.findFirst({ where: { id, tenantId: tenantId! } });
           if (!e) return jsonError("Envelope not found", 404);
-          if (["COMPLETED", "VOIDED", "DECLINED"].includes(e.status)) return jsonError("This envelope can no longer be voided");
-          await db.envelope.update({ where: { id }, data: { status: "VOIDED", voidedAt: new Date(), voidReason: reason } });
+          if (["COMPLETED", "VOIDED", "DECLINED", "EXPIRED"].includes(e.status)) return jsonError("This envelope can no longer be voided");
+          const voidedAt = new Date();
+          await db.envelope.update({ where: { id }, data: { status: "VOIDED", voidedAt, voidReason: reason, ...(await datesOnEnd(db, tenantId!, voidedAt)) } });
           await db.envelopeEvent.create({ data: { envelopeId: id, actor, action: "VOIDED", detail: reason } });
           await recordAudit({ actor, actorRole: me.role, action: "envelope.voided", resource: `envelope:${e.publicCode}`, severity: "WARNING", tenantName: me.tenantName, detail: reason });
           void dispatchEnvelopeEvent(tenantId!, "envelope.voided", { code: e.publicCode, title: e.title, status: "VOIDED", reason }).catch(() => undefined);

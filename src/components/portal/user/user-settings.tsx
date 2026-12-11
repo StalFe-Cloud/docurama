@@ -14,6 +14,7 @@ import { ApiTab } from "@/components/portal/user/settings/settings-api";
 import { McpTab } from "@/components/portal/user/settings/settings-mcp";
 import { BillingTab } from "@/components/portal/user/settings/settings-billing";
 import { SsoTab } from "@/components/portal/user/settings/settings-sso";
+import { RetentionTab } from "@/components/portal/user/settings/settings-retention";
 
 export const SETTINGS_TABS = [
   { key: "account", label: "Account" },
@@ -22,6 +23,7 @@ export const SETTINGS_TABS = [
   { key: "billing", label: "Billing" },
   { key: "sso", label: "SSO" },
   { key: "esign", label: "eSign" },
+  { key: "retention", label: "Data & retention" },
   { key: "notifications", label: "Notifications" },
   { key: "personalization", label: "Personalization" },
   { key: "sms", label: "SMS" },
@@ -74,6 +76,7 @@ export function UserSettings({ tab, onTabChange }: { tab: SettingsTabKey; onTabC
       {tab === "billing" && <BillingTab />}
       {tab === "sso" && <SsoTab />}
       {tab === "esign" && <EsignTab />}
+      {tab === "retention" && <RetentionTab />}
       {tab === "notifications" && <NotificationsTab />}
       {tab === "personalization" && <PersonalizationTab />}
       {tab === "sms" && <SmsTab />}

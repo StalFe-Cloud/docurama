@@ -28,12 +28,16 @@ function coverage(seal: SealCheck) {
 /** What the seal binds, and whether it is anchored in the transparency log. */
 export function SealCoverage({ seal }: { seal: SealCheck }) {
   const v2 = seal.format === SEAL_FORMAT;
+  const anonymised = seal.lifecycle?.anonymisedAt;
   return (
     <div className="space-y-2.5 rounded-lg border bg-card p-3">
       <p className="text-xs font-medium">
-        Seal recomputed from the records just now: they match what was sealed
+        {anonymised
+          ? "Personal data was removed from this record under the retention policy; the seal still checks by its digest, timestamp and ledger entry"
+          : "Seal recomputed from the records just now: they match what was sealed"}
       </p>
-      <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
+      <LifecycleNotice seal={seal} />
+      {!anonymised && <ul className="grid gap-1.5 text-sm sm:grid-cols-2">
         {coverage(seal).map((item) => (
           <li key={item.key} className={cn("flex items-center gap-2", !item.on && "text-muted-foreground")}>
             {item.on
@@ -43,8 +47,8 @@ export function SealCoverage({ seal }: { seal: SealCheck }) {
             <span className="sr-only">{item.on ? "covered by the seal" : "not covered by the seal"}</span>
           </li>
         ))}
-      </ul>
-      {!v2 && (
+      </ul>}
+      {!v2 && !anonymised && (
         <p className="text-xs leading-relaxed text-muted-foreground">
           This envelope was sealed before signer data was bound into the seal. Its digest covers
           {seal.documentSha256 ? " the signed file only" : " the signer roster and event list, without names, event details or field values"}.
@@ -67,6 +71,22 @@ export function SealCoverage({ seal }: { seal: SealCheck }) {
   );
 }
 
+/** Files deleted, or the record anonymised, under the workspace's retention policy. */
+export function LifecycleNotice({ seal }: { seal: SealCheck }) {
+  const l = seal.lifecycle;
+  if (!l) return null;
+  const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  return (
+    <p className="rounded-md bg-muted/60 px-2.5 py-2 text-xs leading-relaxed text-muted-foreground" data-testid="lifecycle-notice">
+      {l.anonymisedAt
+        ? `Anonymised on ${day(l.anonymisedAt)}: names, emails and field values are no longer held here. A party's signature certificate still carries the full record, and its fingerprint is checked below.`
+        : l.filesDeletedAt
+          ? `Files deleted on ${day(l.filesDeletedAt)} under the sender's retention policy. Every party received them by email; check your copy below.`
+          : null}
+    </p>
+  );
+}
+
 async function sha256OfFile(file: File): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", await file.arrayBuffer());
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -77,10 +97,11 @@ async function sha256OfFile(file: File): Promise<string> {
  * original upload, the PAdES-signed PDF, or an earlier copy of it that a
  * long-term update (validation data, archive timestamp) has since extended.
  */
-export function FileFingerprintCheck({ documentSha256, signedPdfSha256 = null, earlierSignedPdfs = [] }: {
+export function FileFingerprintCheck({ documentSha256, signedPdfSha256 = null, earlierSignedPdfs = [], certificateSha256 = null }: {
   documentSha256: string; signedPdfSha256?: string | null; earlierSignedPdfs?: { sha256: string; level: string | null }[];
+  certificateSha256?: string | null;
 }) {
-  const [state, setState] = useState<{ name: string; match: "original" | "signed" | "earlier" | null; level?: string | null } | { busy: true } | { error: string } | null>(null);
+  const [state, setState] = useState<{ name: string; match: "original" | "signed" | "earlier" | "certificate" | null; level?: string | null } | { busy: true } | { error: string } | null>(null);
 
   const check = async (file: File | undefined) => {
     if (!file) return;
@@ -90,7 +111,7 @@ export function FileFingerprintCheck({ documentSha256, signedPdfSha256 = null, e
       const earlier = earlierSignedPdfs.find((r) => r.sha256 === hash);
       setState({
         name: file.name, level: earlier?.level,
-        match: hash === documentSha256 ? "original" : hash === signedPdfSha256 ? "signed" : earlier ? "earlier" : null,
+        match: hash === documentSha256 ? "original" : hash === signedPdfSha256 ? "signed" : hash === certificateSha256 ? "certificate" : earlier ? "earlier" : null,
       });
     } catch {
       setState({ error: "This browser could not read the file." });
@@ -117,13 +138,15 @@ export function FileFingerprintCheck({ documentSha256, signedPdfSha256 = null, e
             <FileCheck2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
             {state.match === "signed"
               ? `${state.name} is the signed PDF sealed by Docurama, byte for byte.`
+              : state.match === "certificate"
+                ? `${state.name} is the signature certificate Docurama issued for this document, byte for byte.`
               : state.match === "earlier"
                 ? `${state.name} is an earlier copy of the signed PDF${state.level ? ` (${state.level.replace("-", " ")})` : ""}, byte for byte. It is still valid; the current copy adds long-term validation data.`
                 : `${state.name} is the exact file that was sent for signature.`}
           </p>
         ) : (
           <p className="flex items-center gap-1.5 text-xs font-medium text-destructive">
-            <FileX2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> {state.name} is neither the original nor the signed PDF: its fingerprint differs by at least one byte.
+            <FileX2 className="h-3.5 w-3.5 shrink-0" aria-hidden /> {state.name} is not the original, the signed PDF or its certificate: its fingerprint differs by at least one byte.
           </p>
         ))}
       </div>

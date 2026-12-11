@@ -214,6 +214,9 @@ export const WEBHOOK_EVENTS = [
   { event: "envelope.completed", when: "All parties signed - document sealed" },
   { event: "envelope.declined", when: "A signer declined, with reason" },
   { event: "envelope.voided", when: "The sender voided the envelope" },
+  { event: "envelope.expired", when: "The signing deadline passed before everyone signed" },
+  { event: "envelope.files_deleted", when: "The envelope's files were deleted under the retention policy" },
+  { event: "envelope.anonymised", when: "Personal data was removed from the evidence record (the seal stays verifiable)" },
   { event: "reminder.sent", when: "A reminder (manual or scheduled job) was sent" },
 ];
 

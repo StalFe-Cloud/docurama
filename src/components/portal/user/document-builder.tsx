@@ -158,7 +158,7 @@ export function DocumentBuilder({
       .catch(() => undefined);
   }, []);
   const [builderRecipients, setBuilderRecipients] = useState<BuilderRecipient[]>(
-    recipients && recipients.length > 0 ? recipients : [{ name: "Signer 1", email: "" }]
+    recipients && recipients.length > 0 ? recipients : [{ name: "", email: "" }]
   );
   const defaultTitle = title || documentFilename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ");
   const [docTitle, setDocTitle] = useState(defaultTitle);
@@ -881,10 +881,7 @@ export function DocumentBuilder({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  const newIdx = builderRecipients.length;
-                  setBuilderRecipients([...builderRecipients, { name: `Signer ${newIdx + 1}`, email: "", verification: defaultVerification }]);
-                }}
+                onClick={() => setBuilderRecipients([...builderRecipients, { name: "", email: "", verification: defaultVerification }])}
                 className="w-full h-8 gap-1.5 border-dashed border-slate-700 bg-transparent text-xs text-slate-300 hover:text-white hover:bg-slate-800"
               >
                 <Plus className="h-3.5 w-3.5" /> Add another signer

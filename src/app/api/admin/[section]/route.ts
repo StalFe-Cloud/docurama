@@ -8,6 +8,7 @@ import { publicRecipient, isos, iso, envelopeRow, jsonError, jsonOk } from "@/li
 import { requestTimestamp } from "@/lib/tsa";
 import { keyVaultConfigured } from "@/lib/key-vault";
 import { purgeExpired, storageHealthProbe } from "@/lib/document-store";
+import { ensureLifecyclePolicies, runLifecyclePass } from "@/lib/lifecycle";
 import {
   COMPANY, EMAIL_ACCOUNTS, SUBDOMAINS, DNS_RECORDS,
   parseProvisioningState, buildZoneFile, parseCompanyProfile,
@@ -207,6 +208,16 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       }
 
       case "compliance": {
+        await ensureLifecyclePolicies().catch(() => undefined);
+        const weekAhead = new Date(Date.now() + 7 * 86_400_000);
+        const [deletingSoon, filesDeleted, anonymised, expired, activeHolds] = await Promise.all([
+          db.envelope.count({ where: { filesDeletedAt: null, filesDeleteAt: { lte: weekAhead } } }),
+          db.envelope.count({ where: { filesDeletedAt: { not: null } } }),
+          db.envelope.count({ where: { anonymisedAt: { not: null } } }),
+          db.envelope.count({ where: { status: "EXPIRED" } }),
+          db.legalHold.count({ where: { status: "ACTIVE" } }),
+        ]);
+        const lifecycle = { deletingSoon, filesDeleted, anonymised, expired, activeHolds };
         const [controls, policies, consents, incidents, reviews, risks, changes, vendors, drills, subprocessors, documents] = await Promise.all([
           db.control.findMany({ orderBy: { ref: "asc" } }),
           db.retentionPolicy.findMany({ orderBy: { name: "asc" } }),
@@ -221,7 +232,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           db.complianceDocument.findMany({ include: { versions: { orderBy: { createdAt: "desc" } } }, orderBy: { title: "asc" } }),
         ]);
         return jsonOk({
-          controls: isos(controls), policies: isos(policies), consents: isos(consents),
+          controls: isos(controls), policies: isos(policies), consents: isos(consents), lifecycle,
           incidents: isos(incidents), reviews: isos(reviews), risks: isos(risks),
           changes: isos(changes), vendors: isos(vendors), drills: isos(drills),
           subprocessors: isos(subprocessors),
@@ -1058,14 +1069,16 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       // ── Compliance ──
       case "compliance": {
         if (op === "sweep-retention") {
+          // The same pass the worker runs every few minutes, now, plus the orphaned-upload purge.
           const purgeRes = await purgeExpired();
-          const activePolicies = await db.retentionPolicy.count({ where: { status: "ACTIVE" } });
-          await db.retentionPolicy.updateMany({ where: { status: "ACTIVE" }, data: { lastSweepAt: new Date() } });
+          const life = await runLifecyclePass({ limit: 200 });
+          await db.retentionPolicy.updateMany({ where: { status: "ACTIVE", scope: { startsWith: "lifecycle:" } }, data: { lastSweepAt: new Date() } });
+          const summary = `${life.expired} expired, ${life.filesDeleted} envelope file set(s) deleted, ${life.anonymised} record(s) anonymised, ` +
+            `${life.deadlineReminders} deadline reminder(s), ${life.mailBodiesCleared} email bod(ies) cleared, ${life.codesPurged} code(s) purged, ${purgeRes.removed} orphaned upload(s) purged`;
           await recordAudit({
-            actor, actorRole: "PLATFORM_ADMIN", action: "retention.sweep_completed", resource: "platform:retention", severity: "INFO",
-            detail: `Evaluated ${activePolicies} policies. Purged ${purgeRes.removed} orphaned upload(s) across ${purgeRes.scanned} scanned files.`,
+            actor, actorRole: "PLATFORM_ADMIN", action: "retention.sweep_completed", resource: "platform:retention", severity: "INFO", detail: summary,
           });
-          return jsonOk({ ok: true, message: `Retention sweep executed: ${activePolicies} active policies evaluated, ${purgeRes.removed} orphaned file(s) purged.` });
+          return jsonOk({ ok: true, message: `Retention sweep: ${summary}.` });
         }
         if (op === "release-hold") {
           await db.legalHold.update({ where: { id }, data: { status: "RELEASED", releasedAt: new Date() } });
@@ -1230,8 +1243,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           const scope = String(data.scope ?? "").trim();
           const retentionDays = Number(data.retentionDays ?? 365);
           if (!name || !scope) return jsonError("Policy name and scope are required");
+          if (scope.startsWith("lifecycle:")) return jsonError("The lifecycle: scope is reserved for the rules the worker enforces");
 
           if (id) {
+            const existing = await db.retentionPolicy.findUnique({ where: { id }, select: { scope: true } });
+            if (existing?.scope.startsWith("lifecycle:")) {
+              return jsonError("This rule is enforced by the data lifecycle. Each workspace sets its values in Settings, Data & retention, within its plan.");
+            }
             await db.retentionPolicy.update({
               where: { id },
               data: {

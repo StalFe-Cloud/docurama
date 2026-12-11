@@ -55,6 +55,8 @@ export type SealSource = {
   documentSha256: string | null;
   /** Template envelopes: the contract text as sent (Envelope.contractText). */
   contractText?: string | null;
+  /** Its SHA-256 instead, once the text was deleted under the retention policy. */
+  contractTextSha256?: string | null;
   verifiedSenderDomain: string | null;
   recipients: SealRecipientInput[];
   events: SealEventInput[];
@@ -117,6 +119,7 @@ export function buildSealManifest(src: SealSource): SealManifest {
     },
     document: src.contractText
       ? { sha256: src.documentSha256, textSha256: sha256Hex(src.contractText) }
+      : src.contractTextSha256 ? { sha256: src.documentSha256, textSha256: src.contractTextSha256 }
       : { sha256: src.documentSha256 },
     recipients: src.recipients
       .map((r) => ({
@@ -159,6 +162,8 @@ export type SealCheckEnvelope = {
   document: { sha256: string } | null;
   recipients: (SealRecipientInput & { id: string })[];
   events: SealEventInput[];
+  filesDeletedAt?: Date | null;
+  anonymisedAt?: Date | null;
 };
 
 export const sealCheckInclude = {
@@ -212,6 +217,10 @@ async function transparencyStatus(e: SealCheckEnvelope): Promise<SealCheck["tran
  */
 export async function checkEnvelopeSeal(e: SealCheckEnvelope): Promise<SealCheck> {
   if (!e.sealedAt || !e.sha256) throw new Error("checkEnvelopeSeal: envelope is not sealed");
+  const lifecycle = e.filesDeletedAt || e.anonymisedAt
+    ? { filesDeletedAt: e.filesDeletedAt?.toISOString() ?? null, anonymisedAt: e.anonymisedAt?.toISOString() ?? null }
+    : undefined;
+  if (e.anonymisedAt) return checkAnonymisedSeal(e, lifecycle!);
   const signers = e.recipients.filter((r) => r.role === "SIGNER").length;
   const covered = eventsCoveredBySeal(e.events, e.sealedAt);
   const mismatches: SealMismatch[] = [];
@@ -219,9 +228,13 @@ export async function checkEnvelopeSeal(e: SealCheckEnvelope): Promise<SealCheck
   let fieldCount = 0;
 
   if (e.sealFormat === SEAL_FORMAT) {
+    // Text deleted under the retention policy: its fingerprint comes from the stored manifest,
+    // which is itself bound to the digest (checked below), so nothing is taken on trust.
+    const storedForText = !e.contractText && e.filesDeletedAt ? parseManifest(e.sealManifest) : null;
     const live = buildSealManifest({
       publicCode: e.publicCode, title: e.title, pages: e.pages, createdAt: e.createdAt, sealedAt: e.sealedAt,
-      documentSha256: e.document?.sha256 ?? null, contractText: e.contractText, verifiedSenderDomain: e.verifiedSenderDomain,
+      documentSha256: e.document?.sha256 ?? null, contractText: e.contractText,
+      contractTextSha256: storedForText?.document.textSha256 ?? null, verifiedSenderDomain: e.verifiedSenderDomain,
       recipients: e.recipients, events: e.events, fields: e.fields,
     });
     fieldCount = live.fields.length;
@@ -288,5 +301,42 @@ export async function checkEnvelopeSeal(e: SealCheckEnvelope): Promise<SealCheck
     mismatches,
     transparency,
     timestamp,
+    ...(lifecycle ? { lifecycle } : {}),
+  };
+}
+
+/**
+ * An anonymised record no longer holds what the seal digest was computed
+ * over. What still proves the seal: the RFC 3161 token, whose SHA-256 imprint
+ * is the digest itself, and the transparency commitment made at sealing. A
+ * certificate kept by a party carries the full manifest and checks offline.
+ */
+async function checkAnonymisedSeal(e: SealCheckEnvelope, lifecycle: NonNullable<SealCheck["lifecycle"]>): Promise<SealCheck> {
+  const mismatches: SealMismatch[] = [];
+  const transparency = await transparencyStatus(e);
+  if (transparency.status === "MISMATCH") mismatches.push("transparency-log");
+  let timestamp: SealCheck["timestamp"] = null;
+  if (e.sealTimestamp) {
+    try {
+      const ts = parseTimeStampToken(Buffer.from(e.sealTimestamp, "base64"));
+      // Only a SHA-256 imprint can be compared with the digest without the manifest.
+      if (ts.hash === "SHA-256" && ts.imprint !== e.sha256) throw new Error("imprint");
+      const tsa = e.sealTimestampTsa ? (() => { try { return new URL(e.sealTimestampTsa!).host; } catch { return e.sealTimestampTsa!; } })() : "unknown TSA";
+      timestamp = { tsa, at: ts.genTime.toISOString(), hash: ts.hash };
+    } catch {
+      mismatches.push("timestamp");
+    }
+  }
+  return {
+    format: e.sealFormat === SEAL_FORMAT ? SEAL_FORMAT : "legacy",
+    integrity: mismatches.length ? "MODIFIED" : "INTACT",
+    scope: [],
+    sealDigest: e.sha256!,
+    documentSha256: e.document?.sha256 ?? null,
+    bound: { signers: e.recipients.filter((r) => r.role === "SIGNER" && r.status === "SIGNED").length, events: 0, fields: 0 },
+    mismatches,
+    transparency,
+    timestamp,
+    lifecycle,
   };
 }

@@ -14,6 +14,7 @@ import { db } from "@/lib/db";
 import { publicRecipient, type PublicRecipient } from "@/lib/serializers";
 import { checkEnvelopeSeal, sealCheckInclude } from "@/lib/seal";
 import { signedPdfRevisions, type SealCheck } from "@/lib/seal-shared";
+import { maskEmail } from "@/lib/signer-auth";
 
 type SealedEnvelope = {
   title: string; status: string; sealedAt: string; completedAt: string | null;
@@ -25,6 +26,8 @@ type SealedEnvelope = {
    * lists copies superseded by long-term updates, which still verify.
    */
   signedPdf: { sha256: string; level: string | null; signer: string | null; earlier: { sha256: string; level: string | null }[] } | null;
+  /** The separate signature certificate, when one was issued. */
+  certificateSha256: string | null;
 };
 
 export type VerifyResult =
@@ -96,10 +99,13 @@ export async function verifyEnvelopeCode(rawCode: string): Promise<VerifyResult>
       sha256: e.signedPdfSha256, level: e.signedPdfLevel, signer: e.signedPdfSigner,
       earlier: signedPdfRevisions(e.signedPdfRevisions).map((r) => ({ sha256: r.sha256, level: r.level })),
     } : null,
+    certificateSha256: e.certificateSha256,
   };
   if (seal.integrity === "MODIFIED") return { result: "INTEGRITY_FAILED", code, envelope };
   return {
     result: "VERIFIED", code,
-    envelope: { ...envelope, signers: e.recipients.filter((r) => r.status === "SIGNED").map(publicRecipient) },
+    // Anyone holding the code sees who signed, not their full addresses.
+    // Anonymised records hold placeholder parties only: no address to show, masked or not.
+    envelope: { ...envelope, signers: e.recipients.filter((r) => r.status === "SIGNED").map((r) => ({ ...publicRecipient(r), email: e.anonymisedAt ? "" : maskEmail(r.email) })) },
   };
 }

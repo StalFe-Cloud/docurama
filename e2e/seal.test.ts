@@ -373,6 +373,7 @@ describe("tampering after sealing is reported, never verified", () => {
     expect(manifest.payload.seal).toEqual({
       format: "docurama-seal/2", binds: ["signers", "audit-trail", "field-values"],
       documentSha256: null, manifestPath: "evidence/seal-manifest.json", timestamp: null, signedPdf: null,
+      certificate: null, files: null, anonymisedAt: null,
     });
     expect(manifest.payload.artifacts.find((a) => a.path === "evidence/seal-manifest.json")?.sha256).toBe(sealed.sha256!);
   });

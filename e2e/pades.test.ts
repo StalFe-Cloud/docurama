@@ -44,7 +44,9 @@ const { extractDocument } = await import("../src/lib/docintel/text-extract");
 const { detectFields } = await import("../src/lib/docintel/field-detector");
 const { assignFieldsToSigners } = await import("../src/lib/docintel/assign-signers");
 const { inspectPdfSignature } = await import("../src/lib/pades");
-const { sealedPdfBytes } = await import("../src/lib/signed-pdf");
+const { sealedPdfBytes, envelopeFiles } = await import("../src/lib/signed-pdf");
+const { readCertificateProof } = await import("../src/lib/certificate-proof");
+const filesRoute = await import("../src/app/api/sign/[token]/files/[kind]/route");
 const { getSealIdentity } = await import("../src/lib/seal-identity");
 const { verifyEnvelopeCode } = await import("../src/lib/verify");
 const { buildEvidencePack } = await import("../src/lib/evidence-pack");
@@ -168,6 +170,60 @@ function opensslVerifiesPdf(pdf: Buffer): boolean {
 
 /* ── The sealed PDF ────────────────────────────────────────────────────────── */
 
+describe("the signature certificate is a separate signed PDF that proves the seal on its own", () => {
+  test("PAdES-signed by the same key, valid for OpenSSL, carrying the exact seal manifest", async () => {
+    const { env, code } = await sealedEnvelope();
+    const e = await db.envelope.findUniqueOrThrow({ where: { id: env.id } });
+    expect(e.certificateKey).toMatch(/^documents\/[^/]+\/sealed_[0-9a-f]{32}\.pdf$/);
+    const files = (await envelopeFiles(env.id))!;
+    expect(files.map((f) => f.kind)).toEqual(["document", "certificate"]);
+    const cert = files.find((f) => f.kind === "certificate")!;
+    expect(sha(cert.bytes)).toBe(e.certificateSha256!);
+    expect(cert.filename).toMatch(/certificate/i);
+    expect(inspectPdfSignature(cert.bytes)).toMatchObject({ valid: true, coversWholeFile: true, signatureValid: true });
+    expect(opensslVerifiesPdf(cert.bytes)).toBe(true);
+    const text = (await PDFDocument.load(cert.bytes)).getPageCount();
+    expect(text).toBeGreaterThanOrEqual(1);
+    // The embedded manifest is byte for byte what was sealed: its SHA-256 is the seal digest.
+    const proof = (await readCertificateProof(cert.bytes))!;
+    expect(proof.manifestSha256).toBe(e.sha256!);
+    expect(proof.manifest.code).toBe(code);
+    expect(proof.manifest.recipients.map((r) => r.name)).toEqual(SIGNERS.map((s) => s.name));
+    expect(proof.timestampToken).toBeNull(); // no TSA in this suite
+    expect(await db.envelopeEvent.count({ where: { envelopeId: env.id, action: "CERTIFICATE_SEALED" } })).toBe(1);
+    // Producing again changes nothing.
+    expect(sha((await envelopeFiles(env.id))!.find((f) => f.kind === "certificate")!.bytes)).toBe(e.certificateSha256!);
+  });
+
+  test("each recipient downloads both files with their own link, and gets 410 once they are deleted", async () => {
+    const { env, tokens } = await sealedEnvelope();
+    const get = (token: string, kind: string) => filesRoute.GET(
+      new NextRequest(`https://app.docurama.test/api/sign/${token}/files/${kind}`), { params: Promise.resolve({ token, kind }) });
+    const doc = await get(tokens[0], "document");
+    expect(doc.status).toBe(200);
+    const cert = await get(tokens[1], "certificate");
+    expect(cert.status).toBe(200);
+    const e = await db.envelope.findUniqueOrThrow({ where: { id: env.id } });
+    expect(sha(Buffer.from(await cert.arrayBuffer()))).toBe(e.certificateSha256!);
+    expect((await get(tokens[0], "other")).status).toBe(404);
+    expect(await db.envelopeEvent.count({ where: { envelopeId: env.id, action: "CERTIFICATE_DOWNLOADED" } })).toBe(1);
+
+    const { deleteEnvelopeFiles } = await import("../src/lib/lifecycle");
+    expect(await deleteEnvelopeFiles(env.id, { reason: "test" })).toMatchObject({ deleted: true });
+    const gone = await get(tokens[0], "document");
+    expect(gone.status).toBe(410);
+    expect(((await gone.json()) as { error: string }).error).toContain("retention policy");
+    // The old signed-pdf link lands on the download page, which explains.
+    const old = await signedPdfRoute.GET(new NextRequest(`https://app.docurama.test/api/sign/${tokens[0]}/signed-pdf`), { params: Promise.resolve({ token: tokens[0] }) });
+    expect(old.status).toBe(303);
+    expect(old.headers.get("location")).toContain(`/d/${tokens[0]}`);
+    // Verification still holds.
+    const v = await verifyEnvelopeCode(e.publicCode);
+    expect(v.result).toBe("VERIFIED");
+    if (v.result === "VERIFIED") expect(v.envelope.seal.lifecycle?.filesDeletedAt).toBeTruthy();
+  });
+});
+
 describe("sealing an uploaded PDF produces a PAdES-signed copy", () => {
   test("signed by the workspace evidence key, valid for our inspector and for OpenSSL", async () => {
     const { env } = await sealedEnvelope();
@@ -180,10 +236,10 @@ describe("sealing an uploaded PDF produces a PAdES-signed copy", () => {
     expect(report).toMatchObject({ signatures: 1, valid: true, coversWholeFile: true, digestMatches: true, signatureValid: true, subFilter: "ETSI.CAdES.detached" });
     expect(report.signer?.subject).toContain("Docurama Evidence Key - StålFe AB");
     expect(opensslVerifiesPdf(pdf)).toBe(true);
-    // Original pages plus the signature certificate page.
-    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(3);
+    // The original pages only: the certificate is its own file.
+    expect((await PDFDocument.load(pdf)).getPageCount()).toBe(2);
     const ev = await db.envelopeEvent.findFirstOrThrow({ where: { envelopeId: env.id, action: "PDF_SEALED" } });
-    expect(ev.detail).toContain("PAdES-B-B signed PDF");
+    expect(ev.detail).toContain("PAdES-B-B signed document");
     expect(ev.detail).toContain("Workspace evidence key");
   });
 
@@ -331,7 +387,7 @@ describe("seal identity: automatic, with bring-your-own certificates", () => {
     expect((await settingsOp("cert.revoke", {}, row.id)).status).toBe(200);
     expect((await db.signingCertificate.findUniqueOrThrow({ where: { id: row.id } })).privateKeyEnc).toBeNull();
     expect((await getSealIdentity(tenant.id)).source).toBe("evidence-key");
-  });
+  }, 30_000); // seals two envelopes, each producing two signed PDFs
 });
 
 /* ── Template envelopes ────────────────────────────────────────────────────── */
@@ -363,7 +419,7 @@ describe("template envelopes get a sealed PDF of the text as sent", () => {
     expect(inspectPdfSignature(pdf)).toMatchObject({ valid: true, coversWholeFile: true });
     expect(opensslVerifiesPdf(pdf)).toBe(true);
     const doc = await PDFDocument.load(pdf);
-    expect(doc.getPageCount()).toBe(2); // the contract with its signatures, then the certificate page
+    expect(doc.getPageCount()).toBe(1); // the contract with its signatures; the certificate is a separate file
     expect(doc.getTitle()).toBe("Accord de confidentialité");
     expect(doc.context.enumerateIndirectObjects().some(([, o]) => String(o.toString()).includes("/Subtype /Image"))).toBe(true);
 

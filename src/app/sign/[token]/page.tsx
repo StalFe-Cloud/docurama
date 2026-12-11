@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
+import { mailDate } from "@/lib/notify";
 import { ConsentTermsError, envelopeConsentTerms } from "@/lib/consent";
 import { getSessionUser } from "@/lib/auth";
 import { effectiveSignerAuthMethod, methodChannels } from "@/lib/signing-policy";
@@ -67,11 +68,16 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
       ? { filename: env.document.filename, pages: env.document.pageCount, sha256: env.document.sha256 }
       : null;
 
-    if (["VOIDED", "DECLINED", "EXPIRED"].includes(env.status)) {
+    // Past the deadline, the worker marks it EXPIRED on its next pass; nobody signs in between.
+    const lapsed = !!env.signingDeadline && env.signingDeadline.getTime() <= Date.now() && ["SENT", "PARTIALLY_SIGNED"].includes(env.status);
+    if (["VOIDED", "DECLINED", "EXPIRED"].includes(env.status) || lapsed) {
+      const expired = lapsed || env.status === "EXPIRED";
       state = {
-        phase: "terminal", status: env.status,
+        phase: "terminal", status: expired ? "EXPIRED" : env.status,
         title: env.title, code: env.publicCode,
-        voidReason: env.voidReason ?? null,
+        voidReason: expired && env.signingDeadline
+          ? `the signing deadline passed on ${mailDate(env.signingDeadline)}. Contact the sender if you still need to sign: they can send it again.`
+          : env.voidReason ?? null,
       };
     } else if (recipient.role === "CC") {
       state = {
@@ -149,6 +155,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         tenantName: env.tenant.name,
         message: env.message || null,
         pages: env.pages,
+        signBy: env.signingDeadline ? mailDate(env.signingDeadline) : null,
         senderName: env.tenant.name,
         senderDomainVerified: verifiedDomain?.domain ?? null,
         recipientName: recipient.name, recipientEmail: recipient.email,

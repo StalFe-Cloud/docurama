@@ -10,7 +10,8 @@
 
 export type EmailKind =
   | "invite" | "reminder" | "completed" | "copy"          // editable
-  | "cc" | "signed" | "viewed" | "declined" | "sent";     // fixed wording
+  | "cc" | "signed" | "viewed" | "declined" | "sent"      // fixed wording
+  | "expired" | "files";
 
 export const EDITABLE_EMAILS = ["invite", "reminder", "completed", "copy"] as const;
 export type EditableEmail = (typeof EDITABLE_EMAILS)[number];
@@ -19,12 +20,13 @@ export const EMAIL_LABELS: Record<EditableEmail, { title: string; desc: string }
   invite: { title: "Signature request email", desc: "Sent to each signer with their personal signing link." },
   reminder: { title: "Reminder email", desc: "Sent by manual and automated reminders to the signer whose turn it is." },
   completed: { title: "Completed notification email", desc: "Sent to the sender once every signer has signed." },
-  copy: { title: "Documents copy email", desc: "Sent to every signer and copy recipient with the signed PDF." },
+  copy: { title: "Documents copy email", desc: "Sent to every signer and copy recipient once everyone has signed: the signed document and the signature certificate, attached (Settings, Data & retention) and linked." },
 };
 
 export type EmailVars = Partial<Record<
   | "recipient.name" | "recipient.email" | "sender.name" | "sender.email" | "workspace.name"
-  | "document.title" | "document.code" | "message" | "link" | "verify.link" | "signer.name" | "reason",
+  | "document.title" | "document.code" | "message" | "link" | "verify.link" | "signer.name" | "reason"
+  | "files.until" | "sign.by",
   string
 >>;
 
@@ -39,6 +41,8 @@ export const EMAIL_VARIABLES: { key: keyof EmailVars; desc: string }[] = [
   { key: "message", desc: "The sender's message, when there is one" },
   { key: "link", desc: "Signing link, or download link for copies" },
   { key: "verify.link", desc: "Public verification page for this document" },
+  { key: "files.until", desc: "Completion emails: until when the download link works" },
+  { key: "sign.by", desc: "Signing deadline (\"Please sign by\")" },
 ];
 
 type Template = { subject: string; body: string; button?: string };
@@ -46,23 +50,23 @@ type Template = { subject: string; body: string; button?: string };
 export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
   invite: {
     subject: "{{sender.name}} asks for your signature: {{document.title}}",
-    body: "Hello {{recipient.name}},\n\n{{sender.name}} ({{workspace.name}}) sent you \"{{document.title}}\" to sign electronically.\n\n{{message}}\n\nOpen your personal signing link (unique to you, do not forward):\n{{link}}\n\nVerification code once completed: {{document.code}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} ({{workspace.name}}) sent you \"{{document.title}}\" to sign electronically.\n\n{{message}}\n\nPlease sign by {{sign.by}}.\n\nOpen your personal signing link (unique to you, do not forward):\n{{link}}\n\nVerification code once completed: {{document.code}}",
     button: "Review and sign",
   },
   reminder: {
     subject: "Reminder: {{document.title}} is waiting for your signature",
-    body: "Hello {{recipient.name}},\n\n{{sender.name}} reminds you to sign \"{{document.title}}\".\n\nYour personal signing link:\n{{link}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} reminds you to sign \"{{document.title}}\". Please sign by {{sign.by}}.\n\nYour personal signing link:\n{{link}}",
     button: "Review and sign",
   },
   completed: {
     subject: "Completed: {{document.title}}",
-    body: "Hello {{recipient.name}},\n\nEveryone has signed \"{{document.title}}\". It is sealed and can be verified by anyone with code {{document.code}}.\n\nOpen the document:\n{{link}}\n\nPublic verification:\n{{verify.link}}",
+    body: "Hello {{recipient.name}},\n\nEveryone has signed \"{{document.title}}\". It is sealed and can be verified by anyone with code {{document.code}}.\n\nThe signed document and its signature certificate stay on Docurama until {{files.until}}.\n\nOpen the document:\n{{link}}\n\nPublic verification:\n{{verify.link}}",
     button: "Open the document",
   },
   copy: {
     subject: "Your signed copy: {{document.title}}",
-    body: "Hello {{recipient.name}},\n\n\"{{document.title}}\" from {{workspace.name}} has been signed by everyone and sealed.\n\nDownload your signed PDF:\n{{link}}\n\nAnyone can verify it with code {{document.code}}:\n{{verify.link}}",
-    button: "Download the signed PDF",
+    body: "Hello {{recipient.name}},\n\n\"{{document.title}}\" from {{workspace.name}} has been signed by everyone and sealed.\n\nYour files: the signed document, and its signature certificate as a separate file. Download them until {{files.until}}; after that date they are deleted from Docurama's servers, so keep your copies.\n{{link}}\n\nAnyone can verify the signatures with code {{document.code}}, even after the files are deleted:\n{{verify.link}}",
+    button: "Download your files",
   },
   cc: {
     subject: "{{sender.name}} added you as a copy recipient: {{document.title}}",
@@ -81,6 +85,16 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
   declined: {
     subject: "{{signer.name}} declined to sign {{document.title}}",
     body: "Hello {{recipient.name}},\n\n{{signer.name}} declined to sign \"{{document.title}}\".\n\nReason: {{reason}}\n\nOpen the document:\n{{link}}",
+    button: "Open the document",
+  },
+  expired: {
+    subject: "Expired: {{document.title}} was not signed in time",
+    body: "Hello {{recipient.name}},\n\nThe signing deadline of \"{{document.title}}\" passed before everyone signed, so it has expired and can no longer be signed. You can send it again from your documents.\n\nOpen the document:\n{{link}}",
+    button: "Open the document",
+  },
+  files: {
+    subject: "Files of {{document.title}} will be deleted on {{files.until}}",
+    body: "Hello {{recipient.name}},\n\nUnder your workspace's retention policy, the signed document and signature certificate of \"{{document.title}}\" will be deleted from Docurama on {{files.until}}. Everyone received them by email at completion. Download them now if you need another copy; the evidence record and code {{document.code}} keep verifying the signatures afterwards.\n\nOpen the document:\n{{link}}",
     button: "Open the document",
   },
   sent: {
@@ -114,7 +128,12 @@ export function parseEmailOverrides(json: string | null | undefined): EmailOverr
 }
 
 const fill = (text: string, vars: EmailVars) =>
-  text.replace(/\{\{\s*([a-z.]+)\s*\}\}/gi, (_m, key: string) => vars[key as keyof EmailVars] ?? "");
+  text
+    // A sentence that only exists to carry an absent value goes with it ("Please sign by .").
+    .replace(/[^.\n]*\{\{\s*(sign\.by|files\.until)\s*\}\}[^.\n]*[.:]?[ \t]*/gi, (m, key: string) => (vars[key as keyof EmailVars] ? m : ""))
+    .replace(/\{\{\s*([a-z.]+)\s*\}\}/gi, (_m, key: string) => vars[key as keyof EmailVars] ?? "")
+    // "Hello ," when the recipient has no real name.
+    .replace(/^(Hello|Hi|Dear|Bonjour)[ \t]+,/gm, "$1,");
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
@@ -161,7 +180,7 @@ export function renderEmail(kind: EmailKind, vars: EmailVars, opts: { overrides?
     `<!doctype html><html><body style="margin:0;padding:24px;background:#f2f4f7">` +
     `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px">` +
     `<tr><td style="padding:24px 28px 8px">${brand}</td></tr>` +
-    `<tr><td style="padding:8px 28px 20px">${paragraphs}</td></tr>` +
+    `<tr><td style="padding:8px 28px 20px">${paragraphs}<!--docurama:attachments--></td></tr>` +
     `<tr><td style="padding:14px 28px;border-top:1px solid #eaecf0;font:12px/1.5 Arial,sans-serif;color:#667085">Sent with Docurama electronic signatures${vars["document.code"] ? ` · ${escapeHtml(vars["document.code"])}` : ""}</td></tr>` +
     `</table></body></html>`;
   return { subject, text, html };

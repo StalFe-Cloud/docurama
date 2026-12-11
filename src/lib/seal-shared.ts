@@ -26,6 +26,12 @@ export type SealCheck = {
   transparency: { status: "MATCHES" | "MISMATCH" | "NOT_COMMITTED"; seq: number | null };
   /** RFC 3161 timestamp over the seal manifest, when a TSA issued one. */
   timestamp: { tsa: string; at: string; hash: string } | null;
+  /**
+   * Retention: files deleted (the record is still checked in full, the
+   * contract text by the fingerprint the seal stored), or the record
+   * anonymised (checked by its digest, timestamp and ledger entry only).
+   */
+  lifecycle?: { filesDeletedAt: string | null; anonymisedAt: string | null };
 };
 
 export const SEAL_MISMATCH_LABELS: Record<SealMismatch, string> = {

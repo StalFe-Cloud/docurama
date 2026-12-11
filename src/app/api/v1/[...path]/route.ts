@@ -5,7 +5,7 @@ import { publicRecipient, iso, isos, envelopeRow, jsonError, jsonOk } from "@/li
 import { buildEvidencePack, recordEvidencePackExport, EvidencePackError } from "@/lib/evidence-pack";
 import { apiAccessAllowed } from "@/lib/billing";
 import { verifyEnvelopeCode } from "@/lib/verify";
-import { sealedPdfBytes } from "@/lib/signed-pdf";
+import { envelopeFile, unavailable } from "@/lib/envelope-download";
 
 /**
  * Public integration API (v1) - the surface documented in Settings → API.
@@ -17,7 +17,8 @@ import { sealedPdfBytes } from "@/lib/signed-pdf";
  *   GET /api/v1/envelopes?status=&page=&perPage=
  *   GET /api/v1/envelopes/{idOrCode}
  *   GET /api/v1/envelopes/{idOrCode}/evidence-pack   (ZIP, sealed envelopes)
- *   GET /api/v1/envelopes/{idOrCode}/signed-pdf      (PAdES-signed PDF, sealed uploads)
+ *   GET /api/v1/envelopes/{idOrCode}/signed-pdf      (PAdES-signed document; 410 once deleted by retention)
+ *   GET /api/v1/envelopes/{idOrCode}/certificate     (signature certificate, PAdES; 410 once deleted)
  *   GET /api/v1/templates
  *   GET /api/v1/verify/{code}          (public - no key required; falls back
  *                                       to pushed attestations for codes that
@@ -125,17 +126,17 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       });
     }
 
-    // The sealed, PAdES-signed PDF — sealed envelopes of this tenant with an uploaded document.
-    if (resource === "envelopes" && rest.length === 2 && rest[1] === "signed-pdf") {
+    // The two files of a completed envelope: the PAdES-signed document and the signature certificate.
+    if (resource === "envelopes" && rest.length === 2 && (rest[1] === "signed-pdf" || rest[1] === "certificate")) {
       const e = await db.envelope.findFirst({
         where: { tenantId, OR: [{ id: rest[0] }, { publicCode: rest[0].toUpperCase() }] },
-        select: { id: true, status: true, documentId: true, contractText: true },
+        select: { id: true, status: true, documentId: true, contractText: true, filesDeletedAt: true, sealedAt: true },
       });
       if (!e) return jsonError("Envelope not found", 404);
-      if (e.status !== "COMPLETED") return jsonError("The signed PDF exists once every signer has signed", 409);
-      if (!e.documentId && !e.contractText) return jsonError("This envelope has no document to seal as a PDF (sent before contract text was kept): export its evidence pack instead", 404);
-      const pdf = await sealedPdfBytes(e.id);
-      if (!pdf) return jsonError("The signed PDF could not be produced; see the envelope's audit trail", 503);
+      const blocked = unavailable(e);
+      if (blocked) return blocked;
+      const pdf = await envelopeFile(e.id, rest[1] === "certificate" ? "certificate" : "document");
+      if (pdf === "missing") return jsonError("The file could not be produced; see the envelope's audit trail", 503);
       return new Response(new Uint8Array(pdf.bytes), {
         headers: {
           "content-type": "application/pdf",

@@ -10,15 +10,36 @@ import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { publicVerifyUrl } from "@/lib/app-origin";
 import { parseEmailOverrides, renderEmail, type EmailKind, type EmailVars } from "@/lib/email-templates";
+import { attachmentRefs } from "@/lib/mail-attachments";
 
 type Client = Prisma.TransactionClient | typeof db;
 
 export const OUTBOX_TEMPLATE: Record<EmailKind, string> = {
   invite: "SIGN_INVITE", reminder: "REMINDER", completed: "COMPLETED_NOTICE", copy: "DOCUMENT_COPY",
   cc: "COPY_NOTICE", signed: "SIGNED_NOTICE", viewed: "VIEWED_NOTICE", declined: "DECLINED_NOTICE", sent: "SENT_NOTICE",
+  expired: "EXPIRED_NOTICE", files: "FILES_NOTICE",
 };
 
-export type OutgoingEmail = { kind: EmailKind; to: string; link?: string | null; vars: EmailVars };
+export type OutgoingEmail = {
+  kind: EmailKind; to: string; link?: string | null; vars: EmailVars;
+  /** JSON file references read at send time (src/lib/mail-attachments.ts). */
+  attachments?: string | null;
+  /** Hold the message until this time (completion mail waits for its files; released early once they exist). */
+  holdUntil?: Date | null;
+};
+
+/** "Signer 2" (a builder placeholder) or the bare email is not a name to greet anyone by. */
+export function isPlaceholderName(name: string | null | undefined, email?: string | null): boolean {
+  const n = (name ?? "").trim();
+  return !n || (!!email && n.toLowerCase() === email.toLowerCase()) || /^(signer|recipient|signataire|destinataire)\s*\d+$/i.test(n);
+}
+
+const greetingName = (name: string | null | undefined, email?: string | null) => (isPlaceholderName(name, email) ? "" : (name ?? "").trim());
+
+/** A date as people read it in an email: "18 December 2026" (Paris time, where the service runs). */
+export function mailDate(d: Date): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }).format(d);
+}
 
 /** Queue envelope emails in `client` (a transaction, so they commit with the event they announce). */
 export async function queueEnvelopeEmails(client: Client, input: {
@@ -33,12 +54,14 @@ export async function queueEnvelopeEmails(client: Client, input: {
   const overrides = parseEmailOverrides(look?.emailTemplates);
   const logoUrl = look?.logoSha256 ? `${input.origin}/api/branding/logo/${look.logoSha256}` : null;
   const data = input.emails.map((email) => {
-    const rendered = renderEmail(email.kind, { "workspace.name": workspace, ...email.vars, ...(email.link ? { link: email.link } : {}) },
-      { overrides, logoUrl, brandName: workspace });
+    const vars = { "workspace.name": workspace, ...email.vars, ...(email.link ? { link: email.link } : {}) };
+    vars["recipient.name"] = greetingName(vars["recipient.name"], vars["recipient.email"] ?? email.to);
+    const rendered = renderEmail(email.kind, vars, { overrides, logoUrl, brandName: workspace });
     return {
       toEmail: email.to, template: OUTBOX_TEMPLATE[email.kind], subject: rendered.subject,
       bodyText: rendered.text, bodyHtml: rendered.html, linkUrl: email.link ?? null,
       replyTo: input.replyTo ?? null, tenantId: input.tenantId,
+      attachments: email.attachments ?? null, nextAttemptAt: email.holdUntil ?? null,
       ...(input.createdAt ? { createdAt: input.createdAt } : {}),
     };
   });
@@ -55,7 +78,11 @@ export async function senderAlertOn(client: Client, tenantId: string, alert: Sen
   return { sent: n.alertOnSent, viewed: n.alertOnViewed, signed: n.alertOnSigned, completed: n.alertOnCompleted, declined: n.alertOnDeclined }[alert];
 }
 
-type EnvelopeRef = { tenantId: string; publicCode: string; title: string; message?: string | null; createdBy: { email: string; firstName?: string | null; lastName?: string | null } };
+type EnvelopeRef = {
+  id?: string; tenantId: string; publicCode: string; title: string; message?: string | null;
+  signingDeadline?: Date | null;
+  createdBy: { email: string; firstName?: string | null; lastName?: string | null };
+};
 
 export const senderName = (u: EnvelopeRef["createdBy"]) => [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.email;
 
@@ -65,6 +92,7 @@ export function envelopeVars(envelope: EnvelopeRef): EmailVars {
     "sender.name": senderName(envelope.createdBy), "sender.email": envelope.createdBy.email,
     "document.title": envelope.title, "document.code": envelope.publicCode,
     "message": envelope.message?.trim() || "", "verify.link": publicVerifyUrl(envelope.publicCode),
+    "sign.by": envelope.signingDeadline ? mailDate(envelope.signingDeadline) : "",
   };
 }
 
@@ -119,31 +147,53 @@ export async function queueReminders(client: Client, envelope: EnvelopeRef, sign
   });
 }
 
+/** How long completion mail waits for its files before going anyway (the sign route releases it sooner). */
+export const COMPLETION_HOLD_MS = 10 * 60_000;
+
 /**
- * Completion: the sender's notice (if enabled) and every recipient's signed
- * copy, each with their own download link.
+ * Completion: the sender's notice (if enabled) and every recipient's copy.
+ * The signed document and the signature certificate ride along as
+ * attachments (read at send time), and each recipient's link opens their
+ * download page (/d/<token>) until the files are deleted. The messages wait
+ * until the files exist: releaseCompletionMail() lets them go.
  */
 export async function queueCompletion(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string; accessToken: string | null }[], input: {
   origin: string; createdAt?: Date; hasPdf: boolean;
+  /** When the files are deleted (null: kept until deleted by hand). */
+  filesUntil: Date | null;
+  attachFiles: boolean;
 }): Promise<void> {
   const base = envelopeVars(envelope);
+  const files = input.hasPdf && envelope.id;
+  const attachments = files && input.attachFiles ? attachmentRefs(envelope.id!) : null;
+  const holdUntil = attachments ? new Date((input.createdAt ?? new Date()).getTime() + COMPLETION_HOLD_MS) : null;
+  const until = input.filesUntil ? mailDate(input.filesUntil) : "your organisation deletes them";
   if (await senderAlertOn(client, envelope.tenantId, "completed")) {
     await queueEnvelopeEmails(client, {
       tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt,
       emails: [{
-        kind: "completed", to: envelope.createdBy.email,
+        kind: "completed", to: envelope.createdBy.email, attachments, holdUntil,
         link: `${input.origin}/documents?code=${encodeURIComponent(envelope.publicCode)}`,
-        vars: { ...base, "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email },
+        vars: { ...base, "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email, "files.until": files ? until : "" },
       }],
     });
   }
   await queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
     emails: recipients.filter((r) => r.accessToken).map((r) => ({
-      kind: "copy" as const, to: r.email,
+      kind: "copy" as const, to: r.email, attachments, holdUntil,
       // No document to download (an envelope without a PDF): the public verification page instead.
-      link: input.hasPdf ? `${input.origin}/api/sign/${r.accessToken}/signed-pdf` : publicVerifyUrl(envelope.publicCode),
-      vars: { ...base, "recipient.name": r.name, "recipient.email": r.email },
+      link: files ? `${input.origin}/d/${r.accessToken}` : publicVerifyUrl(envelope.publicCode),
+      vars: { ...base, "recipient.name": r.name, "recipient.email": r.email, "files.until": files ? until : "" },
     })),
   });
+}
+
+/** The envelope's files exist (or will not): let its held completion mail go now. */
+export async function releaseCompletionMail(envelopeId: string): Promise<number> {
+  const released = await db.mailOutbox.updateMany({
+    where: { status: "QUEUED", attempts: 0, attachments: { contains: envelopeId }, nextAttemptAt: { gt: new Date() } },
+    data: { nextAttemptAt: null },
+  });
+  return released.count;
 }

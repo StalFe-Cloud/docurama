@@ -129,7 +129,12 @@ export async function testSmtpConnection(opts: {
 export type OutboxMessage = {
   id: string; toEmail: string; fromEmail: string; subject: string; bodyText: string;
   bodyHtml?: string | null; replyTo?: string | null;
+  /** JSON file references (src/lib/mail-attachments.ts), read from storage now. */
+  attachments?: string | null;
 };
+
+/** Where send-time notes (attached files) go in the HTML body; see renderEmail. */
+export const ATTACHMENTS_MARK = "<!--docurama:attachments-->";
 
 /* ── Workspace SMTP (Settings > Notifications) ─────────────────────────────── */
 
@@ -197,16 +202,33 @@ export async function sendViaSmtp(mode: Extract<SmtpMode, { configured: true }>,
     pool: false,
   });
   const ref = emailRef(msg.id);
+  // Completion files are read from storage at send time, never stored in the outbox.
+  let files: { filename: string; content: Buffer; contentType: string }[] = [];
+  let text = msg.bodyText;
+  let html = msg.bodyHtml ?? null;
+  if (msg.attachments) {
+    const { resolveAttachments } = await import("@/lib/mail-attachments");
+    const resolved = await resolveAttachments(msg.attachments);
+    files = resolved.attachments;
+    if (resolved.lines.length) {
+      text = `${text.trimEnd()}\n\n${resolved.lines.join("\n")}\n`;
+      const esc = (t: string) => t.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+      const block = `<div style="margin:4px 0 16px;padding:12px 14px;border:1px solid #eaecf0;border-radius:8px;background:#f9fafb">` +
+        resolved.lines.map((l) => `<p style="margin:0 0 4px;font:13px/1.5 Arial,sans-serif;color:#344054">${esc(l)}</p>`).join("") + `</div>`;
+      if (html) html = html.includes(ATTACHMENTS_MARK) ? html.replace(ATTACHMENTS_MARK, block) : html.replace(/<\/body\s*>/i, `${block}</body>`);
+    }
+  }
   // Message-ID on the sender's own domain (not a pseudo-host); stable per row
   // so receiving servers dedupe at-least-once retries.
   const domain = parseMailSender(msg.fromEmail)?.domain ?? "outbox.docurama";
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([
-      transporter.sendMail({ from: msg.fromEmail, to: msg.toEmail, subject: msg.subject, text: `${msg.bodyText}
+      transporter.sendMail({ from: msg.fromEmail, to: msg.toEmail, subject: msg.subject, text: `${text}
 
 Email ID: ${ref}`,
-        ...(msg.bodyHtml ? { html: appendEmailRefHtml(msg.bodyHtml, ref) } : {}), ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+        ...(html ? { html: appendEmailRefHtml(html, ref) } : {}), ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+        ...(files.length ? { attachments: files } : {}),
         messageId: `<${msg.id}@${domain}>`, headers: { "X-Entity-Ref-ID": msg.id } }),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => { transporter.close(); reject(new Error("SMTP delivery deadline exceeded")); }, SEND_DEADLINE_MS);

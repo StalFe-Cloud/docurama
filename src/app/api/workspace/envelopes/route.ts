@@ -5,6 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { requireUser, type SessionUser } from "@/lib/auth";
 import { currentAllowance, envelopeDeniedMessage, reserveEnvelopeAllowance } from "@/lib/billing";
 import { serializableTransaction } from "@/lib/transaction";
+import { db } from "@/lib/db";
 import { queueEnvelopeEvent, retryFailedDeliveries } from "@/lib/webhooks";
 import { processOutbox } from "@/lib/mail";
 import { queueInvitations, queueReminders } from "@/lib/notify";
@@ -16,6 +17,15 @@ import { requestOrigin } from "@/lib/onboarding";
 import { parseSignerAuthMethod, type SignerAuthMethod } from "@/lib/signing-policy";
 import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
 import { checkPlacedFields } from "@/lib/placed-fields";
+import { datesOnEnd, deadlineOnSend, deleteEnvelopeFiles } from "@/lib/lifecycle";
+import { RANGES, DAY_MS, endOfChosenDay } from "@/lib/retention";
+
+/** "2026-12-24" or an ISO date-time from the send dialog's "Sign by" field. */
+function parseSignBy(value: unknown): Date | null | "invalid" {
+  if (value === undefined || value === null || value === "") return null;
+  const d = new Date(String(value));
+  return Number.isNaN(d.getTime()) ? "invalid" : d;
+}
 
 export const dynamic = "force-dynamic";
 /** Preserve the existing list contract while moving mutations to their own route. */
@@ -77,6 +87,9 @@ export async function POST(req: NextRequest) {
         return { name, email, role };
       });
       if (!recipients.some((item) => item.role === "SIGNER")) return jsonError("At least one signer is required");
+      const signBy = parseSignBy(data.signBy);
+      if (signBy === "invalid") return jsonError("The signing deadline is not a valid date");
+      if (signBy && signBy.getTime() < now.getTime()) return jsonError("The signing deadline must be in the future");
       const documentId = typeof data.documentId === "string" && data.documentId ? data.documentId : undefined;
       const templateId = typeof data.templateId === "string" && data.templateId ? data.templateId : undefined;
       const signerEmails = recipients.filter((item) => item.role === "SIGNER").map((item) => item.email);
@@ -98,8 +111,9 @@ export async function POST(req: NextRequest) {
         if (!reservation) throw jsonError(await envelopeDeniedMessage(tx, tenantId, now), 402);
         const code = `DOC-${randomBytes(4).toString("hex").toUpperCase()}`;
         const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId);
+        const signingDeadline = await deadlineOnSend(tx, tenantId, now, signBy);
         const created = await tx.envelope.create({ data: {
-          publicCode: code, title, titleLower: foldForSearch(title), tenantId, createdById: me.id,
+          publicCode: code, title, titleLower: foldForSearch(title), tenantId, createdById: me.id, signingDeadline,
           documentId, templateId, status: "SENT", message: String(data.message ?? "").slice(0, 10_000),
           pages: document?.pageCount ?? template?.pages ?? 1, sha256: document?.sha256, createdAt: now,
           fields: fieldsJson, contractText: document ? null : template?.bodyMarkdown || null, consentSnapshot,
@@ -114,7 +128,7 @@ export async function POST(req: NextRequest) {
         await tx.recipient.createMany({ data: recipients.map((item, index) => ({
           envelopeId: created.id, ...item, authMethod: methods[index], order: index + 1, status: "PENDING", accessToken: tokens[index],
         })) });
-        await queueInvitations(tx, { tenantId, publicCode: code, title, message: created.message, createdBy: me },
+        await queueInvitations(tx, { tenantId, publicCode: code, title, message: created.message, createdBy: me, signingDeadline },
           recipients.map((item, index) => ({ ...item, accessToken: tokens[index] })), { origin, createdAt: now });
         await tx.envelopeEvent.createMany({ data: [
           { envelopeId: created.id, actor, action: "CREATED", at: now, detail: "Document prepared in Builder" },
@@ -141,7 +155,7 @@ export async function POST(req: NextRequest) {
         }
         const pending = envelope.recipients.filter((item) => item.role === "SIGNER" && ["PENDING", "DELIVERED"].includes(item.status));
         if (!pending.length) throw jsonError("No pending signers remain");
-        await queueReminders(tx, { tenantId, publicCode: envelope.publicCode, title: envelope.title, createdBy: me }, pending, { origin, createdAt: now });
+        await queueReminders(tx, { tenantId, publicCode: envelope.publicCode, title: envelope.title, createdBy: me, signingDeadline: envelope.signingDeadline }, pending, { origin, createdAt: now });
         await tx.envelope.update({ where: { id }, data: { lastRemindedAt: now, reminderCount: { increment: 1 } } });
         await tx.envelopeEvent.create({ data: { envelopeId: id, actor, action: "REMINDED", at: now,
           detail: `${pending.length} reminder email(s) queued` } });
@@ -159,7 +173,7 @@ export async function POST(req: NextRequest) {
         const envelope = await tx.envelope.findFirst({ where: { id, tenantId } });
         if (!envelope) throw jsonError("Envelope not found", 404);
         if (["COMPLETED", "VOIDED", "DECLINED", "EXPIRED"].includes(envelope.status)) throw jsonError("This envelope can no longer be voided");
-        await tx.envelope.update({ where: { id }, data: { status: "VOIDED", voidedAt: now, voidReason: reason } });
+        await tx.envelope.update({ where: { id }, data: { status: "VOIDED", voidedAt: now, voidReason: reason, ...(await datesOnEnd(tx, tenantId, now)) } });
         await tx.envelopeEvent.create({ data: { envelopeId: id, actor, action: "VOIDED", detail: reason, at: now } });
         await tx.auditEvent.create({ data: {
           actor, actorUserId: me.id, tenantId, actorRole: me.role, action: "envelope.voided",
@@ -172,6 +186,44 @@ export async function POST(req: NextRequest) {
       wakeDelivery();
       return jsonOk({ ok: true, message: "Envelope voided" });
     }
+    if (body.op === "extend") {
+      // A new signing deadline, before the current one passes (an expired envelope is sent again instead).
+      const until = parseSignBy(data.signBy);
+      if (!until || until === "invalid") return jsonError("Choose the new signing deadline");
+      const max = now.getTime() + RANGES.deadlineDays.max * DAY_MS;
+      if (until.getTime() <= now.getTime() || until.getTime() > max) return jsonError(`The new deadline must be within the next ${RANGES.deadlineDays.max} days`);
+      const end = endOfChosenDay(until);
+      await serializableTransaction(async (tx) => {
+        const tenantId = await requireActiveMembership(tx, me);
+        const envelope = await tx.envelope.findFirst({ where: { id, tenantId } });
+        if (!envelope) throw jsonError("Envelope not found", 404);
+        if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) throw jsonError("Only documents still being signed have a deadline to extend");
+        if (envelope.signingDeadline && envelope.signingDeadline <= now) throw jsonError("The deadline has already passed; send the document again");
+        await tx.envelope.update({ where: { id }, data: { signingDeadline: end, deadlineReminders: 0 } });
+        await tx.envelopeEvent.create({ data: { envelopeId: id, actor, action: "DEADLINE_CHANGED", at: now,
+          detail: `Signing deadline ${envelope.signingDeadline ? `moved from ${envelope.signingDeadline.toISOString()} ` : ""}to ${end.toISOString()}` } });
+      });
+      return jsonOk({ ok: true, message: "Deadline updated", signingDeadline: end.toISOString() });
+    }
+
+    if (body.op === "deleteFiles") {
+      // "Delete files now": the sender (or an admin) removes the stored files of an ended envelope.
+      const envelope = await db.envelope.findFirst({ where: { id, tenantId: me.tenantId }, select: { id: true, status: true, createdById: true } });
+      if (!envelope) return jsonError("Envelope not found", 404);
+      if (envelope.createdById !== me.id && !["OWNER", "ADMIN"].includes(me.workspaceRole ?? "")) return jsonError("Only the sender or a workspace admin can delete the files", 403);
+      const result = await deleteEnvelopeFiles(envelope.id, { now, actor, reason: `Deleted on request by ${actor}` });
+      if (!result.deleted) {
+        return jsonError(result.reason === "legal hold" ? "A legal hold covers this document; its files cannot be deleted until the hold is released."
+          : result.reason === "still being signed" ? "The document is still being signed. Void it first." : "The files were already deleted.", 409);
+      }
+      await db.auditEvent.create({ data: {
+        actor, actorUserId: me.id, tenantId: me.tenantId, actorRole: me.role, action: "envelope.files_deleted",
+        resource: `envelope:${id}`, severity: "INFO", tenantName: me.tenantName, detail: "Files deleted on request", ip,
+      } }).catch(() => undefined);
+      wakeDelivery();
+      return jsonOk({ ok: true, message: "Files deleted. The evidence record and verification code are kept." });
+    }
+
     return jsonError("Unsupported operation");
   } catch (error) {
     if (error instanceof Response) return error;

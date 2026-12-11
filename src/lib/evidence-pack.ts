@@ -8,8 +8,11 @@
  *   verify.html                       offline verifier — browser, no server
  *   CERTIFICATE-OF-COMPLETION.html    human proof, print-to-PDF ready (FR/EN)
  *   document/<file>                   the sealed artefact, byte-exact
- *   document/<code>-signed.pdf        the PAdES-signed PDF (uploads): stamped
- *                                     signatures and values, certificate page
+ *   document/<code>-signed.pdf        the PAdES-signed PDF: stamped signatures and values
+ *   document/<code>-certificate.pdf   the signature certificate (PAdES), with the
+ *                                     seal manifest and timestamp token attached
+ *   document/FILES-DELETED.txt        instead of the files, once the retention
+ *                                     policy deleted them: recorded fingerprints
  *   evidence/event-ledger.csv         the complete event ledger
  *   evidence/envelope.json            machine-readable envelope record
  *   evidence/seal-manifest.json       seal v2 manifest; its SHA-256 is the
@@ -34,7 +37,7 @@ import { readStoredBytes } from "@/lib/document-store";
 import { SEAL_FORMAT, SEAL_MISMATCH_LABELS, checkEnvelopeSeal } from "@/lib/seal";
 import { sealLevelLabel, signedPdfRevisions, type SignedPdfRevision } from "@/lib/seal-shared";
 import { timestampEnvelopeSeal } from "@/lib/tsa";
-import { sealedPdfBytes } from "@/lib/signed-pdf";
+import { envelopeFiles } from "@/lib/signed-pdf";
 import {
   appendSealCommitment, getChainSegment, signCheckpoint,
   TRANSPARENCY_FORMAT, type PackTransparencyBlock,
@@ -483,8 +486,12 @@ CONTENU / CONTENTS
                                    audit trail, field values)
   evidence/seal-timestamp.tsr      Jeton d'horodatage RFC 3161 du manifeste de scellement (si émis)
                                    RFC 3161 timestamp token over the seal manifest (when issued)
-  document/<code>-signed.pdf       PDF signé (PAdES) : signatures et valeurs apposées, page de certificat
-                                   PAdES-signed PDF: stamped signatures and values, certificate page
+  document/<code>-signed.pdf       PDF signé (PAdES) : signatures et valeurs apposées
+                                   PAdES-signed PDF: stamped signatures and values
+  document/<code>-certificate.pdf  Certificat de signature (PAdES), manifeste et jeton d'horodatage joints
+                                   Signature certificate (PAdES), seal manifest and timestamp token attached
+  document/FILES-DELETED.txt       Fichiers supprimés (politique de conservation) : empreintes enregistrées
+                                   Files deleted under the retention policy: recorded fingerprints
   certificate/evidence-key.pem     Certificat X.509 de la clé de signature (SAN DNS si domaine vérifié)
                                    X.509 certificate of the signing key (DNS SAN when domain-verified)
   certificate/evidence-key.pub.pem Clé publique SPKI / SPKI public key
@@ -596,7 +603,25 @@ export async function buildEvidencePack(envelopeKey: string, tenantId: string): 
   /* Document artifact — byte-exact. Template-based envelopes carry the contract
      text; a missing file is recorded honestly rather than papered over. */
   const artifacts: { path: string; data: Buffer }[] = [];
-  if (e.documentId && e.document) {
+  if (e.filesDeletedAt) {
+    // Deleted under the workspace's retention policy: the pack still proves the
+    // seal (manifest, timestamp, ledger); copies held by the parties are checked
+    // against the fingerprints recorded below.
+    artifacts.push({
+      path: "document/FILES-DELETED.txt",
+      data: Buffer.from(
+        `The files of this envelope were deleted on ${e.filesDeletedAt.toISOString()} under the workspace's retention policy.\n` +
+          `Every party received the signed document and its signature certificate by email.\n` +
+          `Fingerprints recorded at sealing (SHA-256):\n` +
+          `  original document   ${e.document?.sha256 ?? "(none: sent from a template)"}\n` +
+          `  signed document     ${e.signedPdfSha256 ?? "(not recorded)"}\n` +
+          `  signature certificate ${e.certificateSha256 ?? "(not recorded)"}\n` +
+          `Les fichiers de cette enveloppe ont été supprimés selon la politique de conservation de l'espace de travail ;\n` +
+          `chaque partie les a reçus par e-mail. Les empreintes ci-dessus permettent de vérifier une copie.\n`,
+        "utf8",
+      ),
+    });
+  } else if (e.documentId && e.document) {
     try {
       const data = await readStoredBytes(e.document.storageKey);
       if (createHash("sha256").update(data).digest("hex") !== e.document.sha256) {
@@ -641,14 +666,21 @@ export async function buildEvidencePack(envelopeKey: string, tenantId: string): 
   // The PAdES-signed PDF: produced at sealing, or now. Earlier copies (before a
   // long-term update) are prefixes of it; their fingerprints are listed.
   let signedPdf: { path: string; sha256: string; level: string | null; earlierCopies: SignedPdfRevision[] } | null = null;
-  if (e.documentId || e.contractText) {
-    const pdf = await sealedPdfBytes(e.id).catch(() => null);
+  let certificate: { path: string; sha256: string } | null = null;
+  if ((e.documentId || e.contractText) && !e.filesDeletedAt) {
+    const files = await envelopeFiles(e.id).catch(() => null);
+    const pdf = files?.find((f) => f.kind === "document");
     if (pdf) {
       signedPdf = {
         path: `document/${e.publicCode}-signed.pdf`, sha256: createHash("sha256").update(pdf.bytes).digest("hex"), level: pdf.level,
         earlierCopies: signedPdfRevisions(e.signedPdfRevisions),
       };
       artifacts.push({ path: signedPdf.path, data: pdf.bytes });
+    }
+    const cert = files?.find((f) => f.kind === "certificate");
+    if (cert) {
+      certificate = { path: `document/${e.publicCode}-certificate.pdf`, sha256: createHash("sha256").update(cert.bytes).digest("hex") };
+      artifacts.push({ path: certificate.path, data: cert.bytes });
     }
   }
   // RFC 3161 token over that manifest, as issued (DER).
@@ -716,6 +748,11 @@ export async function buildEvidencePack(envelopeKey: string, tenantId: string): 
         ? { path: timestampPath, tsa: e.sealTimestampTsa, genTime: seal.timestamp.at, hashAlgorithm: seal.timestamp.hash }
         : null,
       signedPdf,
+      certificate,
+      files: e.filesDeletedAt
+        ? { deletedAt: iso(e.filesDeletedAt), signedPdfSha256: e.signedPdfSha256, certificateSha256: e.certificateSha256 }
+        : null,
+      anonymisedAt: iso(e.anonymisedAt),
     },
     artifacts: artifacts.map((a) => ({
       path: a.path,
