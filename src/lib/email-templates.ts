@@ -11,7 +11,8 @@
 export type EmailKind =
   | "invite" | "reminder" | "completed" | "copy"          // editable
   | "cc" | "signed" | "viewed" | "declined" | "sent"      // fixed wording
-  | "expired" | "files";
+  | "expired" | "files"
+  | "approve" | "approved" | "skipped" | "withdrawn" | "delegated"; // signing order
 
 export const EDITABLE_EMAILS = ["invite", "reminder", "completed", "copy"] as const;
 export type EditableEmail = (typeof EDITABLE_EMAILS)[number];
@@ -26,7 +27,7 @@ export const EMAIL_LABELS: Record<EditableEmail, { title: string; desc: string }
 export type EmailVars = Partial<Record<
   | "recipient.name" | "recipient.email" | "sender.name" | "sender.email" | "workspace.name"
   | "document.title" | "document.code" | "message" | "link" | "verify.link" | "signer.name" | "reason"
-  | "files.until" | "sign.by",
+  | "files.until" | "sign.by" | "waiting.on" | "delegate.name",
   string
 >>;
 
@@ -43,6 +44,7 @@ export const EMAIL_VARIABLES: { key: keyof EmailVars; desc: string }[] = [
   { key: "verify.link", desc: "Public verification page for this document" },
   { key: "files.until", desc: "Completion emails: until when the download link works" },
   { key: "sign.by", desc: "Signing deadline (\"Please sign by\")" },
+  { key: "waiting.on", desc: "Signing order: whose turn it is now" },
 ];
 
 type Template = { subject: string; body: string; button?: string };
@@ -54,9 +56,9 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
     button: "Review and sign",
   },
   reminder: {
-    subject: "Reminder: {{document.title}} is waiting for your signature",
-    body: "Hello {{recipient.name}},\n\n{{sender.name}} reminds you to sign \"{{document.title}}\". Please sign by {{sign.by}}.\n\nYour personal signing link:\n{{link}}",
-    button: "Review and sign",
+    subject: "Reminder: {{document.title}} is waiting for you",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} reminds you that \"{{document.title}}\" is waiting for you. Please respond by {{sign.by}}.\n\nYour personal link:\n{{link}}",
+    button: "Open the document",
   },
   completed: {
     subject: "Completed: {{document.title}}",
@@ -74,7 +76,7 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
   },
   signed: {
     subject: "{{signer.name}} signed {{document.title}}",
-    body: "Hello {{recipient.name}},\n\n{{signer.name}} has signed \"{{document.title}}\". Other signers are still pending.\n\nOpen the document:\n{{link}}",
+    body: "Hello {{recipient.name}},\n\n{{signer.name}} has signed \"{{document.title}}\". Now waiting on: {{waiting.on}}.\n\nOpen the document:\n{{link}}",
     button: "Open the document",
   },
   viewed: {
@@ -95,6 +97,29 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
   files: {
     subject: "Files of {{document.title}} will be deleted on {{files.until}}",
     body: "Hello {{recipient.name}},\n\nUnder your workspace's retention policy, the signed document and signature certificate of \"{{document.title}}\" will be deleted from Docurama on {{files.until}}. Everyone received them by email at completion. Download them now if you need another copy; the evidence record and code {{document.code}} keep verifying the signatures afterwards.\n\nOpen the document:\n{{link}}",
+    button: "Open the document",
+  },
+  approve: {
+    subject: "{{sender.name}} asks for your approval: {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} ({{workspace.name}}) asks you to review and approve \"{{document.title}}\". You approve or reject it; you do not sign it.\n\n{{message}}\n\nPlease respond by {{sign.by}}.\n\nOpen your personal link (unique to you, do not forward):\n{{link}}\n\nVerification code once completed: {{document.code}}",
+    button: "Review and approve",
+  },
+  approved: {
+    subject: "{{signer.name}} approved {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{signer.name}} has approved \"{{document.title}}\". Now waiting on: {{waiting.on}}.\n\n{{reason}}\n\nOpen the document:\n{{link}}",
+    button: "Open the document",
+  },
+  skipped: {
+    subject: "No longer needed: {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{signer.name}} has completed the step you shared for \"{{document.title}}\", so nothing more is needed from you. Your link no longer works.\n\nVerification code once completed: {{document.code}}",
+  },
+  withdrawn: {
+    subject: "Withdrawn: {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} no longer needs you to act on \"{{document.title}}\": someone else does it instead. Your link no longer works.\n\n{{reason}}",
+  },
+  delegated: {
+    subject: "{{signer.name}} forwarded {{document.title}} to {{delegate.name}}",
+    body: "Hello {{recipient.name}},\n\n{{signer.name}} forwarded \"{{document.title}}\" to {{delegate.name}}, who now acts in their place.\n\nReason: {{reason}}\n\nOpen the document:\n{{link}}",
     button: "Open the document",
   },
   sent: {
@@ -130,7 +155,7 @@ export function parseEmailOverrides(json: string | null | undefined): EmailOverr
 const fill = (text: string, vars: EmailVars) =>
   text
     // A sentence that only exists to carry an absent value goes with it ("Please sign by .").
-    .replace(/[^.\n]*\{\{\s*(sign\.by|files\.until)\s*\}\}[^.\n]*[.:]?[ \t]*/gi, (m, key: string) => (vars[key as keyof EmailVars] ? m : ""))
+    .replace(/[^.\n]*\{\{\s*(sign\.by|files\.until|waiting\.on)\s*\}\}[^.\n]*[.:]?[ \t]*/gi, (m, key: string) => (vars[key as keyof EmailVars] ? m : ""))
     .replace(/\{\{\s*([a-z.]+)\s*\}\}/gi, (_m, key: string) => vars[key as keyof EmailVars] ?? "")
     // "Hello ," when the recipient has no real name.
     .replace(/^(Hello|Hi|Dear|Bonjour)[ \t]+,/gm, "$1,");

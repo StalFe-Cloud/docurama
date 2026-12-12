@@ -24,7 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Separator } from "@/components/ui/separator";
-import { SEAL_FORMAT, sealLevelLabel } from "@/lib/seal-shared";
+import { SEAL_FORMAT_V3, isManifestSeal, sealLevelLabel } from "@/lib/seal-shared";
 import { cn } from "@/lib/utils";
 import {
   Popover, PopoverContent, PopoverTrigger,
@@ -448,7 +448,7 @@ export function UserDocuments() {
                     </p>
                     <p className="flex items-center justify-between gap-2">
                       <span className="text-muted-foreground">Seal covers</span>
-                      <span className="text-right">{env.sealFormat === SEAL_FORMAT ? "Document, signers, audit trail, field values" : "Legacy seal, before signer binding"}</span>
+                      <span className="text-right">{env.sealFormat === SEAL_FORMAT_V3 ? "Document, signers, signing order, audit trail, field values" : isManifestSeal(env.sealFormat) ? "Document, signers, audit trail, field values" : "Legacy seal, before signer binding"}</span>
                     </p>
                     {env.sealTimestampAt && (
                       <p className="flex items-center justify-between gap-2">

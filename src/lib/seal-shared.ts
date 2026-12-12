@@ -3,17 +3,27 @@
  * pages. No server imports here: this file ships in the client bundle.
  */
 
-export const SEAL_FORMAT = "docurama-seal/2";
+/** v2: document, signers, audit trail and field values. */
+export const SEAL_FORMAT_V2 = "docurama-seal/2";
+/** v3: v2 plus the signing order (routing, each recipient's step, the step rules). */
+export const SEAL_FORMAT_V3 = "docurama-seal/3";
+/** The format new seals are made in. */
+export const SEAL_FORMAT = SEAL_FORMAT_V3;
+export type ManifestSealFormat = typeof SEAL_FORMAT_V2 | typeof SEAL_FORMAT_V3;
+
+/** Seals with a stored manifest (v2 and later), as opposed to the legacy ones. */
+export const isManifestSeal = (format: string | null | undefined): format is ManifestSealFormat =>
+  format === SEAL_FORMAT_V2 || format === SEAL_FORMAT_V3;
 
 /** What a seal covers, in the order verification surfaces list it. */
-export type SealScope = "document" | "signers" | "audit-trail" | "field-values";
+export type SealScope = "document" | "signers" | "signing-order" | "audit-trail" | "field-values";
 
 /** Parts of the record that can disagree with the seal. Public-safe labels:
  * they name a category, never a person or a value. */
 export type SealMismatch = "envelope" | "document" | "signers" | "audit-trail" | "field-values" | "seal-record" | "timestamp" | "transparency-log";
 
 export type SealCheck = {
-  /** SEAL_FORMAT, or "legacy" for seals made before signer binding. */
+  /** The seal's format (docurama-seal/2 or /3), or "legacy" for seals made before signer binding. */
   format: string;
   integrity: "INTACT" | "MODIFIED";
   /** What this seal binds. Legacy seals bind less, and say so. */
@@ -35,7 +45,7 @@ export type SealCheck = {
 };
 
 export const SEAL_MISMATCH_LABELS: Record<SealMismatch, string> = {
-  envelope: "Envelope details (title, pages or dates)",
+  envelope: "Envelope details (title, pages, dates or signing order)",
   document: "Document fingerprint",
   signers: "Signer records",
   "audit-trail": "Audit trail",

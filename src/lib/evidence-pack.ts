@@ -34,7 +34,7 @@ import { zipStore, type ZipEntry } from "@/lib/zip";
 import { canonicalJson } from "@/lib/canonical-json";
 import { getOrCreateEvidenceKey, signPayload, EVIDENCE_SIGNATURE_ALGORITHM } from "@/lib/evidence-key";
 import { readStoredBytes } from "@/lib/document-store";
-import { SEAL_FORMAT, SEAL_MISMATCH_LABELS, checkEnvelopeSeal } from "@/lib/seal";
+import { SEAL_FORMAT_V3, SEAL_MISMATCH_LABELS, checkEnvelopeSeal, isManifestSeal } from "@/lib/seal";
 import { sealLevelLabel, signedPdfRevisions, type SignedPdfRevision } from "@/lib/seal-shared";
 import { timestampEnvelopeSeal } from "@/lib/tsa";
 import { envelopeFiles } from "@/lib/signed-pdf";
@@ -171,9 +171,9 @@ function renderCertificateHtml(e: FullEnvelope): string {
   <p class="sub">${signed.length}/${signers.length} signataire(s) ont signé · ${signed.length}/${signers.length} signer(s) completed</p>
 
   <h2>Preuve cryptographique · Cryptographic evidence</h2>
-  ${e.sealFormat === SEAL_FORMAT ? `<p class="sub">Empreinte scellée (${escapeHtml(SEAL_FORMAT)}) : elle lie le document, chaque signataire, la piste d'audit
-  et les valeurs saisies ; vérifiable sur le portail public verify.docurama.eu ·
-  Seal digest (${escapeHtml(SEAL_FORMAT)}): it binds the document, every signer, the audit trail and the entered values; verifiable on the public portal:</p>`
+  ${isManifestSeal(e.sealFormat) ? `<p class="sub">Empreinte scellée (${escapeHtml(e.sealFormat)}) : elle lie le document, chaque signataire, la piste d'audit
+  et les valeurs saisies${e.sealFormat === SEAL_FORMAT_V3 ? ", ainsi que l'ordre de signature" : ""} ; vérifiable sur le portail public verify.docurama.eu ·
+  Seal digest (${escapeHtml(e.sealFormat)}): it binds the document, every signer, the audit trail and the entered values${e.sealFormat === SEAL_FORMAT_V3 ? ", and the signing order" : ""}; verifiable on the public portal:</p>`
   : `<p class="sub">Empreinte SHA-256 scellée (ancien format : document seul) · Sealed SHA-256 digest (legacy format: document only):</p>`}
   <div class="digest">${escapeHtml(e.sha256 ?? "")}</div>
   ${e.document ? `<p class="sub">Empreinte SHA-256 du fichier signé · SHA-256 of the signed file:</p>
@@ -549,7 +549,7 @@ export async function buildEvidencePack(envelopeKey: string, tenantId: string): 
     throw new EvidencePackError("An evidence pack can only be exported for a completed, sealed envelope", 400);
   }
   // A seal whose TSA was unreachable at signing gets its timestamp now.
-  if (e.sealFormat === SEAL_FORMAT && !e.sealTimestamp) {
+  if (isManifestSeal(e.sealFormat) && !e.sealTimestamp) {
     if ((await timestampEnvelopeSeal(e.id)).status === "TIMESTAMPED") e = (await loadEnvelope(envelopeKey, tenantId)) ?? e;
   }
   if (!e.sealedAt || !e.sha256) throw new EvidencePackError("An evidence pack can only be exported for a completed, sealed envelope", 400);
@@ -659,9 +659,9 @@ export async function buildEvidencePack(envelopeKey: string, tenantId: string): 
       [ev.at.toISOString(), ev.actor, ev.action, ev.detail ?? "", ev.ipHash ?? ""].map(csvCell).join(","),
     );
   }
-  // Seal v2: the exact canonical bytes whose SHA-256 is the sealed digest, so
-  // the artifact hash below equals envelope.sha256 and verify.html can show it.
-  const manifestPath = seal.format === SEAL_FORMAT && e.sealManifest ? "evidence/seal-manifest.json" : null;
+  // Seal v2 and later: the exact canonical bytes whose SHA-256 is the sealed digest,
+  // so the artifact hash below equals envelope.sha256 and verify.html can show it.
+  const manifestPath = isManifestSeal(seal.format) && e.sealManifest ? "evidence/seal-manifest.json" : null;
   if (manifestPath) artifacts.push({ path: manifestPath, data: Buffer.from(e.sealManifest!, "utf8") });
   // The PAdES-signed PDF: produced at sealing, or now. Earlier copies (before a
   // long-term update) are prefixes of it; their fingerprints are listed.

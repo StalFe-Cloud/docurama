@@ -103,7 +103,7 @@ async function envelope(opts: { signers?: number; cc?: boolean; contractText?: s
       tenantId: tenant.id, createdById: sender.id, status: "SENT", pages: 1, message: "Merci de signer avant vendredi.",
       contractText: opts.contractText === undefined ? "# Contrat\n\nLes parties conviennent de ce qui suit." : opts.contractText,
       createdAt: opts.createdAt,
-      recipients: { create: people.map((p, i) => ({ ...p, order: i + 1, accessToken: randomBytes(24).toString("base64url") })) },
+      recipients: { create: people.map((p, i) => ({ ...p, order: i + 1, step: i + 1, accessToken: randomBytes(24).toString("base64url") })) },
     },
     include: { recipients: { orderBy: { order: "asc" } } },
   });

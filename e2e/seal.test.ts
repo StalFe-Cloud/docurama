@@ -40,6 +40,7 @@ const { computeLegacyEnvelopeDigest } = await import("../src/lib/esign");
 const { buildEvidencePack, EvidencePackError } = await import("../src/lib/evidence-pack");
 const signRoute = await import("../src/app/api/sign/[token]/route");
 const v1Route = await import("../src/app/api/v1/[...path]/route");
+const { appendSealCommitment } = await import("../src/lib/transparency");
 
 afterAll(async () => {
   await db.$disconnect();
@@ -81,8 +82,8 @@ async function sentEnvelope(opts: { withDocument: boolean }) {
       documentId: doc?.id, sha256: doc?.sha256, fields: JSON.stringify(fields),
       recipients: {
         create: [
-          { name: "Camille Laurent", email: "camille.laurent@stalfe.example", role: "SIGNER", order: 1, accessToken: tokens[0] },
-          { name: "Jonas Weber", email: "jonas.weber@nordlicht.example", role: "SIGNER", order: 2, accessToken: tokens[1] },
+          { name: "Camille Laurent", email: "camille.laurent@stalfe.example", role: "SIGNER", order: 1, step: 1, accessToken: tokens[0] },
+          { name: "Jonas Weber", email: "jonas.weber@nordlicht.example", role: "SIGNER", order: 2, step: 2, accessToken: tokens[1] },
           { name: "Hugo Moreau", email: "hugo.moreau@stalfe.example", role: "CC", order: 3, accessToken: randomBytes(24).toString("base64url") },
         ],
       },
@@ -211,18 +212,19 @@ describe("seal manifest", () => {
 /* ── Sealing through the real signing route ────────────────────────────────── */
 
 describe("sealing binds signer data", () => {
-  test("the last signature seals with the v2 manifest, including the CC and the entered values", async () => {
+  test("the last signature seals with the v3 manifest, including the CC, the signing order and the entered values", async () => {
     const { code, doc } = await sealedEnvelope({ withDocument: true });
     const env = await db.envelope.findUniqueOrThrow({ where: { publicCode: code } });
     expect(env.status).toBe("COMPLETED");
-    expect(env.sealFormat).toBe("docurama-seal/2");
+    expect(env.sealFormat).toBe("docurama-seal/3");
     expect(env.sha256).toBe(sha(env.sealManifest!));
     expect(env.sha256).not.toBe(doc!.sha256);
     const m = JSON.parse(env.sealManifest!) as import("../src/lib/seal").SealManifest;
     expect(m.document.sha256).toBe(doc!.sha256);
-    expect(m.recipients.map((r) => `${r.order}:${r.name}:${r.role}:${r.status}`)).toEqual([
-      "1:Camille Laurent:SIGNER:SIGNED", "2:Jonas Weber:SIGNER:SIGNED", "3:Hugo Moreau:CC:PENDING",
+    expect(m.recipients.map((r) => `${r.order}:${r.name}:${r.role}:${r.status}:${r.step}`)).toEqual([
+      "1:Camille Laurent:SIGNER:SIGNED:1", "2:Jonas Weber:SIGNER:SIGNED:2", "3:Hugo Moreau:CC:PENDING:0",
     ]);
+    expect(m.routing).toEqual({ mode: "SEQUENTIAL", rules: {} });
     expect(Object.fromEntries(m.fields.map((f) => [f.id, f.value]))).toEqual({
       "f-date-2": env.sealedAt!.toISOString().slice(0, 10),
       "f-sig-1": "Camille Laurent",
@@ -232,8 +234,8 @@ describe("sealing binds signer data", () => {
     expect(m.events.map((e) => e.action)).toEqual(["SENT", "VIEWED", "SIGNED", "SIGNED"]);
     expect(m.events.some((e) => e.detail?.includes('Title="Directrice qualité"'))).toBe(true);
     const sealedEvent = await db.envelopeEvent.findFirstOrThrow({ where: { envelopeId: env.id, action: "SEALED" } });
-    expect(sealedEvent.detail).toContain("docurama-seal/2");
-    expect(sealedEvent.detail).toContain("3 recipient(s), 4 event(s) and 4 field value(s)");
+    expect(sealedEvent.detail).toContain("docurama-seal/3");
+    expect(sealedEvent.detail).toContain("3 recipient(s), the signing order, 4 event(s) and 4 field value(s)");
   });
 
   test("verification recomputes the seal: VERIFIED, all four parts bound, committed to the log", async () => {
@@ -242,8 +244,8 @@ describe("sealing binds signer data", () => {
       expect(v.result).toBe("VERIFIED");
       if (v.result !== "VERIFIED") return;
       expect(v.envelope.seal).toMatchObject({
-        format: "docurama-seal/2", integrity: "INTACT",
-        scope: ["document", "signers", "audit-trail", "field-values"],
+        format: "docurama-seal/3", integrity: "INTACT",
+        scope: ["document", "signers", "signing-order", "audit-trail", "field-values"],
         documentSha256: doc!.sha256, bound: { signers: 2, events: 4, fields: 4 }, mismatches: [],
       });
       expect(v.envelope.seal.transparency.status).toBe("MATCHES");
@@ -256,8 +258,44 @@ describe("sealing binds signer data", () => {
     const v = await verifyEnvelopeCode(code);
     expect(v.result).toBe("VERIFIED");
     if (v.result === "VERIFIED") {
-      expect(v.envelope.seal.scope).toEqual(["signers", "audit-trail", "field-values"]);
+      expect(v.envelope.seal.scope).toEqual(["signers", "signing-order", "audit-trail", "field-values"]);
       expect(v.envelope.seal.documentSha256).toBeNull();
+    }
+  });
+
+  test("a v2 seal (sealed before signing order existed) still verifies, without the signing order", async () => {
+    // An envelope sealed by the v2 code: both signed, sealed without routing, committed with that digest.
+    const { env, code } = await sentEnvelope({ withDocument: true });
+    const at = new Date();
+    for (const [i, r] of (await db.recipient.findMany({ where: { envelopeId: env.id, role: "SIGNER" }, orderBy: { order: "asc" } })).entries()) {
+      await db.recipient.update({ where: { id: r.id }, data: { status: "SIGNED", signedAt: new Date(at.getTime() - (2 - i) * 60_000) } });
+      await db.envelopeEvent.create({ data: { envelopeId: env.id, actor: r.name, action: "SIGNED", at: new Date(at.getTime() - (2 - i) * 60_000), detail: `Signed by ${r.name}` } });
+    }
+    const full = await db.envelope.findUniqueOrThrow({ where: { id: env.id }, include: { recipients: true, events: true, document: true } });
+    const v2 = seal.buildSealManifest({
+      publicCode: full.publicCode, title: full.title, pages: full.pages, createdAt: full.createdAt, sealedAt: at,
+      documentSha256: full.document!.sha256, verifiedSenderDomain: null,
+      recipients: full.recipients, events: full.events, fields: full.fields,
+    });
+    expect(v2.format).toBe("docurama-seal/2");
+    expect(v2.routing).toBeUndefined();
+    expect(v2.recipients.every((r) => r.step === undefined)).toBe(true);
+    const digest = seal.sealDigest(v2);
+    await db.envelope.update({ where: { id: env.id }, data: {
+      status: "COMPLETED", completedAt: at, sealedAt: at, conformanceLevel: "B-B",
+      sealFormat: v2.format, sealManifest: seal.sealManifestJson(v2), sha256: digest,
+    } });
+    await appendSealCommitment({ tenantId: tenant.id, envelopeId: env.id, commitment: {
+      code, sha256: digest, sealedAt: at.toISOString(), conformance: "B-B", pages: full.pages, signerCount: 2,
+    } });
+    const v = await verifyEnvelopeCode(code);
+    expect(v.result).toBe("VERIFIED");
+    if (v.result === "VERIFIED") {
+      expect(v.envelope.seal.format).toBe("docurama-seal/2");
+      expect(v.envelope.seal.integrity).toBe("INTACT");
+      expect(v.envelope.seal.scope).toEqual(["document", "signers", "audit-trail", "field-values"]);
+      expect(v.envelope.seal.mismatches).toEqual([]);
+      expect(v.envelope.seal.transparency.status).toBe("MATCHES");
     }
   });
 });
@@ -265,6 +303,21 @@ describe("sealing binds signer data", () => {
 /* ── Tampering after sealing ───────────────────────────────────────────────── */
 
 describe("tampering after sealing is reported, never verified", () => {
+  test("a changed signing order (v3 binds the route)", async () => {
+    const { env, code } = await sealedEnvelope({ withDocument: true });
+    await expectTamperDetected(code, "envelope",
+      () => db.envelope.update({ where: { id: env.id }, data: { routing: "PARALLEL" } }),
+      () => db.envelope.update({ where: { id: env.id }, data: { routing: "SEQUENTIAL" } }));
+  });
+
+  test("a moved step (v3 binds each recipient's step)", async () => {
+    const { env, code } = await sealedEnvelope({ withDocument: true });
+    const r = await db.recipient.findFirstOrThrow({ where: { envelopeId: env.id, order: 2 } });
+    await expectTamperDetected(code, "signers",
+      () => db.recipient.update({ where: { id: r.id }, data: { step: 1 } }),
+      () => db.recipient.update({ where: { id: r.id }, data: { step: 2 } }));
+  });
+
   test("a renamed signer", async () => {
     const { env, code } = await sealedEnvelope({ withDocument: true });
     const r = await db.recipient.findFirstOrThrow({ where: { envelopeId: env.id, order: 1 } });
@@ -371,7 +424,7 @@ describe("tampering after sealing is reported, never verified", () => {
     };
     expect(manifest.payload.envelope.sha256).toBe(sealed.sha256!);
     expect(manifest.payload.seal).toEqual({
-      format: "docurama-seal/2", binds: ["signers", "audit-trail", "field-values"],
+      format: "docurama-seal/3", binds: ["signers", "signing-order", "audit-trail", "field-values"],
       documentSha256: null, manifestPath: "evidence/seal-manifest.json", timestamp: null, signedPdf: null,
       certificate: null, files: null, anonymisedAt: null,
     });

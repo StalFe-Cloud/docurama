@@ -20,7 +20,7 @@ import Link from "next/link";
 import Markdown from "react-markdown";
 import {
   BadgeCheck, Ban, CalendarClock, CheckCircle2, ChevronLeft, Clock, FileSignature, FileText,
-  Loader2, Lock, PenLine, ShieldCheck, Users,
+  Forward, Loader2, Lock, PenLine, ShieldCheck, ThumbsUp, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -41,15 +41,25 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { checkFieldEntry, fieldLabel, fieldOptions, isEnteredField } from "@/lib/field-kinds";
 import { cn } from "@/lib/utils";
 
+/** The signing order as a signer sees it (src/app/sign/[token]/page.tsx). */
+export type RouteView = {
+  mode: string;
+  steps: { index: number; rule: "ALL" | "ANY"; current: boolean; people: { name: string; role: string; status: string; me: boolean }[] }[];
+  copies: number;
+};
+
 export type SignPageState =
   | { phase: "invalid" }
   | { phase: "terminal"; status: string; title: string; code: string; voidReason: string | null }
   | { phase: "cc"; title: string; code: string; tenantName: string; recipientName: string }
-  | { phase: "signed"; title: string; code: string; tenantName: string; recipientName: string; sealed: boolean; hasDocument?: boolean; document: SignDocument | null }
+  | { phase: "signed"; title: string; code: string; tenantName: string; recipientName: string; sealed: boolean; hasDocument?: boolean; document: SignDocument | null;
+      approver?: boolean; waitingOn?: string[] }
+  | { phase: "skipped"; title: string; code: string; tenantName: string; recipientName: string; byName: string | null }
   | { phase: "completed"; title: string; code: string; tenantName: string }
   | { phase: "verify"; title: string; code: string; tenantName: string; recipientName: string;
       maskedEmail: string; channels: Array<"EMAIL" | "SMS">; accountName: string | null }
-  | { phase: "wait"; title: string; code: string; tenantName: string; aheadName: string; document: SignDocument | null }
+  | { phase: "wait"; title: string; code: string; tenantName: string; waitingOn: string[]; step: { index: number; total: number };
+      route: RouteView; approver: boolean; document: SignDocument | null }
   | {
       phase: "active";
       /** Signed in with the address this document was sent to. */
@@ -61,7 +71,11 @@ export type SignPageState =
       signBy?: string | null;
       senderDomainVerified: string | null;
       recipientName: string; recipientEmail: string;
-      signers: { name: string; email: string; status: string; order: number }[];
+      /** Signers sign; approvers review, then approve or reject. */
+      role: "SIGNER" | "APPROVER";
+      route: RouteView;
+      /** The sender's workspace lets recipients forward the document to a colleague. */
+      canDelegate?: boolean;
       bodyMarkdown: string | null;
       /** Consent terms frozen on this envelope; the signer acknowledges exactly these. */
       consent: { text: string; version: string; digest: string };
@@ -97,14 +111,21 @@ export function PublicSign({ token, state, brand = null }: { token: string; stat
 }
 
 function SignInner({ token, state, brand }: { token: string; state: SignPageState; brand: SignBrand | null }) {
-  const [phase, setPhase] = useState(state.phase);
+  const [phase, setPhase] = useState<SignPageState["phase"] | "delegated">(state.phase);
+  const approver = state.phase === "active" && state.role === "APPROVER";
+  const [approveNote, setApproveNote] = useState("");
+  const [approveConfirm, setApproveConfirm] = useState(false);
+  const [waitingOn, setWaitingOn] = useState<string[]>(state.phase === "signed" ? state.waitingOn ?? [] : []);
+  const [delegateOpen, setDelegateOpen] = useState(false);
+  const [delegate, setDelegate] = useState({ name: "", email: "", reason: "" });
+  const [delegatedTo, setDelegatedTo] = useState("");
   const [name, setName] = useState(state.phase === "active" ? state.recipientName : "");
   const [font, setFont] = useState<string>("caveat");
   const saved = state.phase === "active" ? state.savedSignature ?? null : null;
   const [adoption, setAdoption] = useState<Adoption>({ method: saved ? "saved" : "type", image: null });
   const [saveSignature, setSaveSignature] = useState(false);
   const [consent, setConsent] = useState(false);
-  const [busy, setBusy] = useState<"sign" | "decline" | null>(null);
+  const [busy, setBusy] = useState<"sign" | "decline" | "approve" | "delegate" | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Sealed starts from the SERVER truth: a signer revisiting their link after
   // everyone signed must see the sealed state immediately, not a stale
@@ -114,7 +135,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
   const [declineReason, setDeclineReason] = useState("");
   // Set when signing or declining needs a fresh identity check: the page
   // shows the code step in place and retries, keeping everything entered.
-  const [reverify, setReverify] = useState<(Reverify & { retry: "sign" | "decline" }) | null>(null);
+  const [reverify, setReverify] = useState<(Reverify & { retry: "sign" | "decline" | "approve" | "delegate" }) | null>(null);
   const viewed = useRef(false);
   // Date holders are stamped with the signing day (UTC), as the server does.
   const today = new Date().toISOString().slice(0, 10);
@@ -179,11 +200,43 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
         fieldValues: Object.fromEntries(myFields.map((f) => [f.id, f.type === "checkbox" ? fieldValues[f.id] === "Yes" : (fieldValues[f.id] ?? "").trim()])),
       });
       setSealed(!!r.sealed);
+      setWaitingOn(Array.isArray(r.waitingOn) ? r.waitingOn.map(String) : []);
       setPhase("signed");
       if (brand?.confetti) celebrate();
     } catch (e) {
       if (e instanceof ReverifyError) { setReverify({ ...e.info, retry: "sign" }); return; }
       setError(e instanceof Error ? e.message : "Signing failed");
+    }
+    finally { setBusy(null); }
+  };
+
+  const approve = async () => {
+    if (!approveConfirm) { setError("Confirm that you reviewed the document and approve it."); return; }
+    setBusy("approve"); setError(null);
+    try {
+      const r = await post({ op: "approve", confirm: true, note: approveNote.trim() });
+      setSealed(!!r.sealed);
+      setWaitingOn(Array.isArray(r.waitingOn) ? r.waitingOn.map(String) : []);
+      setPhase("signed");
+      if (brand?.confetti) celebrate();
+    } catch (e) {
+      if (e instanceof ReverifyError) { setReverify({ ...e.info, retry: "approve" }); return; }
+      setError(e instanceof Error ? e.message : "Approval failed");
+    }
+    finally { setBusy(null); }
+  };
+
+  const forward = async () => {
+    setBusy("delegate"); setError(null);
+    try {
+      await post({ op: "delegate", name: delegate.name.trim(), email: delegate.email.trim(), reason: delegate.reason.trim() });
+      setDelegateOpen(false);
+      setDelegatedTo(delegate.name.trim());
+      setPhase("delegated");
+    } catch (e) {
+      if (e instanceof ReverifyError) { setDelegateOpen(false); setReverify({ ...e.info, retry: "delegate" }); return; }
+      setError(e instanceof Error ? e.message : "Forwarding failed");
+      setDelegateOpen(false);
     }
     finally { setBusy(null); }
   };
@@ -211,6 +264,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
   const signedState: Extract<SignPageState, { phase: "signed" }> | Extract<SignPageState, { phase: "active" }> | null =
     state.phase === "signed" || state.phase === "active" ? (state as Extract<SignPageState, { phase: "signed" }> | Extract<SignPageState, { phase: "active" }>) : null;
   const declinedTitle = state.phase === "active" ? state.title : "this document";
+  const wasApprover = approver || (state.phase === "signed" && state.approver === true);
 
   return (
     <div className="flex min-h-screen flex-col bg-muted">
@@ -261,9 +315,9 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center">
             <CardContent className="space-y-3 p-8">
               <Ban className="mx-auto h-10 w-10 text-destructive" aria-hidden />
-              <h1 className="text-xl font-semibold">You declined to sign</h1>
+              <h1 className="text-xl font-semibold">{approver ? "You rejected this document" : "You declined to sign"}</h1>
               <p className="text-sm text-muted-foreground">
-                The sender has been notified that you declined <span className="font-medium text-foreground">{declinedTitle}</span>.
+                The sender has been notified that you {approver ? "rejected" : "declined"} <span className="font-medium text-foreground">{declinedTitle}</span>.
               </p>
             </CardContent>
           </Card>
@@ -277,7 +331,34 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
               <h1 className="text-xl font-semibold">You receive a copy of this document</h1>
               <p className="text-sm text-muted-foreground">
                 {state.recipientName}, you are in copy of <span className="font-medium text-foreground">{state.title}</span>
-                {" "}sent by {state.tenantName}. You will get the completed document once every signer has signed.
+                {" "}sent by {state.tenantName}. You will get the completed document once everyone has signed.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── "any one of" step completed by someone else ───────────────── */}
+        {state.phase === "skipped" && (
+          <Card className="mx-auto max-w-md text-center" data-testid="skipped">
+            <CardContent className="space-y-3 p-8">
+              <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden />
+              <h1 className="text-xl font-semibold">Nothing more is needed from you</h1>
+              <p className="text-sm text-muted-foreground">
+                {state.byName ?? "Another person"} completed the step you shared on
+                {" "}<span className="font-medium text-foreground">{state.title}</span>, so you do not need to act. You can close this page.
+              </p>
+            </CardContent>
+          </Card>
+        )}
+
+        {/* ── forwarded to a colleague ─────────────────────────────────── */}
+        {phase === "delegated" && (
+          <Card className="mx-auto max-w-md text-center" data-testid="delegated">
+            <CardContent className="space-y-3 p-8">
+              <Forward className="mx-auto h-10 w-10 text-primary" aria-hidden />
+              <h1 className="text-xl font-semibold">Forwarded to {delegatedTo}</h1>
+              <p className="text-sm text-muted-foreground">
+                They have been sent their own private link and the sender has been told. Your link no longer works.
               </p>
             </CardContent>
           </Card>
@@ -291,13 +372,15 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10">
                 <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden />
               </span>
-              <h1 className="text-2xl font-semibold">Document signed</h1>
+              <h1 className="text-2xl font-semibold">{wasApprover ? "Document approved" : "Document signed"}</h1>
               <p className="text-sm text-muted-foreground">
-                {signedState.recipientName} signed
+                {signedState.recipientName} {wasApprover ? "approved" : "signed"}
                 {" "}<span className="font-medium text-foreground">{signedState.title}</span>.
                 {sealed
-                  ? " All parties have signed — the envelope is sealed and verifiable."
-                  : " Other signers are still pending; you will receive the completed document once everyone has signed."}
+                  ? " Everyone has acted — the envelope is sealed and verifiable."
+                  : waitingOn.length
+                    ? <> Next: <span className="font-medium text-foreground" data-testid="next-up">{waitingOn.join(", ")}</span>. You will receive the completed document once everyone has signed.</>
+                    : " Other signers are still pending; you will receive the completed document once everyone has signed."}
               </p>
               {brand?.completedMessage && (
                 <p className="whitespace-pre-line rounded-lg bg-muted/60 p-3 text-sm" data-testid="completed-message">{brand.completedMessage}</p>
@@ -368,12 +451,16 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             <Card className="mx-auto max-w-md text-center">
               <CardContent className="space-y-3 p-8">
                 <Clock className="mx-auto h-10 w-10 text-amber-500" aria-hidden />
-                <h1 className="text-xl font-semibold">It is not your turn to sign yet</h1>
-                <p className="text-sm text-muted-foreground">
-                  <span className="font-medium text-foreground">{state.aheadName}</span> signs before you on
-                  {" "}<span className="font-medium text-foreground">{state.title}</span>.
-                  Keep this link — it becomes active as soon as they have signed.
+                <h1 className="text-xl font-semibold">It is not your turn to {state.approver ? "approve" : "sign"} yet</h1>
+                <p className="text-sm font-medium" data-testid="wait-progress">
+                  Step {state.step.index} of {state.step.total}
+                  {state.waitingOn.length > 0 && <> · waiting on {state.waitingOn.join(", ")}</>}
                 </p>
+                <p className="text-sm text-muted-foreground">
+                  You will get an email when it is your turn on <span className="font-medium text-foreground">{state.title}</span>.
+                  This link works from then on.
+                </p>
+                <div className="text-left"><RouteRail route={state.route} /></div>
               </CardContent>
             </Card>
             {state.document && state.document.pages > 0 && (
@@ -391,7 +478,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-                      <FileText className="h-3.5 w-3.5" aria-hidden /> Document for your signature
+                      <FileText className="h-3.5 w-3.5" aria-hidden /> {approver ? "Document for your approval" : "Document for your signature"}
                     </p>
                     <h1 className="text-2xl font-semibold tracking-tight">{state.title}</h1>
                     <p className="text-sm text-muted-foreground">
@@ -400,7 +487,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                     </p>
                     {state.signBy && (
                       <p className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-400" data-testid="sign-by">
-                        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Please sign by {state.signBy}
+                        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Please {approver ? "respond" : "sign"} by {state.signBy}
                       </p>
                     )}
                     {state.senderDomainVerified && (
@@ -432,26 +519,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                   </div>
                 )}
 
-                {/* Signers rail */}
-                <div className="mt-5">
-                  <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
-                    <Users className="h-3.5 w-3.5" aria-hidden /> Signers
-                  </p>
-                  <ol className="space-y-1.5">
-                    {state.signers.map((s) => (
-                      <li key={s.order} className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2">
-                        <span className="flex min-w-0 items-center gap-2 text-sm">
-                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] font-semibold text-primary" aria-hidden>{s.order}</span>
-                          <span className="truncate font-medium">{s.name}</span>
-                        </span>
-                        <span className={cn("shrink-0 text-xs font-medium",
-                          s.status === "SIGNED" ? "text-emerald-600" : s.email === state.recipientEmail ? "text-primary" : "text-muted-foreground")}>
-                          {s.status === "SIGNED" ? "Signed" : s.email === state.recipientEmail ? "Signing now" : "Pending"}
-                        </span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
+                <RouteRail route={state.route} />
               </CardContent>
             </Card>
 
@@ -488,7 +556,70 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
               </Card>
             )}
 
-            {/* Adopt signature */}
+            {/* Approvers: review, then approve or reject (no signature). */}
+            {approver ? (
+              <Card data-testid="approval-card">
+                <CardContent className="space-y-5 p-6 sm:p-8">
+                  <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
+                    <ThumbsUp className="h-3.5 w-3.5" aria-hidden /> Your approval
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {state.tenantName} asks you to review this document. You approve or reject it; you do not sign it.
+                    Your decision, with the time and how you were verified, is recorded in the sealed evidence.
+                  </p>
+                  <div className="space-y-2">
+                    <Label htmlFor="approve-note">Note for the sender (optional)</Label>
+                    <Input id="approve-note" value={approveNote} maxLength={500} onChange={(e) => setApproveNote(e.target.value)}
+                      placeholder="e.g. Checked against the budget" />
+                  </div>
+                  <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-4">
+                    <Checkbox id="approve-confirm" data-testid="approve-confirm" checked={approveConfirm}
+                      onCheckedChange={(v) => setApproveConfirm(v === true)} className="mt-0.5" />
+                    <Label htmlFor="approve-confirm" className="cursor-pointer text-sm font-normal leading-relaxed text-muted-foreground">
+                      I, {state.recipientName}, have reviewed &ldquo;{state.title}&rdquo; and approve it.
+                    </Label>
+                  </div>
+                  {reverify && (
+                    <VerifyGate
+                      inline
+                      state={{
+                        phase: "verify", title: state.title, code: state.code, tenantName: state.tenantName,
+                        recipientName: state.recipientName, maskedEmail: reverify.maskedEmail,
+                        channels: reverify.channels, accountName: reverify.accountName,
+                      }}
+                      post={post}
+                      submitLabel={reverify.retry === "approve" ? "Verify and approve" : "Verify and continue"}
+                      onVerified={() => {
+                        const retry = reverify.retry;
+                        setReverify(null);
+                        if (retry === "approve") void approve(); else if (retry === "delegate") setDelegateOpen(true); else setDeclineOpen(true);
+                      }}
+                    />
+                  )}
+                  {error && (
+                    <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</p>
+                  )}
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <Button data-testid="approve-submit" size="lg" onClick={approve} disabled={busy !== null || reverify !== null || !approveConfirm}>
+                      {busy === "approve"
+                        ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Approving…</>
+                        : <><ThumbsUp className="h-4 w-4" aria-hidden /> Approve</>}
+                    </Button>
+                    <div className="flex flex-wrap gap-1">
+                      {state.canDelegate && (
+                        <Button data-testid="delegate-button" variant="ghost" size="sm" onClick={() => setDelegateOpen(true)} disabled={busy !== null}>
+                          <Forward className="h-4 w-4" aria-hidden /> Forward to someone else
+                        </Button>
+                      )}
+                      <Button data-testid="decline-button" variant="ghost" size="sm" className="text-destructive"
+                        onClick={() => setDeclineOpen(true)} disabled={busy !== null}>
+                        Reject
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
             <Card>
               <CardContent className="space-y-5 p-6 sm:p-8">
                 <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
@@ -614,7 +745,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                     onVerified={() => {
                       const retry = reverify.retry;
                       setReverify(null);
-                      if (retry === "sign") void sign(); else setDeclineOpen(true);
+                      if (retry === "sign") void sign(); else if (retry === "delegate") setDelegateOpen(true); else setDeclineOpen(true);
                     }}
                   />
                 )}
@@ -634,23 +765,31 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                       ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Signing…</>
                       : <><FileSignature className="h-4 w-4" aria-hidden /> Sign document</>}
                   </Button>
-                  <Button
-                    data-testid="decline-button" variant="ghost" size="sm" className="text-destructive"
-                    onClick={() => setDeclineOpen(true)} disabled={busy !== null}
-                  >
-                    Decline to sign
-                  </Button>
+                  <div className="flex flex-wrap gap-1">
+                    {state.canDelegate && (
+                      <Button data-testid="delegate-button" variant="ghost" size="sm" onClick={() => setDelegateOpen(true)} disabled={busy !== null}>
+                        <Forward className="h-4 w-4" aria-hidden /> Forward to someone else
+                      </Button>
+                    )}
+                    <Button
+                      data-testid="decline-button" variant="ghost" size="sm" className="text-destructive"
+                      onClick={() => setDeclineOpen(true)} disabled={busy !== null}
+                    >
+                      Decline to sign
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
+            )}
 
             {/* Decline dialog */}
             <Dialog open={declineOpen} onOpenChange={setDeclineOpen}>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Decline to sign this document?</DialogTitle>
+                  <DialogTitle>{approver ? "Reject this document?" : "Decline to sign this document?"}</DialogTitle>
                   <DialogDescription>
-                    The sender will be notified that you declined. You can add an optional reason.
+                    The sender will be notified that you {approver ? "rejected it" : "declined"}, and the document stops for everyone. You can add an optional reason.
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-2">
@@ -665,7 +804,42 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                   <Button variant="outline" onClick={() => setDeclineOpen(false)}>Cancel</Button>
                   <Button variant="destructive" data-testid="confirm-decline" onClick={decline} disabled={busy === "decline"}>
                     {busy === "decline" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                    Confirm decline
+                    {approver ? "Confirm rejection" : "Confirm decline"}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+
+            {/* Forward (delegation, when the sender's workspace allows it) */}
+            <Dialog open={delegateOpen} onOpenChange={setDelegateOpen}>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Forward to someone else?</DialogTitle>
+                  <DialogDescription>
+                    They get their own private link and act in your place; your link stops working. The sender is told who and why.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="delegate-name">Their full name</Label>
+                    <Input id="delegate-name" value={delegate.name} maxLength={200} onChange={(e) => setDelegate((d) => ({ ...d, name: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="delegate-email">Their email</Label>
+                    <Input id="delegate-email" type="email" value={delegate.email} maxLength={254} onChange={(e) => setDelegate((d) => ({ ...d, email: e.target.value }))} />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="delegate-reason">Why (the sender sees this)</Label>
+                    <Input id="delegate-reason" value={delegate.reason} maxLength={500} onChange={(e) => setDelegate((d) => ({ ...d, reason: e.target.value }))}
+                      placeholder="e.g. My colleague signs contracts for our team" />
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setDelegateOpen(false)}>Cancel</Button>
+                  <Button data-testid="confirm-delegate" onClick={forward}
+                    disabled={busy === "delegate" || delegate.name.trim().length < 2 || !delegate.email.includes("@") || !delegate.reason.trim()}>
+                    {busy === "delegate" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Forward className="h-4 w-4" aria-hidden />}
+                    Forward
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -682,6 +856,59 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           </Link>
         </div>
       </footer>
+    </div>
+  );
+}
+
+const PERSON_STATUS: Record<string, string> = { SIGNED: "Signed", APPROVED: "Approved", SKIPPED: "Not needed", DECLINED: "Declined" };
+
+/** The signing order: steps in order, who is in each, and where things stand. */
+function RouteRail({ route }: { route: RouteView }) {
+  const single = route.steps.length === 1;
+  const heading = single
+    ? (route.steps[0]?.people.length ?? 0) > 1 ? "Signers · everyone at the same time" : "Signers"
+    : `Signing order · ${route.steps.length} steps`;
+  return (
+    <div className="mt-5" data-testid="route-rail">
+      <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+        <Users className="h-3.5 w-3.5" aria-hidden /> {heading}
+      </p>
+      <ol className="space-y-1.5">
+        {route.steps.map((s) => (
+          <li key={s.index} className={cn("rounded-lg border bg-card px-3 py-2", s.current && !single && "border-primary/40")}>
+            {!single && (
+              <p className="mb-1 flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
+                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] text-primary" aria-hidden>{s.index}</span>
+                Step {s.index}
+                {s.people.length > 1 && <span className="font-normal">{s.rule === "ANY" ? "· any one of them" : "· all of them"}</span>}
+              </p>
+            )}
+            <ul className="space-y-1">
+              {s.people.map((p, i) => {
+                const label = PERSON_STATUS[p.status]
+                  ?? (p.me && s.current ? (p.role === "APPROVER" ? "Approving now" : "Signing now") : s.current ? "Pending" : "Waiting");
+                return (
+                  <li key={i} className="flex items-center justify-between gap-2 text-sm">
+                    <span className="min-w-0 truncate">
+                      <span className="font-medium">{p.name}</span>
+                      {p.role === "APPROVER" && <span className="ml-1.5 text-xs text-muted-foreground">approver</span>}
+                    </span>
+                    <span className={cn("shrink-0 text-xs font-medium",
+                      p.status === "SIGNED" || p.status === "APPROVED" ? "text-emerald-600" : p.me ? "text-primary" : "text-muted-foreground")}>
+                      {label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        ))}
+      </ol>
+      {route.copies > 0 && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {route.copies} copy recipient{route.copies > 1 ? "s" : ""} will receive the signed files at the end.
+        </p>
+      )}
     </div>
   );
 }

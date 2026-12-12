@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { jsonError, jsonOk } from "@/lib/serializers";
-import { SEAL_FORMAT, buildSealManifest, sealDigest, sealManifestJson } from "@/lib/seal";
+import { buildSealManifest, sealDigest, sealManifestJson } from "@/lib/seal";
 import { pushAttestationForEnvelope } from "@/lib/attestation";
 import { appendSealCommitment } from "@/lib/transparency";
 import { timestampEnvelopeSeal } from "@/lib/tsa";
@@ -11,7 +11,9 @@ import { createHash } from "crypto";
 import { db } from "@/lib/db";
 import { queueEnvelopeEvent, retryFailedDeliveries } from "@/lib/webhooks";
 import { processOutbox } from "@/lib/mail";
-import { mailDate, queueCompletion, queueSenderAlert, releaseCompletionMail } from "@/lib/notify";
+import { mailDate, queueCompletion, queueNotNeeded, queueSenderAlert, queueTurn, releaseCompletionMail } from "@/lib/notify";
+import { advance, awaiting, canAct, parseStepRules, routeProgress, type RouteRecipient, type StepRules } from "@/lib/routing";
+import { SwapError, announceTurn, swapRecipient } from "@/lib/route-send";
 import { datesOnCompletion, datesOnEnd } from "@/lib/lifecycle";
 import { checkFieldEntry, fieldLabel, isEnteredField } from "@/lib/field-kinds";
 import { serializableTransaction } from "@/lib/transaction";
@@ -99,7 +101,7 @@ async function loadRecipient(tx: Prisma.TransactionClient, token: string) {
       recipients: true,
       document: { select: { sha256: true } },
       createdBy: { select: { email: true, firstName: true, lastName: true } },
-      tenant: { select: { status: true, esignPrefs: { select: { requireReauth: true, part11Mode: true } } } },
+      tenant: { select: { status: true, esignPrefs: { select: { requireReauth: true, part11Mode: true, allowDelegation: true } } } },
     } } },
   });
   if (!recipient) throw jsonError("This signing link is not valid. Check the link in your invitation email.", 404);
@@ -112,8 +114,158 @@ async function loadRecipient(tx: Prisma.TransactionClient, token: string) {
   if (deadline && deadline.getTime() <= Date.now() && ["SENT", "PARTIALLY_SIGNED"].includes(recipient.envelope.status)) {
     throw jsonError(`The signing deadline for this document passed on ${mailDate(deadline)}. Contact the sender if you still need to sign: they can send it again.`, 409);
   }
-  if (recipient.role !== "SIGNER") throw jsonError("You receive a copy of this document. Only signers can sign it.", 409);
+  if (recipient.role === "CC") throw jsonError("You receive a copy of this document. Only signers and approvers act on it.", 409);
+  if (recipient.status === "SKIPPED") throw jsonError("Someone else completed your step, so nothing more is needed from you.", 409);
   return recipient;
+}
+
+type Loaded = Awaited<ReturnType<typeof loadRecipient>>;
+type LoadedEnvelope = Loaded["envelope"];
+
+/** Signing order: refuse anyone whose step's turn has not come (src/lib/routing.ts). */
+function turnGate(recipient: RouteRecipient, recipients: RouteRecipient[], rules: StepRules) {
+  if (canAct(recipient, recipients, rules)) return;
+  const first = awaiting(recipients, rules).map((r) => r.name);
+  throw jsonError(`It is not your turn yet${first.length ? `: waiting on ${first.join(", ")}` : ""}. You will get an email when it is your turn.`, 409);
+}
+
+type RouteOutcome = { complete: boolean; recipients: LoadedEnvelope["recipients"]; waitingOn: string[] };
+
+/**
+ * After someone signed or approved: people of an "any one of" step that is
+ * now done are told they are not needed, the next step's people are invited
+ * (with the recipient.turn webhook), and the envelope is complete once every
+ * step is. Runs in the action's transaction, before sealing, so the seal
+ * binds these events too.
+ */
+async function progressRoute(tx: Prisma.TransactionClient, envelope: LoadedEnvelope, actorName: string, at: Date, origin: string): Promise<RouteOutcome> {
+  const rules = parseStepRules(envelope.stepRules);
+  const fresh = await tx.recipient.findMany({ where: { envelopeId: envelope.id } });
+  const next = advance(fresh, rules);
+  if (next.skip.length) {
+    const skipped = fresh.filter((r) => next.skip.includes(r.id));
+    await tx.recipient.updateMany({ where: { id: { in: next.skip } }, data: { status: "SKIPPED" } });
+    await tx.signerChallenge.updateMany({ where: { recipientId: { in: next.skip }, consumedAt: null }, data: { consumedAt: at } });
+    await tx.envelopeEvent.create({ data: {
+      envelopeId: envelope.id, actor: "Docurama", action: "SKIPPED", at,
+      detail: `Not needed: ${actorName} completed the step they shared with ${skipped.map((r) => `${r.name} <${r.email}>`).join(", ")} ("any one of")`,
+    } });
+    await queueNotNeeded(tx, envelope, skipped, { origin, createdAt: at, byName: actorName });
+  }
+  const after = fresh.map((r) => (next.skip.includes(r.id) ? { ...r, status: "SKIPPED" }
+    : next.invite.includes(r.id) ? { ...r, status: "PENDING", invitedAt: at } : r));
+  if (next.invite.length) {
+    const invited = fresh.filter((r) => next.invite.includes(r.id));
+    await tx.recipient.updateMany({ where: { id: { in: next.invite } }, data: { status: "PENDING", invitedAt: at } });
+    const progress = routeProgress(after, rules);
+    await tx.envelopeEvent.create({ data: {
+      envelopeId: envelope.id, actor: "Docurama", action: "TURN", at,
+      detail: `Step ${progress.index} of ${progress.total}: invitation queued for ${invited.map((r) => `${r.name} <${r.email}>`).join(", ")}`,
+    } });
+    await queueTurn(tx, envelope, invited, { origin, createdAt: at });
+    await announceTurn(tx, envelope.tenantId, { ...envelope, status: "PARTIALLY_SIGNED" }, next.step!, invited);
+  }
+  return { complete: next.complete, recipients: after, waitingOn: next.complete ? [] : routeProgress(after, rules).waitingOn };
+}
+
+/**
+ * Every step is done: seal. The digest (src/lib/seal.ts, v3) covers the
+ * document fingerprint, every recipient with their step, the signing order,
+ * every event so far and every field value, read in this transaction so
+ * nothing can land between reading and sealing.
+ */
+async function sealEnvelope(tx: Prisma.TransactionClient, envelope: LoadedEnvelope, fieldsJson: string | null, at: Date) {
+  const senderDomain = envelope.createdBy.email.split("@")[1]?.toLowerCase();
+  const verifiedDomain = senderDomain ? await tx.domain.findFirst({
+    where: { tenantId: envelope.tenantId, domain: senderDomain, purpose: "SENDING", status: "VERIFIED" },
+    select: { domain: true },
+  }) : null;
+  const [recipients, events] = await Promise.all([
+    tx.recipient.findMany({ where: { envelopeId: envelope.id } }),
+    tx.envelopeEvent.findMany({ where: { envelopeId: envelope.id } }),
+  ]);
+  const manifest = buildSealManifest({
+    publicCode: envelope.publicCode, title: envelope.title, pages: envelope.pages,
+    createdAt: envelope.createdAt, sealedAt: at,
+    documentSha256: envelope.document?.sha256 ?? null, contractText: envelope.contractText,
+    verifiedSenderDomain: verifiedDomain?.domain ?? null,
+    recipients, events, fields: fieldsJson,
+    routing: { mode: envelope.routing, rules: parseStepRules(envelope.stepRules) },
+  });
+  const digest = sealDigest(manifest);
+  const lifecycle = await datesOnCompletion(tx, envelope.tenantId, at);
+  const saved = await tx.envelope.update({ where: { id: envelope.id }, data: {
+    filesDeleteAt: lifecycle.filesDeleteAt, anonymiseAt: lifecycle.anonymiseAt,
+    status: "COMPLETED", completedAt: at, sealedAt: at, sha256: digest,
+    sealFormat: manifest.format, sealManifest: sealManifestJson(manifest),
+    // B-B until the RFC 3161 timestamp lands and raises it to B-T.
+    conformanceLevel: envelope.conformanceLevel ?? "B-B", verifiedSenderDomain: verifiedDomain?.domain ?? null,
+  } });
+  await tx.envelopeEvent.create({ data: {
+    envelopeId: envelope.id, actor: "Docurama", action: "SEALED", at,
+    detail: `Every step completed. Envelope sealed (${manifest.format}, SHA-256 ${digest.slice(0, 12)}... binding ` +
+      `${manifest.document.sha256 ? "the document, " : ""}${recipients.length} recipient(s), the signing order, ${manifest.events.length} event(s) ` +
+      `and ${manifest.fields.length} field value(s)), verification code ${envelope.publicCode}`,
+  } });
+  return { saved, attachFiles: lifecycle.attachFiles };
+}
+
+/** Webhooks and mail after a signature or approval, in its transaction. */
+async function announceProgress(tx: Prisma.TransactionClient, envelope: LoadedEnvelope, input: {
+  saved: { status: string; sha256: string | null; conformanceLevel: string | null; filesDeleteAt: Date | null };
+  route: RouteOutcome; sealed: boolean; attachFiles: boolean; actor: { name: string; email: string; role: string };
+  event: "envelope.signed" | "envelope.approved"; alert: "signed" | "approved"; note?: string; at: Date; origin: string;
+}) {
+  const signerCount = input.route.recipients.filter((r) => r.role === "SIGNER" && r.status === "SIGNED").length;
+  await queueEnvelopeEvent(tx, envelope.tenantId, input.event, {
+    code: envelope.publicCode, title: envelope.title, status: input.saved.status,
+    recipient: { name: input.actor.name, email: input.actor.email, role: input.actor.role }, sealed: input.sealed,
+    ...(input.sealed ? {} : { waitingOn: input.route.waitingOn }),
+  });
+  if (input.sealed) {
+    await queueEnvelopeEvent(tx, envelope.tenantId, "envelope.completed", {
+      code: envelope.publicCode, title: envelope.title, status: "COMPLETED", sha256: input.saved.sha256,
+      sealedAt: input.at.toISOString(), conformance: input.saved.conformanceLevel, signerCount,
+    });
+    // Everyone who took part, and every copy recipient, gets the files; people
+    // of an "any one of" step who were not needed are not parties to it.
+    await queueCompletion(tx, envelope, input.route.recipients.filter((r) => r.status !== "SKIPPED"), {
+      origin: input.origin, createdAt: input.at, hasPdf: !!envelope.document || !!envelope.contractText,
+      filesUntil: input.saved.filesDeleteAt, attachFiles: input.attachFiles,
+    });
+  } else {
+    await queueSenderAlert(tx, envelope, input.alert, {
+      origin: input.origin, createdAt: input.at, signerName: input.actor.name, waitingOn: input.route.waitingOn,
+      reason: input.note ? `Note: ${input.note}` : "",
+    });
+  }
+  return signerCount;
+}
+
+/**
+ * After sealing: timestamp, transparency and attestation are network or
+ * append-only work, so none of it may run inside a retried transaction
+ * callback. The timestamp goes first so the commitment records the final level.
+ */
+async function afterSealed(envelopeId: string, signerCount: number, at: Date) {
+  await timestampEnvelopeSeal(envelopeId);
+  const envelope = await db.envelope.findUnique({ where: { id: envelopeId } });
+  if (!envelope) return;
+  try {
+    await appendSealCommitment({ tenantId: envelope.tenantId, envelopeId: envelope.id, commitment: {
+      code: envelope.publicCode, sha256: envelope.sha256 ?? "", sealedAt: (envelope.sealedAt ?? at).toISOString(),
+      conformance: envelope.conformanceLevel, pages: envelope.pages, signerCount,
+    } });
+  } catch (error) {
+    console.warn("[sign] transparency append failed:", error);
+  }
+  // The sealed, PAdES-signed PDF (uploaded documents). A failure is logged on
+  // the envelope and retried on first download; it never fails the signature.
+  await sealEnvelopePdf(envelope.id).catch((error) => console.warn("[sign] sealed PDF failed:", error));
+  // The completion emails waited for their attachments; they can go now (with or without files).
+  if (await releaseCompletionMail(envelope.id).catch(() => 0)) void processOutbox(20).catch(() => undefined);
+  const attest = await pushAttestationForEnvelope(envelope.id).catch(() => ({ pushed: false, note: "attestation push crashed" }));
+  if (!attest.pushed && process.env.EVIDENCE_PORTAL_URL) console.warn(`[sign] attestation not pushed for ${envelope.publicCode}: ${attest.note}`);
 }
 
 /**
@@ -166,7 +318,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return jsonError("Invalid signing request", 400);
     const body = input as Record<string, unknown>;
     const op = body.op;
-    if (!["view", "sign", "decline", "otp-request", "otp-verify", "verify-as-account"].includes(String(op))) return jsonError("Unknown operation", 400);
+    if (!["view", "sign", "approve", "decline", "delegate", "otp-request", "otp-verify", "verify-as-account"].includes(String(op))) return jsonError("Unknown operation", 400);
     const actionAt = new Date();
     const origin = requestOrigin(req);
     const rawSession = req.cookies.get(SIGN_SESSION_COOKIE)?.value;
@@ -176,7 +328,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       try {
         const recipient = await loadRecipient(db, token);
         const envelope = recipient.envelope;
-        if (recipient.status === "SIGNED") return jsonError("You have already signed this document.", 409);
+        if (recipient.status === "SIGNED" || recipient.status === "APPROVED") return jsonError(`You have already ${recipient.status === "SIGNED" ? "signed" : "approved"} this document.`, 409);
         if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) return jsonError("This document can no longer be signed.", 409);
         const method = effectiveSignerAuthMethod(recipient.authMethod, envelope.tenant.esignPrefs);
         if (method === "EMAIL") return jsonError("This document does not require identity verification.", 400);
@@ -258,17 +410,22 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       const declinedBy = await serializableTransaction(async (tx) => {
         const recipient = await loadRecipient(tx, token);
         const envelope = recipient.envelope;
-        if (recipient.status === "SIGNED") throw jsonError("You have already signed this document - it can no longer be declined.", 409);
+        const approver = recipient.role === "APPROVER";
+        if (recipient.status === "SIGNED" || recipient.status === "APPROVED") {
+          throw jsonError(`You have already ${approver ? "approved" : "signed"} this document - it can no longer be ${approver ? "rejected" : "declined"}.`, 409);
+        }
         if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) throw jsonError("This document can no longer be declined.", 409);
+        // Only someone who was invited (their turn came) can end the envelope.
+        if (recipient.status === "WAITING") turnGate(recipient, envelope.recipients, parseStepRules(envelope.stepRules));
         await tx.recipient.update({ where: { id: recipient.id }, data: { status: "DECLINED" } });
         await tx.envelope.update({ where: { id: envelope.id }, data: { status: "DECLINED", ...(await datesOnEnd(tx, envelope.tenantId, actionAt)) } });
         await tx.envelopeEvent.create({ data: {
           envelopeId: envelope.id, actor: recipient.name, action: "DECLINED", at: actionAt,
-          detail: `Declined by ${recipient.name} <${recipient.email}>: ${reason}`,
+          detail: `${approver ? "Rejected by approver" : "Declined by"} ${recipient.name} <${recipient.email}>: ${reason}`,
         } });
         await queueEnvelopeEvent(tx, envelope.tenantId, "envelope.declined", {
           code: envelope.publicCode, title: envelope.title, status: "DECLINED",
-          recipient: { name: recipient.name, email: recipient.email }, reason,
+          recipient: { name: recipient.name, email: recipient.email, role: recipient.role }, reason,
         });
         await queueSenderAlert(tx, envelope, "declined", { origin, createdAt: actionAt, signerName: recipient.name, reason });
         return recipient.id;
@@ -276,6 +433,66 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       await consumeSignerSessions(declinedBy);
       wakeWebhooks();
       return jsonOk({ ok: true, status: "DECLINED", envelopeStatus: "DECLINED" });
+    }
+
+    // ── Approvers review and approve; they do not sign. ──
+    if (op === "approve") {
+      if (body.confirm !== true) return jsonError("Confirm that you approve this document.");
+      const note = String(body.note ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+      const realized = await verificationGate(token, rawSession);
+      const updated = await serializableTransaction(async (tx) => {
+        const recipient = await loadRecipient(tx, token);
+        const envelope = recipient.envelope;
+        if (recipient.role !== "APPROVER") throw jsonError("You sign this document: approvals are for approvers.", 409);
+        if (recipient.status === "APPROVED") throw jsonError("You have already approved this document.", 409);
+        if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) throw jsonError("This document can no longer be approved.", 409);
+        turnGate(recipient, envelope.recipients, parseStepRules(envelope.stepRules));
+        await tx.recipient.update({ where: { id: recipient.id }, data: { status: "APPROVED", signedAt: actionAt } });
+        await tx.envelopeEvent.create({ data: {
+          envelopeId: envelope.id, actor: recipient.name, action: "APPROVED", at: actionAt,
+          detail: `Approved by ${recipient.name} <${recipient.email}> via ${REALIZED_AUTH_LABELS[realized]}${note ? `. Note: ${note}` : ""}`,
+        } });
+        const route = await progressRoute(tx, envelope, recipient.name, actionAt, origin);
+        const done = route.complete ? await sealEnvelope(tx, envelope, envelope.fields, actionAt) : null;
+        const saved = done?.saved ?? await tx.envelope.update({ where: { id: envelope.id }, data: { status: "PARTIALLY_SIGNED" } });
+        const signerCount = await announceProgress(tx, envelope, {
+          saved, route, sealed: !!done, attachFiles: done?.attachFiles ?? true, note,
+          actor: { name: recipient.name, email: recipient.email, role: recipient.role }, event: "envelope.approved", alert: "approved", at: actionAt, origin,
+        });
+        return { envelope: saved, sealed: !!done, signerCount, recipientId: recipient.id, waitingOn: route.waitingOn };
+      });
+      await consumeSignerSessions(updated.recipientId);
+      wakeWebhooks();
+      if (updated.sealed) await afterSealed(updated.envelope.id, updated.signerCount, actionAt);
+      return jsonOk({ ok: true, status: "APPROVED", envelopeStatus: updated.envelope.status,
+        sealed: updated.sealed, code: updated.envelope.publicCode, signedAt: actionAt.toISOString(), waitingOn: updated.waitingOn });
+    }
+
+    // ── Delegation: forward to a colleague, when the sender's workspace allows it. ──
+    if (op === "delegate") {
+      const toName = String(body.name ?? "").trim();
+      const toEmail = String(body.email ?? "").trim().toLowerCase();
+      const reason = String(body.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+      if (toName.length < 2 || toName.length > 200) return jsonError("Enter the full name of the person you forward it to.");
+      if (!reason) return jsonError("Say why you forward it: the sender is told.");
+      await verificationGate(token, rawSession);
+      const result = await serializableTransaction(async (tx) => {
+        const recipient = await loadRecipient(tx, token);
+        const envelope = recipient.envelope;
+        if (!envelope.tenant.esignPrefs?.allowDelegation) throw jsonError("The sender's organisation does not allow forwarding documents to someone else.", 403);
+        if (!["PENDING", "DELIVERED"].includes(recipient.status)) throw jsonError("You can forward this document only while it is waiting for you.", 409);
+        if (toEmail === recipient.email.toLowerCase()) throw jsonError("Enter someone else's email address.");
+        try {
+          await swapRecipient(tx, envelope, recipient, { name: toName, email: toEmail }, { kind: "DELEGATED", actor: recipient.name, reason, origin, now: actionAt });
+        } catch (error) {
+          throw error instanceof SwapError ? jsonError(error.message, error.status) : error;
+        }
+        await queueSenderAlert(tx, envelope, "delegated", { origin, createdAt: actionAt, signerName: recipient.name, delegateName: `${toName} <${toEmail}>`, reason });
+        return { recipientId: recipient.id };
+      });
+      await consumeSignerSessions(result.recipientId);
+      wakeWebhooks();
+      return jsonOk({ ok: true, status: "DELEGATED", to: toName });
     }
 
     const name = String(body.name ?? "").trim();
@@ -291,13 +508,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     const updated = await serializableTransaction(async (tx) => {
       const recipient = await loadRecipient(tx, token);
       const envelope = recipient.envelope;
+      if (recipient.role !== "SIGNER") throw jsonError("You approve this document rather than sign it: use Approve or Reject.", 409);
       if (recipient.status === "SIGNED") throw jsonError("You have already signed this document.", 409);
       if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) throw jsonError("This document can no longer be signed.", 409);
-      const signers = envelope.recipients.filter((item) => item.role === "SIGNER").sort((a, b) => a.order - b.order);
-      const ahead = signers.find((item) => item.status === "PENDING" || item.status === "DELIVERED");
-      if (ahead && ahead.id !== recipient.id) {
-        throw jsonError(`${ahead.name} signs before you. You will be able to sign once they have completed.`, 409);
-      }
+      turnGate(recipient, envelope.recipients, parseStepRules(envelope.stepRules));
       // Consent: the signer must acknowledge exactly the terms frozen on this
       // envelope (re-read here). Envelopes sent before freezing get the default
       // terms frozen by this first signing action. The SIGNED event records the
@@ -352,94 +566,19 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           (mine.length ? `; completed ${mine.length} placed field(s)${filled.length ? `: ${filled.join(", ")}` : ""}` : "") +
           `; consented to electronic signature terms ${consentTerms.version} (SHA-256 ${consentTerms.digest})`,
       } });
-      const all = await tx.recipient.findMany({ where: { envelopeId: envelope.id, role: "SIGNER" } });
-      const sealed = all.length > 0 && all.every((item) => item.status === "SIGNED");
-      const signerCount = all.filter((item) => item.status === "SIGNED").length;
-      let saved;
-      let attachFiles = true;
-      if (sealed) {
-        const senderDomain = envelope.createdBy.email.split("@")[1]?.toLowerCase();
-        const verifiedDomain = senderDomain ? await tx.domain.findFirst({
-          where: { tenantId: envelope.tenantId, domain: senderDomain, purpose: "SENDING", status: "VERIFIED" },
-          select: { domain: true },
-        }) : null;
-        // Seal v2: the digest covers the document fingerprint, every recipient
-        // (CCs included), every event so far and every field value, read in
-        // this transaction so nothing can land between reading and sealing.
-        const [recipients, events] = await Promise.all([
-          tx.recipient.findMany({ where: { envelopeId: envelope.id } }),
-          tx.envelopeEvent.findMany({ where: { envelopeId: envelope.id } }),
-        ]);
-        const manifest = buildSealManifest({
-          publicCode: envelope.publicCode, title: envelope.title, pages: envelope.pages,
-          createdAt: envelope.createdAt, sealedAt: actionAt,
-          documentSha256: envelope.document?.sha256 ?? null, contractText: envelope.contractText,
-          verifiedSenderDomain: verifiedDomain?.domain ?? null,
-          recipients, events, fields: fieldsJson,
-        });
-        const digest = sealDigest(manifest);
-        const lifecycle = await datesOnCompletion(tx, envelope.tenantId, actionAt);
-        attachFiles = lifecycle.attachFiles;
-        saved = await tx.envelope.update({ where: { id: envelope.id }, data: {
-          filesDeleteAt: lifecycle.filesDeleteAt, anonymiseAt: lifecycle.anonymiseAt,
-          status: "COMPLETED", completedAt: actionAt, sealedAt: actionAt, sha256: digest,
-          sealFormat: SEAL_FORMAT, sealManifest: sealManifestJson(manifest),
-          // B-B until the RFC 3161 timestamp below lands and raises it to B-T.
-          conformanceLevel: envelope.conformanceLevel ?? "B-B", verifiedSenderDomain: verifiedDomain?.domain ?? null,
-        } });
-        await tx.envelopeEvent.create({ data: {
-          envelopeId: envelope.id, actor: "Docurama", action: "SEALED", at: actionAt,
-          detail: `All signers completed. Envelope sealed (${SEAL_FORMAT}, SHA-256 ${digest.slice(0, 12)}... binding ` +
-            `${manifest.document.sha256 ? "the document, " : ""}${recipients.length} recipient(s), ${manifest.events.length} event(s) ` +
-            `and ${manifest.fields.length} field value(s)), verification code ${envelope.publicCode}`,
-        } });
-      } else {
-        saved = await tx.envelope.update({ where: { id: envelope.id }, data: { status: "PARTIALLY_SIGNED" } });
-      }
-      await queueEnvelopeEvent(tx, envelope.tenantId, "envelope.signed", {
-        code: envelope.publicCode, title: envelope.title, status: saved.status,
-        recipient: { name: recipient.name, email: recipient.email }, sealed,
+      // Signing order: skip, invite the next step, or complete and seal.
+      const route = await progressRoute(tx, envelope, name, actionAt, origin);
+      const done = route.complete ? await sealEnvelope(tx, envelope, fieldsJson, actionAt) : null;
+      const saved = done?.saved ?? await tx.envelope.update({ where: { id: envelope.id }, data: { status: "PARTIALLY_SIGNED" } });
+      const signerCount = await announceProgress(tx, envelope, {
+        saved, route, sealed: !!done, attachFiles: done?.attachFiles ?? true,
+        actor: { name, email: recipient.email, role: recipient.role }, event: "envelope.signed", alert: "signed", at: actionAt, origin,
       });
-      if (sealed) await queueEnvelopeEvent(tx, envelope.tenantId, "envelope.completed", {
-        code: envelope.publicCode, title: envelope.title, status: "COMPLETED", sha256: saved.sha256,
-        sealedAt: actionAt.toISOString(), conformance: saved.conformanceLevel, signerCount,
-      });
-      // The sender hears about progress; at completion everyone gets their signed copy.
-      if (sealed) {
-        await queueCompletion(tx, envelope, envelope.recipients, {
-          origin, createdAt: actionAt, hasPdf: !!envelope.document || !!envelope.contractText,
-          filesUntil: saved.filesDeleteAt, attachFiles,
-        });
-      } else {
-        await queueSenderAlert(tx, envelope, "signed", { origin, createdAt: actionAt, signerName: name });
-      }
-      return { envelope: saved, sealed, signerCount, recipientId: recipient.id };
+      return { envelope: saved, sealed: !!done, signerCount, recipientId: recipient.id, waitingOn: route.waitingOn };
     });
     await consumeSignerSessions(updated.recipientId);
     wakeWebhooks();
-
-    if (updated.sealed) {
-      // Timestamp, transparency and attestation are network or append-only
-      // work: none of it may run inside a retried transaction callback. The
-      // timestamp goes first so the commitment records the final seal level.
-      await timestampEnvelopeSeal(updated.envelope.id);
-      const envelope = (await db.envelope.findUnique({ where: { id: updated.envelope.id } })) ?? updated.envelope;
-      try {
-        await appendSealCommitment({ tenantId: envelope.tenantId, envelopeId: envelope.id, commitment: {
-          code: envelope.publicCode, sha256: envelope.sha256 ?? "", sealedAt: (envelope.sealedAt ?? actionAt).toISOString(),
-          conformance: envelope.conformanceLevel, pages: envelope.pages, signerCount: updated.signerCount,
-        } });
-      } catch (error) {
-        console.warn("[sign] transparency append failed:", error);
-      }
-      // The sealed, PAdES-signed PDF (uploaded documents). A failure is logged on
-      // the envelope and retried on first download; it never fails the signature.
-      await sealEnvelopePdf(envelope.id).catch((error) => console.warn("[sign] sealed PDF failed:", error));
-      // The completion emails waited for their attachments; they can go now (with or without files).
-      if (await releaseCompletionMail(envelope.id).catch(() => 0)) void processOutbox(20).catch(() => undefined);
-      const attest = await pushAttestationForEnvelope(envelope.id).catch(() => ({ pushed: false, note: "attestation push crashed" }));
-      if (!attest.pushed && process.env.EVIDENCE_PORTAL_URL) console.warn(`[sign] attestation not pushed for ${envelope.publicCode}: ${attest.note}`);
-    }
+    if (updated.sealed) await afterSealed(updated.envelope.id, updated.signerCount, actionAt);
     if (body.saveSignature === true && adopted.method !== "saved") {
       // Adopt once, reuse everywhere: store it on the signed-in account, when that account is this recipient.
       const me = await getSessionUser().catch(() => null);
@@ -452,7 +591,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       }
     }
     return jsonOk({ ok: true, status: "SIGNED", envelopeStatus: updated.envelope.status,
-      sealed: updated.sealed, code: updated.envelope.publicCode, signedAt: actionAt.toISOString() });
+      sealed: updated.sealed, code: updated.envelope.publicCode, signedAt: actionAt.toISOString(), waitingOn: updated.waitingOn });
   } catch (error) {
     if (error instanceof Response) return error;
     console.error("[sign POST]", error);

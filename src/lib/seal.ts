@@ -1,5 +1,6 @@
 /**
- * Envelope seal, format "docurama-seal/2".
+ * Envelope seal, format "docurama-seal/3" (and "docurama-seal/2" before
+ * signing order: the same manifest without the route).
  *
  * Envelope.sha256 on a sealed envelope is the SHA-256 of a canonical manifest
  * (src/lib/canonical-json.ts) that binds everything the signature evidence
@@ -12,7 +13,10 @@
  *     the SHA-256 of the drawn or uploaded image);
  *   - every audit event up to sealing, including its detail and IP hash;
  *   - every placed field with its position and the value the signer entered
- *     or the signing act stamped (signature name, initials, date).
+ *     or the signing act stamped (signature name, initials, date);
+ *   - v3: the signing order (routing mode, each recipient's step, and which
+ *     steps needed only one of their people), so who was allowed to act
+ *     when is part of what was sealed.
  *
  * Changing any of those records after sealing changes the digest. The digest
  * is committed to the tenant's transparency chain at sealing, and
@@ -34,12 +38,15 @@ import { canonicalJson } from "@/lib/canonical-json";
 import { computeLegacyEnvelopeDigest } from "@/lib/esign";
 import { commitmentHash } from "@/lib/transparency";
 import { parseTimeStampToken } from "@/lib/tsa";
-import { SEAL_FORMAT, type SealCheck, type SealMismatch, type SealScope } from "@/lib/seal-shared";
+import { SEAL_FORMAT_V2, SEAL_FORMAT_V3, isManifestSeal, type ManifestSealFormat, type SealCheck, type SealMismatch, type SealScope } from "@/lib/seal-shared";
+import { parseStepRules, type StepRules } from "@/lib/routing";
 
-export { SEAL_FORMAT, SEAL_MISMATCH_LABELS, type SealCheck, type SealMismatch, type SealScope } from "@/lib/seal-shared";
+export { SEAL_FORMAT, SEAL_FORMAT_V2, SEAL_FORMAT_V3, SEAL_MISMATCH_LABELS, isManifestSeal, type SealCheck, type SealMismatch, type SealScope } from "@/lib/seal-shared";
 
 export type SealRecipientInput = {
   order: number; name: string; email: string; role: string;
+  /** Signing step (v3 seals). */
+  step?: number;
   authMethod: string; status: string; signedAt: Date | null;
   signatureMethod?: string | null; signatureFont?: string | null; signatureSha256?: string | null;
   signatureImage?: string | null;
@@ -62,16 +69,22 @@ export type SealSource = {
   events: SealEventInput[];
   /** Envelope.fields JSON as stored. */
   fields: string | null;
+  /** The signing order: present for v3 seals (every seal made since signing order existed). */
+  routing?: { mode: string; rules: StepRules } | null;
 };
 
 export type SealManifest = {
-  format: typeof SEAL_FORMAT;
+  format: ManifestSealFormat;
+  /** v3: the signing order the envelope followed. */
+  routing?: { mode: string; rules: StepRules };
   envelope: { code: string; title: string; pages: number; createdAt: string; sealedAt: string; verifiedSenderDomain: string | null };
   /** `textSha256` is present only for template envelopes with a text snapshot. */
   document: { sha256: string | null; textSha256?: string };
   recipients: {
     order: number; name: string; email: string; role: string; authMethod: string; status: string; signedAt: string | null;
     signature: { method: string; font: string | null; sha256: string } | null;
+    /** v3 only. */
+    step?: number;
   }[];
   events: { at: string; actor: string; action: string; detail: string | null; ipHash: string | null }[];
   fields: {
@@ -110,8 +123,10 @@ function manifestFields(raw: string | null): SealManifest["fields"] {
 }
 
 export function buildSealManifest(src: SealSource): SealManifest {
+  const v3 = !!src.routing;
   return {
-    format: SEAL_FORMAT,
+    format: v3 ? SEAL_FORMAT_V3 : SEAL_FORMAT_V2,
+    ...(v3 ? { routing: { mode: src.routing!.mode, rules: src.routing!.rules } } : {}),
     envelope: {
       code: src.publicCode, title: src.title, pages: src.pages,
       createdAt: src.createdAt.toISOString(), sealedAt: src.sealedAt.toISOString(),
@@ -128,6 +143,7 @@ export function buildSealManifest(src: SealSource): SealManifest {
         signature: r.signatureMethod && r.signatureSha256
           ? { method: r.signatureMethod, font: r.signatureFont ?? null, sha256: r.signatureSha256 }
           : null,
+        ...(v3 ? { step: r.role === "CC" ? 0 : r.step ?? r.order } : {}),
       }))
       .sort((a, b) => a.order - b.order || cmp(a.email, b.email) || cmp(a.role, b.role) || cmp(a.name, b.name)),
     events: eventsCoveredBySeal(src.events, src.sealedAt)
@@ -159,6 +175,8 @@ export type SealCheckEnvelope = {
   verifiedSenderDomain: string | null; fields: string | null; contractText: string | null;
   sealFormat: string | null; sealManifest: string | null;
   sealTimestamp: string | null; sealTimestampTsa: string | null;
+  /** Signing order, bound by v3 seals. */
+  routing?: string; stepRules?: string | null;
   document: { sha256: string } | null;
   recipients: (SealRecipientInput & { id: string })[];
   events: SealEventInput[];
@@ -175,7 +193,7 @@ export const sealCheckInclude = {
 function diffSections(sealed: SealManifest, live: SealManifest): SealMismatch[] {
   const out: SealMismatch[] = [];
   const same = (a: unknown, b: unknown) => canonicalJson(a) === canonicalJson(b);
-  if (!same(sealed.envelope, live.envelope)) out.push("envelope");
+  if (!same(sealed.envelope, live.envelope) || !same(sealed.routing ?? null, live.routing ?? null)) out.push("envelope");
   if (!same(sealed.document, live.document)) out.push("document");
   if (!same(sealed.recipients, live.recipients)) out.push("signers");
   if (!same(sealed.events, live.events)) out.push("audit-trail");
@@ -187,7 +205,7 @@ function parseManifest(raw: string | null): SealManifest | null {
   if (!raw) return null;
   try {
     const m = JSON.parse(raw) as SealManifest;
-    return m && m.format === SEAL_FORMAT ? m : null;
+    return m && isManifestSeal(m.format) ? m : null;
   } catch {
     return null;
   }
@@ -227,7 +245,7 @@ export async function checkEnvelopeSeal(e: SealCheckEnvelope): Promise<SealCheck
   let scope: SealScope[];
   let fieldCount = 0;
 
-  if (e.sealFormat === SEAL_FORMAT) {
+  if (isManifestSeal(e.sealFormat)) {
     // Text deleted under the retention policy: its fingerprint comes from the stored manifest,
     // which is itself bound to the digest (checked below), so nothing is taken on trust.
     const storedForText = !e.contractText && e.filesDeletedAt ? parseManifest(e.sealManifest) : null;
@@ -236,9 +254,13 @@ export async function checkEnvelopeSeal(e: SealCheckEnvelope): Promise<SealCheck
       documentSha256: e.document?.sha256 ?? null, contractText: e.contractText,
       contractTextSha256: storedForText?.document.textSha256 ?? null, verifiedSenderDomain: e.verifiedSenderDomain,
       recipients: e.recipients, events: e.events, fields: e.fields,
+      routing: e.sealFormat === SEAL_FORMAT_V3 ? { mode: e.routing ?? "SEQUENTIAL", rules: parseStepRules(e.stepRules) } : null,
     });
     fieldCount = live.fields.length;
-    scope = live.document.sha256 || live.document.textSha256 ? ["document", "signers", "audit-trail", "field-values"] : ["signers", "audit-trail", "field-values"];
+    scope = [
+      ...(live.document.sha256 || live.document.textSha256 ? ["document" as const] : []),
+      "signers", ...(live.routing ? ["signing-order" as const] : []), "audit-trail", "field-values",
+    ];
     if (sealDigest(live) !== e.sha256) {
       const sealed = parseManifest(e.sealManifest);
       const sections = sealed && sha256Hex(e.sealManifest!) === e.sha256 ? diffSections(sealed, live) : [];
@@ -270,9 +292,9 @@ export async function checkEnvelopeSeal(e: SealCheckEnvelope): Promise<SealCheck
     }
   }
 
-  // Only v2 seals store a manifest: one on a "legacy" envelope means its
-  // format was cleared to downgrade it to the weaker legacy rules.
-  if (e.sealFormat !== SEAL_FORMAT && e.sealManifest) mismatches.push("seal-record");
+  // Only v2 and later seals store a manifest: one on a "legacy" envelope means
+  // its format was cleared to downgrade it to the weaker legacy rules.
+  if (!isManifestSeal(e.sealFormat) && e.sealManifest) mismatches.push("seal-record");
 
   const transparency = await transparencyStatus(e);
   if (transparency.status === "MISMATCH") mismatches.push("transparency-log");
@@ -292,7 +314,7 @@ export async function checkEnvelopeSeal(e: SealCheckEnvelope): Promise<SealCheck
   }
 
   return {
-    format: e.sealFormat === SEAL_FORMAT ? SEAL_FORMAT : "legacy",
+    format: isManifestSeal(e.sealFormat) ? e.sealFormat : "legacy",
     integrity: mismatches.length ? "MODIFIED" : "INTACT",
     scope,
     sealDigest: e.sha256,
@@ -328,7 +350,7 @@ async function checkAnonymisedSeal(e: SealCheckEnvelope, lifecycle: NonNullable<
     }
   }
   return {
-    format: e.sealFormat === SEAL_FORMAT ? SEAL_FORMAT : "legacy",
+    format: isManifestSeal(e.sealFormat) ? e.sealFormat : "legacy",
     integrity: mismatches.length ? "MODIFIED" : "INTACT",
     scope: [],
     sealDigest: e.sha256!,

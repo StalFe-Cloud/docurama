@@ -239,6 +239,7 @@ model Tenant {
   apiKeys      ApiKey[]
   webhookEndpoints WebhookEndpoint[]
   legalHolds   LegalHold[]
+  routingPresets RoutingPreset[]
   certificates  SigningCertificate[]
   tsaConfig     TsaConfig?
   esignPrefs    EsignPreferences?
@@ -265,6 +266,11 @@ model Envelope {
   documentId        String?   // the signed artefact; null while an envelope is a DRAFT
   templateId        String?   // template the envelope was sent from (signer preview + evidence chain)
   status            String    @default("DRAFT") // DRAFT | SENT | PARTIALLY_SIGNED | COMPLETED | VOIDED | DECLINED | EXPIRED
+  // Signing order (src/lib/routing.ts): PARALLEL (everyone at once), SEQUENTIAL
+  // (one after another) or STEPS (groups that sign together, in sequence).
+  routing           String    @default("SEQUENTIAL")
+  // STEPS: JSON {"<step>": "ALL" | "ANY"}; a step not listed needs everyone.
+  stepRules         String?
   message           String?
   pages             Int       @default(1)
   conformanceLevel  String?   // B-B | B-T | B-LT | B-LTA
@@ -335,8 +341,12 @@ model Recipient {
   name        String
   email       String
   role        String    @default("SIGNER") // SIGNER | CC | APPROVER
-  status      String    @default("PENDING") // PENDING | DELIVERED | SIGNED | DECLINED
+  // WAITING (not their turn yet, not invited) | PENDING (invited) | DELIVERED (opened)
+  // | SIGNED | APPROVED | DECLINED | SKIPPED (another person completed their "any one of" step)
+  status      String    @default("PENDING")
   order       Int       @default(1)
+  step        Int       @default(1) // signing step (src/lib/routing.ts); CC recipients are outside the route
+  invitedAt   DateTime? // when their turn started and the invitation was queued
   authMethod  String    @default("EMAIL") // EMAIL (= private link only) | EMAIL_OTP | SMS_OTP | EMAIL_AND_SMS_OTP
   signedAt    DateTime?
   accessToken String    @unique // signing access token (never exposed to other recipients in UI)
@@ -712,6 +722,9 @@ model EsignPreferences {
   evidenceYears          Int      @default(10)  // completed: evidence record, then anonymised
   endedEvidenceYears     Int      @default(1)   // not completed: evidence record, then anonymised
   attachFilesToEmail     Boolean  @default(true)
+  // Signing order for new envelopes (PARALLEL | SEQUENTIAL | STEPS), and whether a signer may forward to a colleague.
+  defaultRouting         String   @default("SEQUENTIAL")
+  allowDelegation        Boolean  @default(false)
   updatedAt              DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
@@ -1316,4 +1329,22 @@ model PlatformSetting {
   auditChainSealedAt  DateTime @default(now())
   auditChainBlockHeight Int   @default(1842)
   updatedAt           DateTime @default(now())
+}
+
+// A saved signing order ("Client, then countersign"): the routing, and per
+// position the role and step, applied to the recipients of a new envelope.
+model RoutingPreset {
+  id          String   @id @default(cuid())
+  tenantId    String
+  name        String
+  routing     String   // PARALLEL | SEQUENTIAL | STEPS
+  // JSON: { slots: [{ role, step, label? }], rules: {"<step>": "ALL" | "ANY"} }
+  definition  String
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, name])
+  @@index([tenantId])
 }

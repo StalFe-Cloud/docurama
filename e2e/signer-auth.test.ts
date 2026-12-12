@@ -79,7 +79,7 @@ async function envelope(authMethods: string[], opts: { requireReauth?: boolean; 
       publicCode: `DOC-VF${String(++seq).padStart(4, "0")}${stamp % 1000}`, title: "Synthetic agreement", titleLower: "synthetic agreement",
       tenantId: tenant.id, createdById: sender.id, status: "SENT", pages: 1, contractText: "# Agreement\n\nThe parties agree.",
       recipients: { create: authMethods.map((authMethod, i) => ({
-        name: `Signer ${i + 1}`, email: `signer${i + 1}.${stamp}.${seq}@client.example`, role: "SIGNER", order: i + 1, authMethod,
+        name: `Signer ${i + 1}`, email: `signer${i + 1}.${stamp}.${seq}@client.example`, role: "SIGNER", order: i + 1, step: i + 1, authMethod,
         accessToken: randomBytes(24).toString("base64url"),
       })) },
     },

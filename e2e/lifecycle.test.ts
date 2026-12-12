@@ -133,7 +133,7 @@ async function sent(ws = biz, opts: { signers?: number; cc?: boolean; sentAt?: D
       publicCode: `DOC-LC${String(n).padStart(4, "0")}${stamp % 1000}`, title: "Contrat cadre", titleLower: "contrat cadre",
       tenantId: ws.tenant.id, createdById: ws.sender.id, status: "SENT", pages: 1, createdAt: sentAt, signingDeadline,
       contractText: "# Contrat cadre\n\nLes parties conviennent de ce qui suit.",
-      recipients: { create: people.map((p, i) => ({ ...p, order: i + 1, accessToken: randomBytes(24).toString("base64url") })) },
+      recipients: { create: people.map((p, i) => ({ ...p, order: i + 1, step: i + 1, accessToken: randomBytes(24).toString("base64url") })) },
       events: { create: [{ actor: "Inès Garnier", action: "SENT", detail: `Sent to ${signers} signer(s)`, at: sentAt }] },
     },
     include: { recipients: { orderBy: { order: "asc" } } },
@@ -267,7 +267,7 @@ describe("signing deadlines", () => {
     await L.runLifecyclePass({ now: new Date(deadline.getTime() - 2.5 * DAY) });
     expect(await reminders()).toBe(1); // sequential by default: the first signer only
     const first = await db.mailOutbox.findFirstOrThrow({ where: { template: "REMINDER", toEmail: e.recipients[0].email } });
-    expect(first.bodyText).toMatch(/Please sign by \d+ [A-Z][a-z]+ \d{4}/);
+    expect(first.bodyText).toMatch(/Please respond by \d+ [A-Z][a-z]+ \d{4}/);
     await L.runLifecyclePass({ now: new Date(deadline.getTime() - 2 * DAY) });
     expect(await reminders()).toBe(1); // not twice
     await L.runLifecyclePass({ now: new Date(deadline.getTime() - 12 * 3_600_000) });

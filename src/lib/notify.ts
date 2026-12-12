@@ -18,6 +18,7 @@ export const OUTBOX_TEMPLATE: Record<EmailKind, string> = {
   invite: "SIGN_INVITE", reminder: "REMINDER", completed: "COMPLETED_NOTICE", copy: "DOCUMENT_COPY",
   cc: "COPY_NOTICE", signed: "SIGNED_NOTICE", viewed: "VIEWED_NOTICE", declined: "DECLINED_NOTICE", sent: "SENT_NOTICE",
   expired: "EXPIRED_NOTICE", files: "FILES_NOTICE",
+  approve: "APPROVAL_REQUEST", approved: "APPROVED_NOTICE", skipped: "NOT_NEEDED_NOTICE", withdrawn: "WITHDRAWN_NOTICE", delegated: "DELEGATED_NOTICE",
 };
 
 export type OutgoingEmail = {
@@ -69,13 +70,15 @@ export async function queueEnvelopeEmails(client: Client, input: {
   return data.length;
 }
 
-export type SenderAlert = "sent" | "viewed" | "signed" | "completed" | "declined";
+export type SenderAlert = "sent" | "viewed" | "signed" | "approved" | "completed" | "declined" | "delegated";
 
 /** Workspace Notifications settings; a workspace that never opened them gets the useful defaults. */
 export async function senderAlertOn(client: Client, tenantId: string, alert: SenderAlert): Promise<boolean> {
+  // Someone else now acts on the sender's document: always worth knowing.
+  if (alert === "delegated") return true;
   const n = await client.notificationSettings.findUnique({ where: { tenantId } });
-  if (!n) return alert === "signed" || alert === "completed" || alert === "declined";
-  return { sent: n.alertOnSent, viewed: n.alertOnViewed, signed: n.alertOnSigned, completed: n.alertOnCompleted, declined: n.alertOnDeclined }[alert];
+  if (!n) return alert === "signed" || alert === "approved" || alert === "completed" || alert === "declined";
+  return { sent: n.alertOnSent, viewed: n.alertOnViewed, signed: n.alertOnSigned, approved: n.alertOnSigned, completed: n.alertOnCompleted, declined: n.alertOnDeclined }[alert];
 }
 
 type EnvelopeRef = {
@@ -99,6 +102,8 @@ export function envelopeVars(envelope: EnvelopeRef): EmailVars {
 /** Tell the sender, if their workspace wants this alert. */
 export async function queueSenderAlert(client: Client, envelope: EnvelopeRef, alert: SenderAlert, input: {
   origin: string; createdAt?: Date; signerName?: string; reason?: string;
+  /** Signing order: whose turn it is now ("signed" alerts). */
+  waitingOn?: string[]; delegateName?: string;
 }): Promise<void> {
   if (!(await senderAlertOn(client, envelope.tenantId, alert))) return;
   await queueEnvelopeEmails(client, {
@@ -109,26 +114,63 @@ export async function queueSenderAlert(client: Client, envelope: EnvelopeRef, al
       vars: {
         ...envelopeVars(envelope), "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email,
         "signer.name": input.signerName ?? "", "reason": input.reason ?? "",
+        "waiting.on": input.waitingOn?.join(", ") ?? "", "delegate.name": input.delegateName ?? "",
       },
     }],
   });
 }
 
-/**
- * Invitations for a freshly sent envelope: signers get their signing link,
- * copy recipients a notice; replies go to the sender.
- */
-export async function queueInvitations(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string; role: string; accessToken: string }[], input: {
-  origin: string; createdAt?: Date;
-}): Promise<void> {
-  const base = envelopeVars(envelope);
-  await queueEnvelopeEmails(client, {
+type Invitee = { name: string; email: string; role: string; accessToken: string | null };
+
+/** A signer's or approver's invitation with their personal link (their turn has started); a copy recipient's notice. */
+function turnEmail(envelope: EnvelopeRef, r: Invitee, origin: string): OutgoingEmail {
+  const vars = { ...envelopeVars(envelope), "recipient.name": r.name, "recipient.email": r.email };
+  if (r.role === "CC") return { kind: "cc", to: r.email, link: null, vars };
+  return { kind: r.role === "APPROVER" ? "approve" : "invite", to: r.email, link: `${origin}/sign/${r.accessToken}`, vars };
+}
+
+/** Signing order: the next step's people are invited when it becomes their turn. */
+export async function queueTurn(client: Client, envelope: EnvelopeRef, recipients: Invitee[], input: { origin: string; createdAt?: Date }): Promise<number> {
+  return queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
+    emails: recipients.filter((r) => r.accessToken).map((r) => turnEmail(envelope, r, input.origin)),
+  });
+}
+
+/** "Any one of" step done by someone else: the others are told nothing more is needed. */
+export async function queueNotNeeded(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string }[], input: { origin: string; createdAt?: Date; byName: string }): Promise<number> {
+  return queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
     emails: recipients.map((r) => ({
-      kind: r.role === "SIGNER" ? "invite" as const : "cc" as const, to: r.email,
-      link: r.role === "SIGNER" ? `${input.origin}/sign/${r.accessToken}` : null,
-      vars: { ...base, "recipient.name": r.name, "recipient.email": r.email },
+      kind: "skipped" as const, to: r.email,
+      vars: { ...envelopeVars(envelope), "recipient.name": r.name, "recipient.email": r.email, "signer.name": input.byName },
     })),
+  });
+}
+
+/** A recipient replaced by the sender (or who forwarded it) is told their link stopped working. */
+export async function queueWithdrawn(client: Client, envelope: EnvelopeRef, recipient: { name: string; email: string }, input: { origin: string; createdAt?: Date; reason?: string }): Promise<number> {
+  return queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
+    emails: [{
+      kind: "withdrawn" as const, to: recipient.email,
+      vars: { ...envelopeVars(envelope), "recipient.name": recipient.name, "recipient.email": recipient.email, reason: input.reason ?? "" },
+    }],
+  });
+}
+
+/**
+ * Invitations for a freshly sent envelope: the people of the first signing
+ * step get their personal link (signers to sign, approvers to approve), copy
+ * recipients a notice; replies go to the sender. Pass only who is invited
+ * now: later steps are invited by queueTurn() when their turn comes.
+ */
+export async function queueInvitations(client: Client, envelope: EnvelopeRef, recipients: Invitee[], input: {
+  origin: string; createdAt?: Date;
+}): Promise<void> {
+  await queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
+    emails: recipients.map((r) => turnEmail(envelope, r, input.origin)),
   });
   await queueSenderAlert(client, envelope, "sent", input);
 }

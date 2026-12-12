@@ -56,7 +56,7 @@ async function envelope(consentSnapshot: string | null, signers = 1) {
     publicCode: `DOC-CS${String(++seq).padStart(4, "0")}${stamp % 1000}`, title: "Accord", titleLower: "accord",
     tenantId: tenant.id, createdById: sender.id, status: "SENT", pages: 1,
     contractText: "# Accord\n\nTermes.", consentSnapshot,
-    recipients: { create: tokens.map((accessToken, i) => ({ name: `Signer ${i + 1}`, email: `s${i}.${seq}.${stamp}@consent.example`, role: "SIGNER", order: i + 1, accessToken })) },
+    recipients: { create: tokens.map((accessToken, i) => ({ name: `Signer ${i + 1}`, email: `s${i}.${seq}.${stamp}@consent.example`, role: "SIGNER", order: i + 1, step: i + 1, accessToken })) },
   } });
   return { id: e.id, tokens };
 }

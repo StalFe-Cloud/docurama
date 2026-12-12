@@ -54,7 +54,7 @@ export function ApiTab() {
         setResponse(open ? { status: 202, json: { code: target.code, reminded: target.signers.filter((s) => s.status !== "SIGNED").map((s) => s.email) } } : { status: 409, json: { error: `Envelope is ${target.status.toLowerCase()}` } });
       } else {
         setResponse(target.status === "COMPLETED"
-          ? { status: 200, json: { result: "VERIFIED", code: target.code, seal: { format: "docurama-seal/2", integrity: "INTACT", binds: ["document", "signers", "audit-trail", "field-values"], timestamp: { tsa: "timestamp.digicert.com" } }, signers: target.signers.length } }
+          ? { status: 200, json: { result: "VERIFIED", code: target.code, seal: { format: "docurama-seal/3", integrity: "INTACT", binds: ["document", "signers", "signing-order", "audit-trail", "field-values"], timestamp: { tsa: "timestamp.digicert.com" } }, signers: target.signers.length } }
           : { status: 200, json: { result: "NOT_SEALED", code: target.code, status: target.status } });
       }
       setBusy(false);

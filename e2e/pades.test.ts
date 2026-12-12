@@ -121,7 +121,7 @@ async function sentEnvelope() {
     data: {
       publicCode: code, title: "Mutual NDA, StålFe AB and Nordlicht GmbH", titleLower: "mutual nda", tenantId: tenant.id,
       createdById: owner.id, status: "SENT", pages: 2, documentId: doc.id, sha256: doc.sha256, fields: JSON.stringify(FIELDS),
-      recipients: { create: SIGNERS.map((s, i) => ({ name: s.name, email: s.email, role: "SIGNER", order: i + 1, accessToken: tokens[i] })) },
+      recipients: { create: SIGNERS.map((s, i) => ({ name: s.name, email: s.email, role: "SIGNER", order: i + 1, step: i + 1, accessToken: tokens[i] })) },
       events: { create: [{ actor: "Alexandra Fischer", action: "SENT", detail: "Sent to 2 signers" }] },
     },
   });

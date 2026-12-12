@@ -13,6 +13,7 @@ import { db } from "@/lib/db";
 import { appOrigin } from "@/lib/app-origin";
 import { queueReminders } from "@/lib/notify";
 import { queueEnvelopeEvent } from "@/lib/webhooks";
+import { dueNow, parseStepRules } from "@/lib/routing";
 
 type Policy = Pick<NotificationSettings, "reminderMode" | "reminderIntervalDays" | "reminderMaxCount" | "quietHoursStart" | "quietHoursEnd" | "skipWeekends">;
 
@@ -71,19 +72,19 @@ export async function runReminderPass(opts: { now?: Date; limit?: number } = {})
     if (reminded >= (opts.limit ?? 50)) break;
     const decision = reminderDecision(e.tenant.notificationSettings, e, now);
     if (!decision.due) continue;
-    const next = e.recipients.filter((r) => r.role === "SIGNER").sort((a, b) => a.order - b.order)
-      .find((r) => r.status === "PENDING" || r.status === "DELIVERED");
-    if (!next?.accessToken) continue;
+    // Only the people whose turn it is (src/lib/routing.ts): in parallel, all of them.
+    const due = dueNow(e.recipients, parseStepRules(e.stepRules)).filter((r) => r.accessToken);
+    if (!due.length) continue;
     const sent = await db.$transaction(async (tx) => {
       const claimed = await tx.envelope.updateMany({
         where: { id: e.id, reminderCount: e.reminderCount, status: { in: ["SENT", "PARTIALLY_SIGNED"] } },
         data: { reminderCount: { increment: 1 }, lastRemindedAt: now },
       });
       if (!claimed.count) return false;
-      await queueReminders(tx, e, [next], { origin: appOrigin(), createdAt: now });
+      await queueReminders(tx, e, due, { origin: appOrigin(), createdAt: now });
       await tx.envelopeEvent.create({ data: {
         envelopeId: e.id, actor: "Docurama", action: "REMINDED", at: now,
-        detail: `Automated reminder queued for ${next.name} (${decision.reason})`,
+        detail: `Automated reminder queued for ${due.map((r) => r.name).join(", ")} (${decision.reason})`,
       } });
       await queueEnvelopeEvent(tx, e.tenantId, "reminder.sent", { code: e.publicCode, title: e.title, status: e.status });
       return true;

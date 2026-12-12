@@ -17,6 +17,7 @@ import { appOrigin } from "@/lib/app-origin";
 import { deleteDocumentFile, deleteSealedPdf, isValidDocId } from "@/lib/document-store";
 import { mailDate, queueEnvelopeEmails, queueReminders, senderName } from "@/lib/notify";
 import { queueEnvelopeEvent } from "@/lib/webhooks";
+import { dueNow, parseStepRules } from "@/lib/routing";
 import {
   ADOPTION_GRACE_DAYS, CODES_DAYS, DAY_MS, FILES_WARNING_DAYS, MAIL_BODY_DAYS, MAIL_WAIT_MAX_DAYS, SHORTENING_GRACE_DAYS,
   RETENTION_DEFAULTS, UNTIL_DELETED, completedDates, endedDates, normalisePrefs, notBefore, signingDeadlineFor, type RetentionPrefs,
@@ -242,9 +243,8 @@ export async function runLifecyclePass(opts: { now?: Date; limit?: number; origi
     const left = e.signingDeadline!.getTime() - now.getTime();
     const stage = left <= DAY_MS ? 2 : 1;
     if (e.deadlineReminders >= stage) continue;
-    const due = e.recipients.filter((r) => (r.role === "SIGNER" || r.role === "APPROVER") && ["PENDING", "DELIVERED"].includes(r.status));
-    // Without routing every pending signer may sign; with the sequential default, the first in order.
-    const turn = (e as { routing?: string }).routing === "PARALLEL" ? due : due.sort((a, b) => a.order - b.order).slice(0, 1);
+    // Only the people whose turn it is (src/lib/routing.ts): later steps were not invited yet.
+    const turn = dueNow(e.recipients, parseStepRules(e.stepRules));
     const sent = await db.$transaction(async (tx) => {
       const claimed = await tx.envelope.updateMany({ where: { id: e.id, deadlineReminders: e.deadlineReminders }, data: { deadlineReminders: stage } });
       if (!claimed.count) return 0;

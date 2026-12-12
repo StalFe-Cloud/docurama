@@ -1,7 +1,7 @@
 import { requestClientIp } from "@/lib/request-metadata";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
-import { allowLoginAttempt } from "@/lib/login-throttle";
+import { allowLoginAttempt, noteLoginSuccess } from "@/lib/login-throttle";
 import { db } from "@/lib/db";
 import { SESSION_COOKIE, hashPasswordAsync, passwordNeedsUpgrade, verifyPasswordAsync, recordAudit, sessionCookieAttributes } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serializers";
@@ -154,6 +154,7 @@ async function handlePost(req: NextRequest) {
     if (upgraded.count !== 1) return jsonError("Invalid email or password", 401);
   }
 
+  noteLoginSuccess(email);
   const ip = requestClientIp(req);
   const userAgent = req.headers.get("user-agent")?.slice(0, 250) ?? null;
   const session = await db.session.create({

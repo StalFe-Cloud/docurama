@@ -6,7 +6,8 @@ import { ConsentTermsError, envelopeConsentTerms } from "@/lib/consent";
 import { getSessionUser } from "@/lib/auth";
 import { effectiveSignerAuthMethod, methodChannels } from "@/lib/signing-policy";
 import { SIGN_SESSION_COOKIE, maskEmail, readSignerSession, sessionSatisfies } from "@/lib/signer-auth";
-import { PublicSign, type SignBrand, type SignPageState } from "@/components/marketing/public-sign";
+import { PublicSign, type RouteView, type SignBrand, type SignPageState } from "@/components/marketing/public-sign";
+import { canAct, hasActed, isActor, parseStepRules, routeProgress, ruleOf, stepNumbers, type RouteRecipient, type StepRules } from "@/lib/routing";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
       envelope: {
         include: {
           recipients: { orderBy: { order: "asc" } },
-          tenant: { select: { name: true, esignPrefs: { select: { requireReauth: true, part11Mode: true } } } },
+          tenant: { select: { name: true, esignPrefs: { select: { requireReauth: true, part11Mode: true, allowDelegation: true } } } },
           template: { select: { bodyMarkdown: true, sourceNotes: true } },
           document: { select: { filename: true, pageCount: true, sha256: true } },
           createdBy: { select: { email: true } },
@@ -59,8 +60,11 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
     state = { phase: "invalid" };
   } else {
     const env = recipient.envelope;
-    const signers = env.recipients.filter((r) => r.role === "SIGNER");
-    const ahead = signers.find((r) => r.status === "PENDING" || r.status === "DELIVERED");
+    // Signing order (src/lib/routing.ts): whose turn it is, and the route as the signer sees it.
+    const rules = parseStepRules(env.stepRules);
+    const route = routeView(env.routing, env.recipients, rules, recipient.id);
+    const progress = routeProgress(env.recipients, rules);
+    const approver = recipient.role === "APPROVER";
 
     // The attached document, when there is one — shown to signers as an
     // embedded page-by-page preview (they must see what they are signing).
@@ -84,24 +88,32 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         phase: "cc", title: env.title, code: env.publicCode,
         tenantName: env.tenant.name, recipientName: recipient.name,
       };
-    } else if (recipient.status === "SIGNED") {
+    } else if (recipient.status === "SKIPPED") {
+      const peer = env.recipients.find((r) => r.id !== recipient.id && r.step === recipient.step && hasActed(r));
+      state = {
+        phase: "skipped", title: env.title, code: env.publicCode, tenantName: env.tenant.name,
+        recipientName: recipient.name, byName: peer?.name ?? null,
+      };
+    } else if (recipient.status === "SIGNED" || recipient.status === "APPROVED") {
       state = {
         phase: "signed", title: env.title, code: env.publicCode,
-        tenantName: env.tenant.name, recipientName: recipient.name,
+        tenantName: env.tenant.name, recipientName: recipient.name, approver,
         sealed: env.status === "COMPLETED",
         hasDocument: !!env.document || !!env.contractText,
         document: env.status === "COMPLETED" ? null : document,
+        waitingOn: env.status === "COMPLETED" ? [] : progress.waitingOn,
       };
     } else if (env.status === "COMPLETED") {
       state = {
         phase: "completed", title: env.title, code: env.publicCode,
         tenantName: env.tenant.name,
       };
-    } else if (ahead && ahead.id !== recipient.id) {
+    } else if (!canAct(recipient, env.recipients, rules)) {
       state = {
         phase: "wait", title: env.title, code: env.publicCode,
-        tenantName: env.tenant.name, aheadName: ahead.name,
-        document,
+        tenantName: env.tenant.name, waitingOn: progress.waitingOn,
+        step: { index: progress.index, total: progress.total },
+        route, approver, document,
       };
     } else if (await needsVerification(recipient.id, recipient.authMethod, env.tenant.esignPrefs)) {
       // Second factor: the link alone never reaches the signing form. An
@@ -159,7 +171,9 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         senderName: env.tenant.name,
         senderDomainVerified: verifiedDomain?.domain ?? null,
         recipientName: recipient.name, recipientEmail: recipient.email,
-        signers: signers.map((r) => ({ name: r.name, email: r.email, status: r.status, order: r.order })),
+        role: approver ? "APPROVER" : "SIGNER",
+        route,
+        canDelegate: !!env.tenant.esignPrefs?.allowDelegation,
         // The text as sent; the template itself may have been edited since.
         bodyMarkdown: env.contractText || env.template?.bodyMarkdown || null,
         document,
@@ -172,6 +186,21 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
   }
 
   return <PublicSign token={token} state={state} brand={brand} />;
+}
+
+/** The route as a signer sees it: steps in order, each with its people and their status. */
+function routeView(mode: string, recipients: (RouteRecipient & { role: string })[], rules: StepRules, meId: string): RouteView {
+  const steps = stepNumbers(recipients);
+  const now = routeProgress(recipients, rules).step;
+  return {
+    mode,
+    steps: steps.map((n, i) => ({
+      index: i + 1, rule: ruleOf(rules, n), current: n === now,
+      people: recipients.filter((r) => isActor(r) && r.step === n)
+        .map((r) => ({ name: r.name, role: r.role, status: r.status, me: r.id === meId })),
+    })),
+    copies: recipients.filter((r) => r.role === "CC").length,
+  };
 }
 
 /** True while the recipient's method demands a second factor that this

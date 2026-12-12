@@ -3,7 +3,8 @@ import { PrismaClient } from "@prisma/client";
 import { createHash } from "crypto";
 import { PLAN_CATALOG, PLAN_ORDER } from "../src/lib/plans";
 import { foldForSearch } from "../src/lib/search";
-import { SEAL_FORMAT, buildSealManifest, sealDigest, sealManifestJson } from "../src/lib/seal";
+import { buildSealManifest, sealDigest, sealManifestJson } from "../src/lib/seal";
+import { parseStepRules } from "../src/lib/routing";
 
 const db = new PrismaClient();
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
@@ -202,7 +203,7 @@ async function main() {
       await db.recipient.create({
         data: {
           envelopeId: env.id, name: nm, email: em, order: r + 1, status: rStatus,
-          role: r === 1 && nRec === 3 ? "CC" : "SIGNER",
+          role: r === 1 && nRec === 3 ? "CC" : "SIGNER", step: r === 1 && nRec === 3 ? 0 : r + 1,
           authMethod: r === 0 && i % 4 === 0 ? "SMS" : "EMAIL",
           signedAt: rStatus === "SIGNED" ? d((i % 30) + 0.1 * (r + 1)) : null,
           accessToken: sha(`sign-token-${env.id}-${r}`),
@@ -233,13 +234,14 @@ async function main() {
       }
     }
     if (done) {
-      // Seal v2, exactly as the sign route seals, so verify recomputes it.
+      // Seal v3, exactly as the sign route seals, so verify recomputes it.
       const full = await db.envelope.findUniqueOrThrow({ where: { id: env.id }, include: { recipients: true, events: true } });
       const manifest = buildSealManifest({
         publicCode: code, title: envTitle, pages: full.pages, createdAt: full.createdAt, sealedAt: sealedAt!,
         documentSha256: null, verifiedSenderDomain: null, recipients: full.recipients, events: full.events, fields: null,
+        routing: { mode: full.routing, rules: parseStepRules(full.stepRules) },
       });
-      await db.envelope.update({ where: { id: env.id }, data: { sha256: sealDigest(manifest), sealFormat: SEAL_FORMAT, sealManifest: sealManifestJson(manifest) } });
+      await db.envelope.update({ where: { id: env.id }, data: { sha256: sealDigest(manifest), sealFormat: manifest.format, sealManifest: sealManifestJson(manifest) } });
     }
   }
 

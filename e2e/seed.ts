@@ -31,7 +31,7 @@ import {
   GENESIS_HEAD, TRANSPARENCY_FORMAT,
 } from "../src/lib/transparency";
 import { storeUpload } from "../src/lib/document-store";
-import { SEAL_FORMAT, buildSealManifest, sealDigest, sealManifestJson } from "../src/lib/seal";
+import { buildSealManifest, sealDigest, sealManifestJson } from "../src/lib/seal";
 import { PLAN_CATALOG, PLAN_ORDER } from "../src/lib/plans";
 import { syncTemplateLibrary } from "../scripts/sync-template-library";
 import { backfillLeadSearch } from "../scripts/backfill-lead-search";
@@ -146,10 +146,12 @@ async function sealFixture(env: {
   const manifest = buildSealManifest({
     publicCode: env.publicCode, title: env.title, pages: env.pages, createdAt: env.createdAt, sealedAt,
     documentSha256, verifiedSenderDomain: null, recipients: env.recipients, events: env.events, fields: env.fields,
+    // Fixtures use the default signing order (one after another).
+    routing: { mode: "SEQUENTIAL", rules: {} },
   });
   await db.envelope.update({
     where: { id: env.id },
-    data: { sealedAt, sha256: sealDigest(manifest), sealFormat: SEAL_FORMAT, sealManifest: sealManifestJson(manifest) },
+    data: { sealedAt, sha256: sealDigest(manifest), sealFormat: manifest.format, sealManifest: sealManifestJson(manifest) },
   });
 }
 

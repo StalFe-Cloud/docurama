@@ -241,3 +241,22 @@ describe("closed registration", () => {
     expect((await auth.resolveSessionUser(token))?.workspaceRole).toBe("OWNER");
   });
 });
+
+describe("sign-in throttle", () => {
+  test("20 attempts per account in 5 minutes, and a completed sign-in clears the account's budget", async () => {
+    const { allowLoginAttempt, noteLoginSuccess } = await import("../src/lib/login-throttle");
+    const email = `throttle.${Date.now()}@example.test`;
+    const now = Date.now();
+    for (let i = 0; i < 20; i++) expect(allowLoginAttempt(email, "unknown", now)).toBe(true);
+    expect(allowLoginAttempt(email, "unknown", now)).toBe(false);
+    // Guessing stays blocked until the window passes...
+    expect(allowLoginAttempt(email, "unknown", now + 60_000)).toBe(false);
+    expect(allowLoginAttempt(email, "unknown", now + 5 * 60_000 + 1)).toBe(true);
+    // ...while someone who keeps signing in successfully is never locked out.
+    const regular = `regular.${Date.now()}@example.test`;
+    for (let i = 0; i < 30; i++) {
+      expect(allowLoginAttempt(regular, "unknown", now)).toBe(true);
+      noteLoginSuccess(regular);
+    }
+  });
+});

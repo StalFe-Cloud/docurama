@@ -6,6 +6,7 @@ import { buildEvidencePack, recordEvidencePackExport, EvidencePackError } from "
 import { apiAccessAllowed } from "@/lib/billing";
 import { verifyEnvelopeCode } from "@/lib/verify";
 import { envelopeFile, unavailable } from "@/lib/envelope-download";
+import { parseStepRules } from "@/lib/routing";
 
 /**
  * Public integration API (v1) - the surface documented in Settings → API.
@@ -105,6 +106,11 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           autoRemind: e.autoRemind, reminderCount: e.reminderCount,
           attestedAt: e.attestedAt?.toISOString() ?? null,
           verifiedSenderDomain: e.verifiedSenderDomain,
+          // Signing order (src/lib/routing.ts) and lifecycle dates (src/lib/lifecycle.ts).
+          routing: e.routing, stepRules: parseStepRules(e.stepRules),
+          signingDeadline: e.signingDeadline?.toISOString() ?? null,
+          filesDeleteAt: e.filesDeleteAt?.toISOString() ?? null, filesDeletedAt: e.filesDeletedAt?.toISOString() ?? null,
+          anonymiseAt: e.anonymiseAt?.toISOString() ?? null, anonymisedAt: e.anonymisedAt?.toISOString() ?? null,
         },
         tenantName: e.tenant.name,
         recipients: e.recipients.map(publicRecipient),

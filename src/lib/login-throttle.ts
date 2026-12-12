@@ -19,3 +19,12 @@ export function allowLoginAttempt(email: string, ip: string, now = Date.now()): 
   }
   return true;
 }
+
+/**
+ * A completed sign-in (every factor passed) clears the account's budget:
+ * the limit stops password guessing, not someone who keeps signing in
+ * successfully. The per-IP budget is left alone.
+ */
+export function noteLoginSuccess(email: string): void {
+  buckets.delete(createHash("sha256").update(`account:${email}`).digest("hex"));
+}

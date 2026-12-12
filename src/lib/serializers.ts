@@ -9,16 +9,19 @@
 export type PublicRecipient = {
   id: string; name: string; email: string; role: string;
   status: string; order: number; authMethod: string; signedAt: string | null;
+  /** Signing step (src/lib/routing.ts); 0 for copy recipients. */
+  step: number;
 };
 
 export function publicRecipient(r: {
   id: string; name: string; email: string; role: string;
-  status: string; order: number; authMethod: string; signedAt: Date | null;
+  status: string; order: number; authMethod: string; signedAt: Date | null; step?: number;
 }): PublicRecipient {
   return {
     id: r.id, name: r.name, email: r.email, role: r.role,
     status: r.status, order: r.order, authMethod: r.authMethod,
     signedAt: r.signedAt ? r.signedAt.toISOString() : null,
+    step: r.role === "CC" ? 0 : r.step ?? r.order,
   };
 }
 

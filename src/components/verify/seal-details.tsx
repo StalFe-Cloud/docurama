@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import { Check, Clock, FileCheck2, FileSearch, FileX2, ListTree, Minus, ShieldAlert } from "lucide-react";
-import { SEAL_FORMAT, SEAL_MISMATCH_LABELS, type SealCheck } from "@/lib/seal-shared";
+import { SEAL_MISMATCH_LABELS, isManifestSeal, type SealCheck } from "@/lib/seal-shared";
 import { cn } from "@/lib/utils";
 
 function coverage(seal: SealCheck) {
@@ -20,6 +20,7 @@ function coverage(seal: SealCheck) {
       on: has("document"),
     },
     { key: "signers", label: `Signer records (${seal.bound.signers})`, on: has("signers") },
+    ...(has("signing-order") ? [{ key: "signing-order", label: "Signing order (who acted in which step)", on: true }] : []),
     { key: "audit-trail", label: `Audit trail (${seal.bound.events} event${seal.bound.events === 1 ? "" : "s"})`, on: has("audit-trail") },
     { key: "field-values", label: `Field values (${seal.bound.fields})`, on: has("field-values") },
   ];
@@ -27,7 +28,7 @@ function coverage(seal: SealCheck) {
 
 /** What the seal binds, and whether it is anchored in the transparency log. */
 export function SealCoverage({ seal }: { seal: SealCheck }) {
-  const v2 = seal.format === SEAL_FORMAT;
+  const v2 = isManifestSeal(seal.format);
   const anonymised = seal.lifecycle?.anonymisedAt;
   return (
     <div className="space-y-2.5 rounded-lg border bg-card p-3">

@@ -15,6 +15,8 @@ import { EnvelopeQuotaError, currentAllowance, envelopeDeniedMessage, reserveEnv
 import { requestOrigin } from "@/lib/onboarding";
 import { parseSignerAuthMethod } from "@/lib/signing-policy";
 import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
+import { RouteError, dueNow, parseStepRules } from "@/lib/routing";
+import { announceTurn, parseRecipientRole, parseStepRulesInput, planRecipients, resolveRoutingMode } from "@/lib/route-send";
 
 export const dynamic = "force-dynamic";
 
@@ -238,7 +240,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       case "envelopes": {
         if (op === "send") {
           const title = String(data.title ?? "").trim();
-          const recipients = Array.isArray(data.recipients) ? (data.recipients as { name?: string; email?: string; role?: string; verification?: unknown }[]) : [];
+          const recipients = Array.isArray(data.recipients) ? (data.recipients as { name?: string; email?: string; role?: string; step?: unknown; verification?: unknown }[]) : [];
           if (!title) return jsonError("Document title is required");
           const valid = recipients.filter((r) => r.email && String(r.email).includes("@"));
           if (valid.length === 0) return jsonError("At least one valid recipient email is required");
@@ -289,8 +291,20 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             const fieldsJson = Array.isArray(data.fields) && data.fields.length > 0 ? JSON.stringify(data.fields) : null;
             const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId!);
             const signingDeadline = await deadlineOnSend(tx, tenantId!, new Date());
+            // Signing order (src/lib/route-send.ts): the first step is invited now, later steps in turn.
+            const routing = await resolveRoutingMode(tx, tenantId!, data.routing);
+            let planned: ReturnType<typeof planRecipients>;
+            try {
+              planned = planRecipients(routing, valid.map((r) => ({
+                name: String(r.name ?? r.email), email: String(r.email).toLowerCase(), role: parseRecipientRole(r.role),
+                step: typeof r.step === "number" ? r.step : undefined,
+              })), parseStepRulesInput(data.stepRules), new Date());
+            } catch (error) {
+              throw error instanceof RouteError ? jsonError(error.message) : error;
+            }
             const envelope = await tx.envelope.create({
               data: {
+                routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null,
                 publicCode: code, title, titleLower: foldForSearch(title), signingDeadline,
                 tenantId: tenantId!, createdById: me.id, documentId,
                 templateId, // evidence chain: which template produced this envelope
@@ -301,30 +315,23 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             });
             // WS9b: signing tokens are cryptographically random, not derived from
             // the envelope id. Each token is 32 bytes of entropy encoded as base64url.
-            const methods = await resolveRecipientAuthMethods(tx, tenantId!, valid.map((r) => ({
-              role: r.role === "CC" ? "CC" : "SIGNER", verification: parseSignerAuthMethod(r.verification) ?? undefined,
+            const methods = await resolveRecipientAuthMethods(tx, tenantId!, planned.recipients.map((r, i) => ({
+              role: r.role, verification: parseSignerAuthMethod(valid[i].verification) ?? undefined,
             }))).catch((error) => { throw error instanceof SignerAuthError ? jsonError(error.message, error.status) : error; });
-            const tokens = valid.map(() => randomBytes(32).toString("base64url"));
             await tx.recipient.createMany({
-              data: valid.map((r, i) => ({
-                envelopeId: envelope.id,
-                name: String(r.name ?? r.email),
-                email: String(r.email).toLowerCase(),
-                role: r.role === "CC" ? "CC" : "SIGNER",
-                authMethod: methods[i],
-                order: i + 1,
-                status: "PENDING",
-                accessToken: tokens[i],
+              data: planned.recipients.map((r, i) => ({
+                envelopeId: envelope.id, name: r.name, email: r.email, role: r.role, authMethod: methods[i],
+                order: i + 1, step: r.step, status: r.status, invitedAt: r.invitedAt, accessToken: r.accessToken,
               })),
             });
-            // Signing invitations (and copy notices) into the mail outbox, each
-            // signer's carrying their unique signing link (/sign/{token}), in the
+            // Invitations (and copy notices) into the mail outbox for the first
+            // step, each carrying the person's unique link (/sign/{token}), in the
             // workspace's wording (src/lib/notify.ts).
+            const now1 = planned.recipients.filter((r) => r.status === "PENDING");
             await queueInvitations(tx, { tenantId: tenantId!, publicCode: code, title, message: envelope.message, createdBy: me, signingDeadline },
-              valid.map((r, i) => ({
-                name: String(r.name ?? r.email), email: String(r.email).toLowerCase(),
-                role: r.role === "CC" ? "CC" : "SIGNER", accessToken: tokens[i],
-              })), { origin });
+              now1, { origin });
+            const firstActors = now1.filter((r) => r.role !== "CC");
+            await announceTurn(tx, tenantId!, { publicCode: code, title }, firstActors[0]?.step ?? 1, firstActors);
             // WS9f: record what actually happened — invitations are queued in
             // the outbox; the ledger does not claim SMTP delivery.
             await tx.envelopeEvent.createMany({
@@ -356,8 +363,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           if (e.lastRemindedAt && Date.now() - e.lastRemindedAt.getTime() < 6 * 3600000) {
             return jsonError("A reminder was already sent recently - please wait before sending another.");
           }
-          const pending = e.recipients.filter((r) => r.role === "SIGNER" && ["PENDING", "DELIVERED"].includes(r.status));
-          if (!pending.length) return jsonError("No pending signers remain");
+          const pending = dueNow(e.recipients, parseStepRules(e.stepRules));
+          if (!pending.length) return jsonError("Nobody is waiting to sign or approve right now");
           const queued = await queueReminders(db, { tenantId: tenantId!, publicCode: e.publicCode, title: e.title, createdBy: me, signingDeadline: e.signingDeadline }, pending, { origin: requestOrigin(req) });
           await db.envelope.update({ where: { id }, data: { lastRemindedAt: new Date(), reminderCount: { increment: 1 } } });
           await db.envelopeEvent.create({ data: { envelopeId: id, actor, action: "REMINDED", detail: `${queued} reminder email(s) queued` } });
