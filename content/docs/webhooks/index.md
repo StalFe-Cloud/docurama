@@ -12,13 +12,18 @@ Instead of polling the REST API, register an HTTPS endpoint and Docurama pushes 
 
 | Event | Fired when |
 | --- | --- |
-| `envelope.sent` | The envelope is dispatched and recipients receive their links |
+| `envelope.sent` | The envelope is dispatched and the first step's recipients receive their links |
+| `recipient.turn` | Signing order: a recipient's step starts and their invitation is sent (at sending for the first step, then after each step completes) |
 | `envelope.viewed` | A recipient opens their signing link |
-| `envelope.signed` | A recipient signs |
-| `envelope.sealed` | The last signer signs; the envelope is sealed with its digest and timestamp |
-| `envelope.declined` | A recipient declines, with the reason in the payload |
+| `envelope.signed` | A signer signs; the payload says who is next (`waitingOn`) until the envelope is sealed |
+| `envelope.approved` | An approver approves |
+| `envelope.completed` | Every step is done; the envelope is sealed with its digest and timestamp |
+| `envelope.declined` | A signer declines or an approver rejects, with the reason in the payload |
 | `envelope.voided` | The sender voids the envelope |
-| `envelope.reminded` | A reminder goes out to a pending recipient |
+| `envelope.expired` | The signing deadline passed before everyone signed |
+| `envelope.files_deleted` | The envelope's files were deleted under the retention policy |
+| `envelope.anonymised` | Personal data was removed from the evidence record; the seal stays verifiable |
+| `reminder.sent` | A reminder (manual or scheduled) went out to the people whose turn it is |
 
 ## Creating an endpoint
 

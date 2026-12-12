@@ -26,10 +26,12 @@ Sign in and open **Documents → New envelope**.
    beats "contract_final_v2".
 2. Upload your PDF (or pick a template from the library if you would rather
    start from French-law boilerplate).
-3. Add yourself as the first recipient (role: **signer**), and your second
-   email address as the second recipient in routing order. Routing order is
-   enforced: the second signer's link activates only after the first signs.
-   Add a CC observer if you want a copy routed without a signature.
+3. Add yourself as the first recipient (role: **Signs**), and your second
+   email address as the second recipient. Under **Signing order**, keep
+   **One after another**: the second signer is emailed only after the first
+   signs. (Everyone at once and custom steps are explained in
+   [Signing order](/docs/documents/signing-order).) Add a recipient who
+   **Gets a copy** if you want the signed files sent without a signature.
 4. Write a one-line personal message. It appears on the signing page above
    the document — a short "signing our test agreement, thanks!" sets the tone
    and doubles as an anti-phishing signal.
@@ -41,10 +43,11 @@ Sign in and open **Documents → New envelope**.
 
 ## Step 2: check the mail
 
-Each signer receives a personal link to `/sign/{token}` — one token per
-recipient, single-purpose, tied to the routing order. Check the inbox of your
-second email address; the invitation comes from `notifications@docurama.eu`
-(or your own verified domain once you configure one).
+Each signer receives a personal link to `/sign/{token}` when it is their
+turn: one token per recipient, single-purpose. Sign from the first invitation,
+then check the inbox of your second email address; its invitation arrives once
+you have signed, from `notifications@docurama.eu` (or your own verified
+domain once you configure one).
 
 Nothing to send manually: the mail is queued in the deployment's outbox and
 delivered over its SMTP transport with retry and backoff. As the sender you

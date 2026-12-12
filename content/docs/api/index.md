@@ -30,6 +30,10 @@ Query parameters: `page`, `perPage`, `status`.
 `GET /api/v1/envelopes/{idOrPublicCode}`
 Returns envelope metadata, signers, and audit timeline without leaking signing access tokens.
 
+Signing order: `routing` (`PARALLEL`, `SEQUENTIAL` or `STEPS`), `stepRules` (for example `{"2": "ANY"}`: step 2 is done when any one of its people acts), and on each recipient `role` (`SIGNER`, `APPROVER` or `CC`), `step` (0 for copy recipients) and `status` (`WAITING`, `PENDING`, `DELIVERED`, `SIGNED`, `APPROVED`, `DECLINED` or `SKIPPED`).
+
+Lifecycle: `signingDeadline`, `filesDeleteAt` / `filesDeletedAt` and `anonymiseAt` / `anonymisedAt`. Once files are deleted, file downloads and the evidence pack say so instead of failing.
+
 ### Public Verification
 `GET /api/v1/verify/{publicCode}`
 Unauthenticated verification endpoint returning cryptographic evidence and signer status.

@@ -57,7 +57,8 @@ const INCLUDED = [
   { icon: Lock, title: "21 CFR Part 11 mode", body: "Signature manifestation (§11.50), signer-consent records (§11.100), optional re-authentication before signing, and audit events on every mutation." },
   { icon: FileSearch, title: "Audit chain exports and evidence packs", body: "Every envelope carries a court-ready evidence pack; export the full audit chain for any period your auditors ask about." },
   { icon: Server, title: "EU data residency, self-hosting option", body: "Production runs in the EU (Paris). Regulated about SaaS entirely? The Helm chart, Docker Compose and SeaweedFS S3 storage run the same stack in your own datacenter." },
-  { icon: ShieldCheck, title: "Custom retention and legal hold", body: "Per-workspace retention policies and defensible legal holds, with restore drills documented in the compliance hub." },
+  { icon: ShieldCheck, title: "Retention up to 10 years, and legal holds", body: "Keep signed files 10 years or until you delete them, evidence records 5 or 10 years before they are anonymised, and place a legal hold on the workspace or a single document to pause every deletion." },
+  { icon: Users, title: "Signing order your way", body: "Parallel, sequential or custom steps with “any one of” rules, approvers, saved presets for recurring routes, replacing a recipient, and delegation you switch on only if you want it." },
 ];
 
 export default function EnterprisePage() {

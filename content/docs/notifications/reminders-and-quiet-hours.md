@@ -28,7 +28,9 @@ When you send an envelope — or afterwards from its details — you can configu
 
 Schedules are delivered by the platform's background jobs, which run whether or not anyone has the workspace open. A reminder configured on Friday evening still fires on Monday morning.
 
-Reminders go to the recipient whose turn it is — recipients who already signed, and those not yet up in the routing order, are not nagged.
+Reminders go to the people whose turn it is in the [signing order](/docs/documents/signing-order): everyone in parallel, the current person one after another, or the current step's people. Those who already acted, and those whose step has not started (they have not been invited yet), are never reminded.
+
+Documents with a sign-by date also send a reminder 3 days and 1 day before it, to the same people, then expire at the deadline. See [Deadlines, Retention and Deletion](/docs/documents/deadlines-retention-deletion).
 
 ## Quiet hours
 

@@ -12,21 +12,27 @@ The verification portal at `verify.docurama.eu` allows any recipient, counterpar
 
 ## Verification States
 
-When a code is queried, the engine returns one of four definitive states:
+When a code is queried, the seal is recomputed from the records and the engine returns one of these states:
 
 | Status | Meaning |
 | --- | --- |
-| `VERIFIED` | Document is sealed with a valid cryptographic digest, timestamp and listed signers. |
-| `NOT_SEALED` | Document exists but is currently pending signatures or in draft. |
-| `VOIDED` | Document was revoked or canceled before completion by the issuer. |
-| `NOT_FOUND` | No document matches this code in the ledger. |
+| `VERIFIED` | The records match what was sealed: document, signers, signing order, audit trail and field values, with the timestamp. |
+| `INTEGRITY_FAILED` | A record changed after sealing; the affected parts are named and no signer list is shown. |
+| `VERIFIED_ATTESTED` | Sealed on a self-hosted instance that pushed its signed fingerprint. |
+| `NOT_SEALED` | The document exists but is still being signed, or is a draft. |
+| `VOIDED` | The sender voided it before completion. |
+| `NOT_FOUND` | No document matches this code. |
 
-## SHA-256 Digest Verification
+Signers appear with masked email addresses (`c•••@example.com`). When the files were deleted under the retention policy, or the record anonymised, the page says so and still verifies the seal.
 
-Every completed envelope displays its SHA-256 digest on the verification page. Anyone holding the downloaded PDF can verify its integrity locally:
+## Checking a file
+
+**The signature certificate.** Drop it on **Check a signature certificate**: the seal record inside it is checked against its timestamp and Docurama's record. See [The Signature Certificate](/docs/verification/signature-certificate).
+
+**The signed document.** The verification page shows the SHA-256 fingerprint of the signed PDF. Compare it with your copy:
 
 ```bash
 sha256sum signed-contract.pdf
 ```
 
-The resulting hexadecimal output must match the SHA-256 digest recorded in the verification portal.
+Any PDF reader also shows the document's PAdES signature.

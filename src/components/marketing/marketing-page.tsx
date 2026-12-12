@@ -20,7 +20,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight, BadgeCheck, BellRing, FileSignature, FileCheck2, Fingerprint,
-  Lock, Menu, X, PenTool, ScrollText, ShieldCheck, Timer, MessageSquare,
+  Lock, Menu, X, PenTool, ScrollText, ShieldCheck, Timer, MessageSquare, Mail, CalendarClock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { BrandLogo, BRAND_LEGAL_NAME, BRAND_ADDRESS } from "@/components/brand/logo";
@@ -55,7 +55,7 @@ const BENTO_FEATURES = [
   {
     icon: FileSignature,
     title: "Send and eSign",
-    body: "Multi-signer envelopes with routing order, carbon copies and reminders. Signers never need an account.",
+    body: "Everyone at once, one after another, or custom steps where any one of two directors can countersign. Approvers, copies and reminders to whoever's turn it is. Signers never need an account.",
   },
   {
     icon: Fingerprint,
@@ -71,7 +71,9 @@ const BENTO_FEATURES = [
 
 /** Capabilities listed below the bento as a quiet two-column cluster. */
 const ALSO_INCLUDED = [
-  { icon: BellRing, title: "Smart reminders", body: "Manual nudges, per-envelope jobs or platform schedules with quiet hours and SMS escalation." },
+  { icon: Mail, title: "Documents delivered, not hoarded", body: "At completion every party receives two attachments: the signed document and a separate signature certificate. Files leave our servers after 7 days by default; the code and the certificate keep proving the signatures." },
+  { icon: CalendarClock, title: "Deadlines and expiry", body: "A sign-by date on every document, reminders 3 days and 1 day before, then it expires. Choose how long files and evidence are kept, with legal holds when you need them." },
+  { icon: BellRing, title: "Smart reminders", body: "Manual nudges, per-envelope jobs or platform schedules with quiet hours and SMS escalation, sent only to the people whose turn it is." },
   { icon: MessageSquare, title: "SMS and WhatsApp alerts", body: "Fourteen researched providers, from WhatsApp Cloud API's free tier to EU-hosted gateways." },
   {
     icon: ScrollText,
@@ -92,6 +94,7 @@ const COMPLIANCE = [
       "EU data residency. Documents are processed and stored in the European Union.",
       "DSAR intake with access, erasure, rectification and portability workflows.",
       "Versioned consent records captured at signup (Art. 7 proof).",
+      "Data minimised by default: files deleted 7 days after signing, evidence anonymised after 10 years.",
       "DPO reachable at privacy@docurama.eu within statutory deadlines.",
     ],
   },
@@ -143,6 +146,22 @@ const FAQS = [
   {
     q: "Is there an API?",
     a: "Business and Enterprise plans include a REST API with X-API-Key authentication, envelope and template endpoints, a public verification endpoint and signed webhooks. An MCP server is also available for AI-agent integrations. See the API documentation at docs.docurama.eu.",
+  },
+  {
+    q: "How long do you keep our documents?",
+    a: "Every party receives the signed document and its signature certificate by email when signing completes. Docurama keeps the files 7 days by default, and you choose: 1, 7, 30 or 90 days on every plan, up to 1 year on Business, and up to 10 years or until you delete them on Enterprise. The evidence record (who signed, when and how, and the seal) is kept 10 years, then anonymised. Anyone can still check the seal with the document's code or the certificate after that. Documents nobody finished signing expire at their deadline, 30 days after sending unless you set another date.",
+  },
+  {
+    q: "Can people sign in a set order?",
+    a: "Yes, on every plan. Choose everyone at once, one after another, or custom steps: people in a step sign together, steps run in order, and a step can need everyone or any one of them. Each person is emailed when it is their turn, approvers approve without signing, and the order is part of what the seal protects.",
+  },
+  {
+    q: "What is the signature certificate?",
+    a: "A separate PDF that comes with every signed document. It lists each participant, how they proved who they were, when they acted and in which step, the full event timeline, the fingerprints of the original and signed documents, and the seal with its RFC 3161 timestamp. It is digitally signed, and it carries the seal record inside, so it can be checked on our verify page or offline, even after the files are deleted.",
+  },
+  {
+    q: "Is there a free month?",
+    a: "Solo starts with a 14-day free trial. When we run an offer, a code gives one to three free months on any plan: some codes need no card at all, others take your card at checkout and charge nothing until the free months end. Enter a code at signup, from a link, or in Settings, Billing.",
   },
   {
     q: "How do we exercise GDPR rights?",

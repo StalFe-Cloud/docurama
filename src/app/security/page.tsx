@@ -119,6 +119,37 @@ export default function SecurityPage() {
           </div>
         </section>
 
+        {/* Data lifecycle */}
+        <section aria-label="Data lifecycle" className="mt-10">
+          <h2 className="text-lg font-semibold tracking-tight">What we keep, and for how long</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+            Every party receives the signed document and its signature certificate by email, so Docurama does not need to keep files for long.
+            Each workspace chooses its periods within its plan; a legal hold on the workspace or on one document pauses every deletion.
+          </p>
+          <div className="mt-4 overflow-x-auto rounded-xl border">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-muted/60 text-muted-foreground">
+                <tr><th className="px-3 py-2 font-medium">Data</th><th className="px-3 py-2 font-medium">By default</th><th className="px-3 py-2 font-medium">Workspaces can choose</th></tr>
+              </thead>
+              <tbody className="divide-y">
+                {[
+                  ["Signed document and certificate", "Deleted 7 days after signing", "1, 7, 30 or 90 days; 1 year on Business; 10 years or until deleted on Enterprise"],
+                  ["Documents not signed in time", "Expire 30 days after sending; files deleted 7 days later", "A deadline of 1 to 120 days, per document"],
+                  ["Unsent drafts", "Deleted 30 days after the last change", "7 to 90 days"],
+                  ["Evidence record (who signed, when, how, the seal)", "Kept 10 years, then anonymised", "5 or 10 years (1 to 5 years when not completed)"],
+                  ["Email bodies in the delivery log", "Cleared after 90 days", "Not adjustable"],
+                ].map(([what, def, choice]) => (
+                  <tr key={what}><td className="px-3 py-2 font-medium text-foreground">{what}</td><td className="px-3 py-2 text-muted-foreground">{def}</td><td className="px-3 py-2 text-muted-foreground">{choice}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            Anonymising removes names, emails, addresses, field values and signature images; the code, dates, fingerprints, seal and timestamp stay,
+            so the signatures can still be verified, with the code or with the certificate, which carries the seal record inside it.
+          </p>
+        </section>
+
         {/* Compliance posture */}
         <section aria-label="Compliance posture" className="mt-10 rounded-xl border bg-muted/40 p-6">
           <h2 className="text-lg font-semibold tracking-tight">Compliance posture, stated plainly</h2>

@@ -30,9 +30,9 @@ The fastest route for common French-law contracts is the [French contract librar
 
 ## Roles and routing order
 
-Routing order is **enforced**, not advisory. When an envelope is sent, each recipient receives a personal `/sign/{token}` link by email, and recipient two cannot sign until recipient one has. On the signer portal, each recipient sees the document with a **per-recipient watermark**, the signers rail with live status, and the standard signing experience: adopt a signature, eIDAS consent, or decline with a reason.
+The signing order is **enforced**, not advisory. Each recipient receives a personal `/sign/{token}` link by email when their turn comes (everyone at once, one after another, or by custom steps), and nobody can sign before their turn. On the signer portal, each recipient sees the document with a **per-recipient watermark**, the signing order with live status, and the standard signing experience: adopt a signature, eIDAS consent, or decline with a reason. Approvers approve or reject instead of signing. See [Signing order](/docs/documents/signing-order).
 
-CC recipients are not part of the routing order — they receive a copy of the completed envelope.
+Copy recipients are not part of the signing order: they are told when the envelope is sent and receive the signed files at the end.
 
 ## Template limits per plan
 
