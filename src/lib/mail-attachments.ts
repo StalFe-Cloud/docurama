@@ -11,11 +11,14 @@
  */
 import { db } from "@/lib/db";
 import { envelopeFiles, type EnvelopeFile } from "@/lib/signed-pdf";
+import { asLocale, translate, type Locale } from "@/lib/locale";
 
-export type AttachmentRef = { kind: "document" | "certificate"; envelopeId: string };
+export type AttachmentRef = { kind: "document" | "certificate"; envelopeId: string; locale?: Locale };
 
-export function attachmentRefs(envelopeId: string): string {
-  return JSON.stringify([{ kind: "document", envelopeId }, { kind: "certificate", envelopeId }] satisfies AttachmentRef[]);
+/** References for both files; `locale` is the language of the lines describing them in the email. */
+export function attachmentRefs(envelopeId: string, locale: Locale = "en"): string {
+  const refs: AttachmentRef[] = [{ kind: "document", envelopeId }, { kind: "certificate", envelopeId }];
+  return JSON.stringify(locale === "en" ? refs : refs.map((r) => ({ ...r, locale })));
 }
 
 export function parseAttachmentRefs(json: string | null | undefined): AttachmentRef[] {
@@ -55,6 +58,7 @@ export function chooseAttachments(files: Pick<EnvelopeFile, "kind" | "bytes">[],
 export async function resolveAttachments(json: string | null | undefined): Promise<ResolvedAttachments> {
   const refs = parseAttachmentRefs(json);
   if (!refs.length) return { attachments: [], lines: [] };
+  const tr = (text: string, vars?: Record<string, string>) => translate(asLocale(refs[0].locale), text, vars);
   const wanted = new Set(refs.map((r) => r.kind));
   const files: EnvelopeFile[] = [];
   let deleted = false;
@@ -71,15 +75,19 @@ export async function resolveAttachments(json: string | null | undefined): Promi
     return {
       attachments: [],
       lines: [deleted
-        ? "The files are no longer attached: they were deleted from Docurama under the sender's retention policy. The verification code still proves the signatures."
-        : "The files could not be attached to this email. Use the download link."],
+        ? tr("The files are no longer attached: they were deleted from Docurama under the sender's retention policy. The verification code still proves the signatures.")
+        : tr("The files could not be attached to this email. Use the download link.")],
     };
   }
   const { attach, skipped } = chooseAttachments(files, maxAttachmentBytes());
   const attached = files.filter((f) => attach.includes(f.kind));
-  const lines = attached.map((f) => `Attached: ${LABEL[f.kind]}, ${f.filename} (${size(f.bytes.length)})`);
-  if (skipped.length) lines.push(`Not attached (too large for email): ${skipped.map((k) => LABEL[k].toLowerCase()).join(" and ")}. Use the download link instead.`);
-  if (files.some((f) => f.includesCertificate)) lines.push("The signature certificate is the last page of the signed document.");
+  const lines = attached.map((f) => tr("Attached: {file}, {name} ({size})", { file: tr(LABEL[f.kind]), name: f.filename, size: size(f.bytes.length) }));
+  if (skipped.length) {
+    lines.push(skipped.length > 1
+      ? tr("Not attached (too large for email): the signed document and the signature certificate. Use the download link instead.")
+      : tr("Not attached (too large for email): {file}. Use the download link instead.", { file: tr(LABEL[skipped[0]]).toLowerCase() }));
+  }
+  if (files.some((f) => f.includesCertificate)) lines.push(tr("The signature certificate is the last page of the signed document."));
   return {
     attachments: attached.map((f) => ({ filename: f.filename, content: f.bytes, contentType: "application/pdf" })),
     lines,

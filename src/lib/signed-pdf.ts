@@ -44,6 +44,7 @@ import { publicVerifyUrl } from "@/lib/app-origin";
 import { fieldLabel, isEnteredField, stampText } from "@/lib/field-kinds";
 import { createHash } from "crypto";
 import { describeRoute, parseStepRules } from "@/lib/routing";
+import { asLocale, intlTag, trFor, trPlural, type Locale } from "@/lib/locale";
 
 const INK = rgb(0.06, 0.16, 0.4);
 const MUTED = rgb(0.38, 0.42, 0.48);
@@ -245,6 +246,8 @@ export type CertificateInput = Omit<SealedPdfBase, "signers" | "fields"> & {
   /** Signing order, when recorded (e.g. "One after another"). */
   routing?: string | null;
   consent?: { version: string; digest: string } | null;
+  /** The document's language: the certificate's labels (the recorded event details stay as written). */
+  locale?: Locale;
   /** Canonical seal manifest (SHA-256 = seal digest) and the RFC 3161 token over it, embedded as files. */
   manifestJson: string | null;
   timestampToken: string | null;
@@ -262,7 +265,9 @@ const STATUS_LABEL: Record<string, string> = { SIGNED: "Signed", APPROVED: "Appr
  */
 export async function composeCertificatePdf(input: CertificateInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Signature certificate ${input.code}`);
+  const locale = input.locale ?? "en";
+  const tr = trFor(locale);
+  pdf.setTitle(`${tr("Signature certificate")} ${input.code}`);
   pdf.setSubject(input.title);
   pdf.setProducer("Docurama");
   pdf.setCreator("Docurama");
@@ -280,7 +285,7 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
     pages.push(page);
     y = PH - M;
     if (pages.length > 1) {
-      text(`Signature certificate · ${input.code} (continued)`, { size: 8.5, color: MUTED });
+      text(tr("Signature certificate · {code} (continued)", { code: input.code }), { size: 8.5, color: MUTED });
       y -= 18;
     }
   };
@@ -301,31 +306,31 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
   };
 
   newPage();
-  text("Signature certificate", { size: 18, font: bold });
+  text(safe(bold, tr("Signature certificate")), { size: 18, font: bold });
   text("Docurama", { x: M + W - bold.widthOfTextAtSize("Docurama", 12), size: 12, font: bold, color: ACCENT });
   y -= 15;
-  for (const line of wrap(body, "A separate document that belongs with the signed document. It is digitally signed, and it carries the seal's manifest and timestamp as attached files, so it can be verified even after the files are deleted from Docurama.", 8.5, W)) {
+  for (const line of wrap(body, safe(body, tr("A separate document that belongs with the signed document. It is digitally signed, and it carries the seal's manifest and timestamp as attached files, so it can be verified even after the files are deleted from Docurama.")), 8.5, W)) {
     text(line, { size: 8.5, color: MUTED }); y -= 11;
   }
   y -= 6; rule(); y -= 20;
   for (const line of wrap(bold, safe(bold, input.title), 13, W).slice(0, 3)) { text(line, { size: 13, font: bold }); y -= 17; }
   y -= 2;
-  fact("Organization", input.tenantName);
-  fact("Verification code", input.code);
-  fact("Sent", fmtUtc(input.sentAt));
-  fact("Completed and sealed", fmtUtc(input.sealedAt));
-  if (input.routing) fact("Signing order", input.routing);
-  if (input.consent) fact("Electronic signature terms", `${input.consent.version} (SHA-256 ${input.consent.digest.slice(0, 16)}...)`);
-  fact("Certificate signed by", `${input.identity.label} (${input.identity.selfSigned ? "self-signed" : `issued by ${input.identity.issuer}`})`);
+  fact(tr("Organization"), input.tenantName);
+  fact(tr("Verification code"), input.code);
+  fact(tr("Sent"), fmtUtc(input.sentAt));
+  fact(tr("Completed and sealed"), fmtUtc(input.sealedAt));
+  if (input.routing) fact(tr("Signing order"), input.routing);
+  if (input.consent) fact(tr("Electronic signature terms"), `${input.consent.version} (SHA-256 ${input.consent.digest.slice(0, 16)}...)`);
+  fact(tr("Certificate signed by"), `${input.identity.label} (${input.identity.selfSigned ? tr("self-signed") : tr("issued by {issuer}", { issuer: input.identity.issuer })})`);
 
-  heading("Documents");
-  fact(input.documentLabel.replace(/ \(SHA-256\)$/, ""), input.documentSha256);
+  heading(tr("Documents"));
+  fact(tr(input.documentLabel.replace(/ \(SHA-256\)$/, "")), input.documentSha256);
   if (input.signedDocument) {
-    fact("Signed document", `${input.signedDocument.filename} · ${input.signedDocument.pages} page(s) · ${input.signedDocument.bytes.toLocaleString("en-US")} bytes`);
-    fact("Signed document SHA-256", input.signedDocument.sha256);
+    fact(tr("Signed document"), `${input.signedDocument.filename} · ${trPlural(locale, input.signedDocument.pages, "{count} page", "{count} pages")} · ${tr("{bytes} bytes", { bytes: input.signedDocument.bytes.toLocaleString(intlTag(locale)) })}`);
+    fact(tr("Signed document SHA-256"), input.signedDocument.sha256);
   }
 
-  heading("Participants");
+  heading(tr("Participants"));
   // In route order; copy recipients last (they are outside the route).
   const rank = (r: CertificateInput["recipients"][number]) => (r.role === "CC" ? Number.MAX_SAFE_INTEGER : r.step ?? r.order);
   const sorted = [...input.recipients].sort((a, b) => rank(a) - rank(b) || a.order - b.order);
@@ -333,9 +338,9 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
     const img = await imageFor(r.image);
     const needed = 44 + (img || (r.signedAt && r.role === "SIGNER") ? 34 : 0);
     ensure(needed);
-    text(r.role === "CC" ? "Copy" : r.step ? `Step ${r.step}` : `${r.order}.`, { size: 8.5, font: bold, color: MUTED });
+    text(safe(bold, r.role === "CC" ? tr("Copy") : r.step ? tr("Step {index}", { index: r.step }) : `${r.order}.`), { size: 8.5, font: bold, color: MUTED });
     text(r.name, { x: M + 46, size: 10, font: bold });
-    const state = `${ROLE_LABEL[r.role] ?? r.role} · ${STATUS_LABEL[r.status] ?? r.status}`;
+    const state = `${tr(ROLE_LABEL[r.role] ?? r.role)} · ${tr(STATUS_LABEL[r.status] ?? r.status)}`;
     text(state, { x: M + W - body.widthOfTextAtSize(safe(body, state), 8.5), size: 8.5, color: MUTED });
     y -= 12;
     text(r.email, { x: M + 46, size: 8.5, color: MUTED });
@@ -344,8 +349,8 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
       text(when, { x: M + W - body.widthOfTextAtSize(when, 8.5), size: 8.5 });
     }
     y -= 12;
-    const how = [r.verification ? `Verified by ${r.verification}` : null, r.role === "SIGNER" && r.signedAt ? METHOD_LABEL[r.method ?? "type"] ?? "Typed signature" : null].filter(Boolean).join(" · ");
-    if (how) { text(how, { x: M + 46, size: 8.5, color: MUTED }); y -= 6; }
+    const how = [r.verification ? tr("Verified by {method}", { method: tr(r.verification) }) : null, r.role === "SIGNER" && r.signedAt ? tr(METHOD_LABEL[r.method ?? "type"] ?? "Typed signature") : null].filter(Boolean).join(" · ");
+    if (how) { text(safe(body, how), { x: M + 46, size: 8.5, color: MUTED }); y -= 6; }
     if (img) {
       const h = 26, w = Math.min(140, (img.width / img.height) * h);
       page.drawImage(img, { x: M + 46, y: y - h, width: w, height: h });
@@ -358,14 +363,16 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
     y -= 12;
   }
 
-  heading("Seal");
-  fact("Seal digest (SHA-256)", input.sealDigest);
-  fact("Seal timestamp", input.manifestTimestamp ? `RFC 3161, ${fmtUtc(input.manifestTimestamp.at)}, ${input.manifestTimestamp.tsa}` : "none");
-  fact("Attached files", input.manifestJson
-    ? `seal-manifest.json (its SHA-256 is the seal digest)${input.timestampToken ? " and seal-timestamp.tsr (the RFC 3161 token over it)" : ""}`
-    : "none (seal made before manifests were stored)");
+  heading(tr("Seal"));
+  fact(tr("Seal digest (SHA-256)"), input.sealDigest);
+  fact(tr("Seal timestamp"), input.manifestTimestamp ? `RFC 3161, ${fmtUtc(input.manifestTimestamp.at)}, ${input.manifestTimestamp.tsa}` : tr("none"));
+  fact(tr("Attached files"), input.manifestJson
+    ? input.timestampToken
+      ? tr("seal-manifest.json (its SHA-256 is the seal digest) and seal-timestamp.tsr (the RFC 3161 token over it)")
+      : tr("seal-manifest.json (its SHA-256 is the seal digest)")
+    : tr("none (seal made before manifests were stored)"));
 
-  heading("Event timeline");
+  heading(tr("Event timeline"));
   for (const ev of input.events) {
     const detail = ev.detail ? safe(body, ev.detail) : "";
     const lines = detail ? wrap(body, detail, 7.5, W - 150) : [];
@@ -384,14 +391,14 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
   ensure(qrSize + 24);
   y -= 8; rule(); y -= 16;
   const qrTop = y;
-  text("Verify", { size: 10, font: bold }); y -= 14;
-  for (const line of wrap(body, `Scan the code or open ${url}. To check a file you received, upload it on that page: the signed document's SHA-256 above must match, and your PDF reader's signature panel shows whether any byte changed after sealing. This certificate also verifies on its own: its attached manifest hashes to the seal digest, and the timestamp token proves when the seal was made.`, 8, W - qrSize - 16)) {
+  text(safe(bold, tr("Verify")), { size: 10, font: bold }); y -= 14;
+  for (const line of wrap(body, safe(body, tr("Scan the code or open {url}. To check a file you received, upload it on that page: the signed document's SHA-256 above must match, and your PDF reader's signature panel shows whether any byte changed after sealing. This certificate also verifies on its own: its attached manifest hashes to the seal digest, and the timestamp token proves when the seal was made.", { url })), 8, W - qrSize - 16)) {
     text(line, { size: 8, color: MUTED }); y -= 10.5;
   }
   page.drawImage(qr, { x: M + W - qrSize, y: qrTop - qrSize + 8, width: qrSize, height: qrSize });
 
   pages.forEach((p, i) => {
-    const footer = `Docurama by VOIRIA SAS, 1 Rue Marguerin, 75014 Paris, France · PDF signature PAdES (ETSI EN 319 142) · page ${i + 1} of ${pages.length}`;
+    const footer = tr("Docurama by VOIRIA SAS, 1 Rue Marguerin, 75014 Paris, France · PDF signature PAdES (ETSI EN 319 142) · page {page} of {pages}", { page: i + 1, pages: pages.length });
     p.drawText(safe(body, footer), { x: M, y: M / 2, size: 6.5, font: body, color: MUTED });
   });
 
@@ -650,7 +657,8 @@ function sealIdentityFacts(identity: Identity) {
 /** "via signing link + email code (" in the SIGNED event, which records what actually happened. */
 function realizedVerification(e: PdfEnvelope, r: PdfEnvelope["recipients"][number]): string | null {
   const ev = e.events.find((x) => (x.action === "SIGNED" || x.action === "APPROVED") && x.detail?.includes(`<${r.email}>`));
-  const m = ev?.detail ? /\bvia (.+?) \(/.exec(ev.detail) : null;
+  // "… via signing link + email code (typed signature …)", or for approvals "… via signing link. Note: …".
+  const m = ev?.detail ? /\bvia (.+?)(?: \(|\. Note:|$)/.exec(ev.detail) : null;
   return m ? m[1] : null;
 }
 
@@ -666,9 +674,12 @@ const ROUTING_LABEL: Record<string, string> = { PARALLEL: "Everyone at once", SE
 /** The certificate for an envelope whose signed document is (or is not) stored. */
 async function buildCertificate(e: PdfEnvelope, identity: Identity, signedDocument: CertificateInput["signedDocument"]): Promise<Uint8Array> {
   const documentSha256 = e.document?.sha256 ?? (e.contractText ? createHash("sha256").update(e.contractText, "utf8").digest("hex") : e.sha256!);
-  // The route as it ran: "One after another (3 steps)", or each custom step with its people.
-  const route = e.routing ? describeRoute(e.routing, e.recipients, parseStepRules(e.stepRules)) : null;
-  const routing = route ? (e.routing === "STEPS" && route !== "Everyone at once" ? `${ROUTING_LABEL.STEPS}: ${route}` : route) : null;
+  // The route as it ran: "One after another (3 steps)", or each custom step with its people, in the document's language.
+  const locale = asLocale(e.locale);
+  const tr = trFor(locale);
+  const words = { everyone: tr("Everyone at once"), oneAfter: (n: number) => tr("One after another ({count} steps)", { count: n }), allOf: tr("all of "), anyOf: tr("any one of ") };
+  const route = e.routing ? describeRoute(e.routing, e.recipients, parseStepRules(e.stepRules), words) : null;
+  const routing = route ? (e.routing === "STEPS" && route !== words.everyone ? `${tr(ROUTING_LABEL.STEPS)}: ${route}` : route) : null;
   return composeCertificatePdf({
     code: e.publicCode, title: e.title, tenantName: e.tenant.name,
     sealedAt: e.sealedAt!, sentAt: e.createdAt, sealDigest: e.sha256!,
@@ -682,7 +693,7 @@ async function buildCertificate(e: PdfEnvelope, identity: Identity, signedDocume
     })),
     events: e.events.filter((ev) => ev.at.getTime() <= e.sealedAt!.getTime() + 1000).map((ev) => ({ at: ev.at, actor: ev.actor, action: ev.action, detail: ev.detail })),
     routing,
-    consent: parseConsent(e.consentSnapshot),
+    consent: parseConsent(e.consentSnapshot), locale,
     manifestJson: e.sealManifest, timestampToken: e.sealTimestamp,
   });
 }

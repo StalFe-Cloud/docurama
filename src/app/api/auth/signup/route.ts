@@ -9,6 +9,7 @@ import { publicRegistrationAllowed } from "@/lib/deployment-policy";
 import { seatCapacity } from "@/lib/billing";
 import { SELF_SERVE_PLANS, planHasFreeTrial } from "@/lib/plans";
 import { PromoError, findUsablePromo, normaliseCode, redeemPromo } from "@/lib/promo";
+import { LOCALE_COOKIE, fromAcceptLanguage, isLocale } from "@/lib/locale";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -96,6 +97,9 @@ async function handlePost(req: NextRequest) {
 
   const origin = requestOrigin(req);
   const ip = requestClientIp(req);
+  // The language the person signed up in: their account's and their new workspace's.
+  const cookieLocale = req.cookies.get(LOCALE_COOKIE)?.value?.toLowerCase();
+  const locale = isLocale(cookieLocale) ? cookieLocale : fromAcceptLanguage(req.headers.get("accept-language")) ?? "en";
   const userAgent = req.headers.get("user-agent")?.slice(0, 250) ?? null;
 
   // ── Tenant: invited workspace, company domain match, or fresh organization ──
@@ -158,6 +162,7 @@ async function handlePost(req: NextRequest) {
             slug,
             planCode,
             status: "TRIAL",
+            locale,
             createdAt,
             trialEndsAt: new Date(createdAt.getTime() + (planHasFreeTrial(planCode) ? trialDays * 24 * 3600_000 : 0)),
           },
@@ -176,6 +181,7 @@ async function handlePost(req: NextRequest) {
         lastName,
         role: "MEMBER",
         status: "ACTIVE",
+        locale,
         activeTenantId: isAutoJoin ? null : tenantId,
         // Possession of the invitation delivered to this exact mailbox proves it.
         emailVerifiedAt: invitation ? new Date() : null,

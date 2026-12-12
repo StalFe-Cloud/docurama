@@ -5,12 +5,16 @@
  * logo) and written to the mail outbox in the caller's transaction, next to
  * the ledger event it announces; the worker delivers it through the
  * workspace's own SMTP when one is configured (src/lib/mail.ts).
+ *
+ * Language (src/lib/locale.ts): recipients get the document's language, or
+ * the one they switched to on the signing page; senders get their account's.
  */
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { publicVerifyUrl } from "@/lib/app-origin";
 import { parseEmailOverrides, renderEmail, type EmailKind, type EmailVars } from "@/lib/email-templates";
 import { attachmentRefs } from "@/lib/mail-attachments";
+import { asLocale, longDate, translate, type Locale } from "@/lib/locale";
 
 type Client = Prisma.TransactionClient | typeof db;
 
@@ -27,6 +31,8 @@ export type OutgoingEmail = {
   attachments?: string | null;
   /** Hold the message until this time (completion mail waits for its files; released early once they exist). */
   holdUntil?: Date | null;
+  /** The email's language (default English). */
+  locale?: Locale;
 };
 
 /** "Signer 2" (a builder placeholder) or the bare email is not a name to greet anyone by. */
@@ -37,9 +43,9 @@ export function isPlaceholderName(name: string | null | undefined, email?: strin
 
 const greetingName = (name: string | null | undefined, email?: string | null) => (isPlaceholderName(name, email) ? "" : (name ?? "").trim());
 
-/** A date as people read it in an email: "18 December 2026" (Paris time, where the service runs). */
-export function mailDate(d: Date): string {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" }).format(d);
+/** A date as people read it in an email: "18 December 2026" / "18 décembre 2026" (Paris time, where the service runs). */
+export function mailDate(d: Date, locale: Locale = "en"): string {
+  return longDate(locale, d);
 }
 
 /** Queue envelope emails in `client` (a transaction, so they commit with the event they announce). */
@@ -48,7 +54,7 @@ export async function queueEnvelopeEmails(client: Client, input: {
 }): Promise<number> {
   if (!input.emails.length) return 0;
   const [tenant, look] = await Promise.all([
-    client.tenant.findUnique({ where: { id: input.tenantId }, select: { name: true } }),
+    client.tenant.findUnique({ where: { id: input.tenantId }, select: { name: true, locale: true } }),
     client.personalization.findUnique({ where: { tenantId: input.tenantId }, select: { emailTemplates: true, logoSha256: true } }),
   ]);
   const workspace = tenant?.name ?? "Docurama";
@@ -57,7 +63,9 @@ export async function queueEnvelopeEmails(client: Client, input: {
   const data = input.emails.map((email) => {
     const vars = { "workspace.name": workspace, ...email.vars, ...(email.link ? { link: email.link } : {}) };
     vars["recipient.name"] = greetingName(vars["recipient.name"], vars["recipient.email"] ?? email.to);
-    const rendered = renderEmail(email.kind, vars, { overrides, logoUrl, brandName: workspace });
+    const locale = email.locale ?? "en";
+    // The workspace's own wording is in its language: other languages get ours.
+    const rendered = renderEmail(email.kind, vars, { overrides: locale === asLocale(tenant?.locale) ? overrides : undefined, logoUrl, brandName: workspace, locale });
     return {
       toEmail: email.to, template: OUTBOX_TEMPLATE[email.kind], subject: rendered.subject,
       bodyText: rendered.text, bodyHtml: rendered.html, linkUrl: email.link ?? null,
@@ -84,18 +92,25 @@ export async function senderAlertOn(client: Client, tenantId: string, alert: Sen
 type EnvelopeRef = {
   id?: string; tenantId: string; publicCode: string; title: string; message?: string | null;
   signingDeadline?: Date | null;
-  createdBy: { email: string; firstName?: string | null; lastName?: string | null };
+  /** The document's language (recipients' emails). */
+  locale?: string | null;
+  /** The sender's account language (their alerts). */
+  createdBy: { email: string; firstName?: string | null; lastName?: string | null; locale?: string | null };
 };
+
+/** A recipient's language: theirs if they switched on the signing page, else the document's. */
+const recipientLocale = (r: { locale?: string | null }, envelope: EnvelopeRef): Locale => asLocale(r.locale ?? envelope.locale);
+const senderLocale = (envelope: EnvelopeRef): Locale => asLocale(envelope.createdBy.locale);
 
 export const senderName = (u: EnvelopeRef["createdBy"]) => [u.firstName, u.lastName].filter(Boolean).join(" ").trim() || u.email;
 
 /** Variables every envelope email shares. */
-export function envelopeVars(envelope: EnvelopeRef): EmailVars {
+export function envelopeVars(envelope: EnvelopeRef, locale: Locale = "en"): EmailVars {
   return {
     "sender.name": senderName(envelope.createdBy), "sender.email": envelope.createdBy.email,
     "document.title": envelope.title, "document.code": envelope.publicCode,
     "message": envelope.message?.trim() || "", "verify.link": publicVerifyUrl(envelope.publicCode),
-    "sign.by": envelope.signingDeadline ? mailDate(envelope.signingDeadline) : "",
+    "sign.by": envelope.signingDeadline ? mailDate(envelope.signingDeadline, locale) : "",
   };
 }
 
@@ -106,13 +121,14 @@ export async function queueSenderAlert(client: Client, envelope: EnvelopeRef, al
   waitingOn?: string[]; delegateName?: string;
 }): Promise<void> {
   if (!(await senderAlertOn(client, envelope.tenantId, alert))) return;
+  const locale = senderLocale(envelope);
   await queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt,
     emails: [{
-      kind: alert, to: envelope.createdBy.email,
+      kind: alert, to: envelope.createdBy.email, locale,
       link: `${input.origin}/documents?code=${encodeURIComponent(envelope.publicCode)}`,
       vars: {
-        ...envelopeVars(envelope), "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email,
+        ...envelopeVars(envelope, locale), "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email,
         "signer.name": input.signerName ?? "", "reason": input.reason ?? "",
         "waiting.on": input.waitingOn?.join(", ") ?? "", "delegate.name": input.delegateName ?? "",
       },
@@ -120,13 +136,14 @@ export async function queueSenderAlert(client: Client, envelope: EnvelopeRef, al
   });
 }
 
-type Invitee = { name: string; email: string; role: string; accessToken: string | null };
+type Invitee = { name: string; email: string; role: string; accessToken: string | null; locale?: string | null };
 
 /** A signer's or approver's invitation with their personal link (their turn has started); a copy recipient's notice. */
 function turnEmail(envelope: EnvelopeRef, r: Invitee, origin: string): OutgoingEmail {
-  const vars = { ...envelopeVars(envelope), "recipient.name": r.name, "recipient.email": r.email };
-  if (r.role === "CC") return { kind: "cc", to: r.email, link: null, vars };
-  return { kind: r.role === "APPROVER" ? "approve" : "invite", to: r.email, link: `${origin}/sign/${r.accessToken}`, vars };
+  const locale = recipientLocale(r, envelope);
+  const vars = { ...envelopeVars(envelope, locale), "recipient.name": r.name, "recipient.email": r.email };
+  if (r.role === "CC") return { kind: "cc", to: r.email, link: null, vars, locale };
+  return { kind: r.role === "APPROVER" ? "approve" : "invite", to: r.email, link: `${origin}/sign/${r.accessToken}`, vars, locale };
 }
 
 /** Signing order: the next step's people are invited when it becomes their turn. */
@@ -138,23 +155,24 @@ export async function queueTurn(client: Client, envelope: EnvelopeRef, recipient
 }
 
 /** "Any one of" step done by someone else: the others are told nothing more is needed. */
-export async function queueNotNeeded(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string }[], input: { origin: string; createdAt?: Date; byName: string }): Promise<number> {
+export async function queueNotNeeded(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string; locale?: string | null }[], input: { origin: string; createdAt?: Date; byName: string }): Promise<number> {
   return queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
     emails: recipients.map((r) => ({
-      kind: "skipped" as const, to: r.email,
-      vars: { ...envelopeVars(envelope), "recipient.name": r.name, "recipient.email": r.email, "signer.name": input.byName },
+      kind: "skipped" as const, to: r.email, locale: recipientLocale(r, envelope),
+      vars: { ...envelopeVars(envelope, recipientLocale(r, envelope)), "recipient.name": r.name, "recipient.email": r.email, "signer.name": input.byName },
     })),
   });
 }
 
 /** A recipient replaced by the sender (or who forwarded it) is told their link stopped working. */
-export async function queueWithdrawn(client: Client, envelope: EnvelopeRef, recipient: { name: string; email: string }, input: { origin: string; createdAt?: Date; reason?: string }): Promise<number> {
+export async function queueWithdrawn(client: Client, envelope: EnvelopeRef, recipient: { name: string; email: string; locale?: string | null }, input: { origin: string; createdAt?: Date; reason?: string }): Promise<number> {
+  const locale = recipientLocale(recipient, envelope);
   return queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
     emails: [{
-      kind: "withdrawn" as const, to: recipient.email,
-      vars: { ...envelopeVars(envelope), "recipient.name": recipient.name, "recipient.email": recipient.email, reason: input.reason ?? "" },
+      kind: "withdrawn" as const, to: recipient.email, locale,
+      vars: { ...envelopeVars(envelope, locale), "recipient.name": recipient.name, "recipient.email": recipient.email, reason: input.reason ?? "" },
     }],
   });
 }
@@ -176,16 +194,18 @@ export async function queueInvitations(client: Client, envelope: EnvelopeRef, re
 }
 
 /** Reminders to the given signers (their personal links). */
-export async function queueReminders(client: Client, envelope: EnvelopeRef, signers: { name: string; email: string; accessToken: string | null }[], input: {
+export async function queueReminders(client: Client, envelope: EnvelopeRef, signers: { name: string; email: string; accessToken: string | null; locale?: string | null }[], input: {
   origin: string; createdAt?: Date;
 }): Promise<number> {
-  const base = envelopeVars(envelope);
   return queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
-    emails: signers.filter((s) => s.accessToken).map((s) => ({
-      kind: "reminder" as const, to: s.email, link: `${input.origin}/sign/${s.accessToken}`,
-      vars: { ...base, "recipient.name": s.name, "recipient.email": s.email },
-    })),
+    emails: signers.filter((s) => s.accessToken).map((s) => {
+      const locale = recipientLocale(s, envelope);
+      return {
+        kind: "reminder" as const, to: s.email, link: `${input.origin}/sign/${s.accessToken}`, locale,
+        vars: { ...envelopeVars(envelope, locale), "recipient.name": s.name, "recipient.email": s.email },
+      };
+    }),
   });
 }
 
@@ -199,35 +219,39 @@ export const COMPLETION_HOLD_MS = 10 * 60_000;
  * download page (/d/<token>) until the files are deleted. The messages wait
  * until the files exist: releaseCompletionMail() lets them go.
  */
-export async function queueCompletion(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string; accessToken: string | null }[], input: {
+export async function queueCompletion(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string; accessToken: string | null; locale?: string | null }[], input: {
   origin: string; createdAt?: Date; hasPdf: boolean;
   /** When the files are deleted (null: kept until deleted by hand). */
   filesUntil: Date | null;
   attachFiles: boolean;
 }): Promise<void> {
-  const base = envelopeVars(envelope);
   const files = input.hasPdf && envelope.id;
-  const attachments = files && input.attachFiles ? attachmentRefs(envelope.id!) : null;
-  const holdUntil = attachments ? new Date((input.createdAt ?? new Date()).getTime() + COMPLETION_HOLD_MS) : null;
-  const until = input.filesUntil ? mailDate(input.filesUntil) : "your organisation deletes them";
+  // The file list added to each message is written in that message's language.
+  const attachmentsIn = (locale: Locale) => (files && input.attachFiles ? attachmentRefs(envelope.id!, locale) : null);
+  const holdUntil = files && input.attachFiles ? new Date((input.createdAt ?? new Date()).getTime() + COMPLETION_HOLD_MS) : null;
+  const until = (locale: Locale) => (input.filesUntil ? mailDate(input.filesUntil, locale) : translate(locale, "your organisation deletes them"));
   if (await senderAlertOn(client, envelope.tenantId, "completed")) {
+    const locale = senderLocale(envelope);
     await queueEnvelopeEmails(client, {
       tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt,
       emails: [{
-        kind: "completed", to: envelope.createdBy.email, attachments, holdUntil,
+        kind: "completed", to: envelope.createdBy.email, attachments: attachmentsIn(locale), holdUntil, locale,
         link: `${input.origin}/documents?code=${encodeURIComponent(envelope.publicCode)}`,
-        vars: { ...base, "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email, "files.until": files ? until : "" },
+        vars: { ...envelopeVars(envelope, locale), "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email, "files.until": files ? until(locale) : "" },
       }],
     });
   }
   await queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
-    emails: recipients.filter((r) => r.accessToken).map((r) => ({
-      kind: "copy" as const, to: r.email, attachments, holdUntil,
-      // No document to download (an envelope without a PDF): the public verification page instead.
-      link: files ? `${input.origin}/d/${r.accessToken}` : publicVerifyUrl(envelope.publicCode),
-      vars: { ...base, "recipient.name": r.name, "recipient.email": r.email, "files.until": files ? until : "" },
-    })),
+    emails: recipients.filter((r) => r.accessToken).map((r) => {
+      const locale = recipientLocale(r, envelope);
+      return {
+        kind: "copy" as const, to: r.email, attachments: attachmentsIn(locale), holdUntil, locale,
+        // No document to download (an envelope without a PDF): the public verification page instead.
+        link: files ? `${input.origin}/d/${r.accessToken}` : publicVerifyUrl(envelope.publicCode),
+        vars: { ...envelopeVars(envelope, locale), "recipient.name": r.name, "recipient.email": r.email, "files.until": files ? until(locale) : "" },
+      };
+    }),
   });
 }
 

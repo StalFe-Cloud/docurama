@@ -26,6 +26,10 @@ import type { VerifyResult } from "@/lib/verify";
 import { sealLevelLabel } from "@/lib/seal-shared";
 import { FileFingerprintCheck, SealCoverage, SealIntegrityFailed } from "@/components/verify/seal-details";
 import { CertificateCheck } from "@/components/verify/certificate-check";
+import { useI18n } from "@/lib/i18n";
+import { intlTag } from "@/lib/locale";
+import { rich } from "@/components/i18n/rich";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 
 export function PublicVerify() {
   return (
@@ -38,6 +42,7 @@ export function PublicVerify() {
 }
 
 function VerifyInner() {
+  const { tr } = useI18n();
   const params = useSearchParams();
   // ?code=DOC-XXXX prefills and auto-runs the verification — the signer
   // portal success screen links here with the envelope's code. Derived state
@@ -52,7 +57,7 @@ function VerifyInner() {
     queryFn: async () => {
       const res = await fetch(`/api/v1/verify/${encodeURIComponent(submitted)}`, { credentials: "same-origin" });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? `Verification failed (HTTP ${res.status})`);
+      if (!res.ok) throw new Error(body.error ?? tr("Verification failed (HTTP {status})", { status: res.status }));
       return body as VerifyResult;
     },
     enabled: !!submitted,
@@ -71,19 +76,19 @@ function VerifyInner() {
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <MarketingHomeLink><BrandLogo tagline size="sm" /></MarketingHomeLink>
           <div className="flex items-center gap-2 text-sm">
-            <a href="/welcome" className="font-medium text-primary underline-offset-4 hover:underline">Create a free account</a>
+            <a href="/welcome" className="font-medium text-primary underline-offset-4 hover:underline">{tr("Create a free account")}</a>
             <span className="text-muted-foreground/40" aria-hidden>·</span>
-            <a href="/login" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">Sign in</a>
+            <a href="/login" className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">{tr("Sign in")}</a>
+            <LanguageSwitcher />
           </div>
         </div>
       </header>
 
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-12 sm:px-6">
         <div className="mb-6 space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">Verify a document</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{tr("Verify a document")}</h1>
           <p className="text-sm text-muted-foreground">
-            Enter the verification code from a Docurama certificate of completion. Results state
-            exactly what the evidence shows - nothing more.
+            {tr("Enter the verification code from a Docurama signature certificate or completion email. Results state exactly what the evidence shows, nothing more.")}
           </p>
         </div>
 
@@ -91,14 +96,14 @@ function VerifyInner() {
           <CardContent className="p-6">
             <form onSubmit={submit} className="space-y-4" noValidate>
               <div className="space-y-1.5">
-                <Label htmlFor="vcode">Verification code</Label>
+                <Label htmlFor="vcode">{tr("Verification code")}</Label>
                 <div className="flex gap-2">
                   <Input
                     id="vcode" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())}
                     placeholder="DOC-XXXXXXXX" className="h-11 font-mono" maxLength={20} autoFocus
                   />
                   <Button type="submit" className="h-11" disabled={!code.trim() || isFetching}>
-                    <Search className="h-4 w-4" aria-hidden /> Verify
+                    <Search className="h-4 w-4" aria-hidden /> {tr("Verify")}
                   </Button>
                 </div>
               </div>
@@ -118,9 +123,7 @@ function VerifyInner() {
         </Card>
 
         <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
-          Verification recomputes the seal from the recorded evidence: the signed file&apos;s
-          fingerprint, the signer roster, the audit trail and the entered field values. The document
-          file itself is never exposed. VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France.
+          {tr("Verification recomputes the seal from the recorded evidence: the signed file's fingerprint, the signer roster, the signing order, the audit trail and the entered field values. The document file itself is never exposed.")} VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France.
         </p>
       </main>
     </div>
@@ -128,20 +131,22 @@ function VerifyInner() {
 }
 
 function ResultPanel({ result }: { result: VerifyResult }) {
+  const { tr, locale } = useI18n();
+  const tag = intlTag(locale);
   if (result.result === "NOT_FOUND") {
     return (
       <div className="mt-5 space-y-2 rounded-lg border bg-muted/50 p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold"><FileQuestion className="h-4 w-4 text-muted-foreground" aria-hidden /> No sealed document with this code</p>
-        <p className="text-sm text-muted-foreground">Check the code on the certificate of completion - codes look like <span className="font-mono">DOC-XXXXXXXX</span>.</p>
+        <p className="flex items-center gap-2 text-sm font-semibold"><FileQuestion className="h-4 w-4 text-muted-foreground" aria-hidden /> {tr("No sealed document with this code")}</p>
+        <p className="text-sm text-muted-foreground">{rich(tr("Check the code on the certificate or in the email: codes look like {example}."), { example: <span className="font-mono">DOC-XXXXXXXX</span> })}</p>
       </div>
     );
   }
   if (result.result === "NOT_SEALED") {
     return (
       <div className="mt-5 space-y-2 rounded-lg border bg-muted/50 p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold"><Clock className="h-4 w-4 text-muted-foreground" aria-hidden /> Not yet sealed</p>
+        <p className="flex items-center gap-2 text-sm font-semibold"><Clock className="h-4 w-4 text-muted-foreground" aria-hidden /> {tr("Not yet sealed")}</p>
         <p className="text-sm text-muted-foreground">
-          “{result.title}” exists but its current status is <span className="font-mono">{result.status}</span> - it is not a completed, sealed document.
+          {rich(tr("“{title}” exists but its current status is {status}: it is not a completed, sealed document."), { title: result.title, status: <span className="font-mono">{result.status}</span> })}
         </p>
       </div>
     );
@@ -149,9 +154,9 @@ function ResultPanel({ result }: { result: VerifyResult }) {
   if (result.result === "VOIDED") {
     return (
       <div className="mt-5 space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
-        <p className="flex items-center gap-2 text-sm font-semibold text-destructive"><ShieldX className="h-4 w-4" aria-hidden /> Document voided</p>
-        <p className="text-sm text-muted-foreground">This envelope was voided and carries no valid signature evidence.</p>
-        {result.voidReason && <p className="text-xs text-muted-foreground">Reason: {result.voidReason}</p>}
+        <p className="flex items-center gap-2 text-sm font-semibold text-destructive"><ShieldX className="h-4 w-4" aria-hidden /> {tr("Document voided")}</p>
+        <p className="text-sm text-muted-foreground">{tr("This envelope was voided and carries no valid signature evidence.")}</p>
+        {result.voidReason && <p className="text-xs text-muted-foreground">{tr("Reason: {reason}", { reason: result.voidReason })}</p>}
       </div>
     );
   }
@@ -161,44 +166,40 @@ function ResultPanel({ result }: { result: VerifyResult }) {
     return (
       <div className="mt-5 space-y-4 rounded-lg border border-primary/40 bg-primary-soft/40 p-4">
         <p className="flex items-center gap-2 text-sm font-semibold text-primary-deep">
-          <ServerCog className="h-4 w-4" aria-hidden /> Verified - attested by a self-hosted Docurama instance
+          <ServerCog className="h-4 w-4" aria-hidden /> {tr("Verified - attested by a self-hosted Docurama instance")}
         </p>
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-          <div><dt className="text-xs text-muted-foreground">Instance</dt><dd className="font-medium">{att.instance.label}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Instance key first seen</dt><dd className="font-medium">{new Date(att.instance.firstSeenAt).toLocaleDateString("en-GB")}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Sealed at</dt><dd className="font-medium">{new Date(att.sealedAt).toLocaleString("en-GB")}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Conformance</dt><dd className="font-medium">{att.conformance ?? "-"}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Signers on record</dt><dd className="font-medium">{att.signerCount}</dd></div>
-          <div><dt className="text-xs text-muted-foreground">Attestations from this instance</dt><dd className="font-medium">{att.instance.attestationCount}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{tr("Instance")}</dt><dd className="font-medium">{att.instance.label}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{tr("Instance key first seen")}</dt><dd className="font-medium">{new Date(att.instance.firstSeenAt).toLocaleDateString(tag)}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{tr("Sealed at")}</dt><dd className="font-medium">{new Date(att.sealedAt).toLocaleString(tag)}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{tr("Conformance")}</dt><dd className="font-medium">{att.conformance ?? "-"}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{tr("Signers on record")}</dt><dd className="font-medium">{att.signerCount}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{tr("Attestations from this instance")}</dt><dd className="font-medium">{att.instance.attestationCount}</dd></div>
           {att.transparency?.chainSeq != null && (
             <div>
-              <dt className="text-xs text-muted-foreground">Transparency registry</dt>
-              <dd className="font-medium">Entry #{att.transparency.chainSeq} in the public append-only log</dd>
+              <dt className="text-xs text-muted-foreground">{tr("Transparency registry")}</dt>
+              <dd className="font-medium">{tr("Entry #{seq} in the public append-only log", { seq: att.transparency.chainSeq })}</dd>
             </div>
           )}
           <div className="sm:col-span-2">
-            <dt className="text-xs text-muted-foreground">SHA-256 digest (as attested)</dt>
+            <dt className="text-xs text-muted-foreground">{tr("SHA-256 digest (as attested)")}</dt>
             <dd className="break-all font-mono text-xs">{att.sha256}</dd>
           </div>
         </dl>
         {att.verifiedDomain && (
           <p className="flex items-center gap-2 text-xs font-medium text-primary-deep">
-            <Globe className="h-3.5 w-3.5" aria-hidden /> Sender domain verified via DNS TXT: {att.verifiedDomain}
+            <Globe className="h-3.5 w-3.5" aria-hidden /> {tr("Sender domain verified via DNS TXT: {domain}", { domain: att.verifiedDomain })}
           </p>
         )}
         {att.transparency?.chainSeq != null && (
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <ListTree className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-            Witnessed in the append-only transparency log — inclusion proof and signed
-            checkpoint at <span className="font-mono">/api/transparency/proof/{result.code}</span>
+            {rich(tr("Witnessed in the append-only transparency log: inclusion proof and signed checkpoint at {path}"), { path: <span className="font-mono">/api/transparency/proof/{result.code}</span> })}
           </p>
         )}
         <p className="flex items-start gap-1.5 text-xs leading-relaxed text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-          The document was sealed on the customer&apos;s own infrastructure. What this portal holds is the
-          minimal fingerprint the instance pushed (code, digest, seal date - no personal data), signed
-          by the instance key registered on {new Date(att.instance.firstSeenAt).toLocaleDateString("en-GB")}.
-          Request the full evidence pack for the document itself and its offline verifier.
+          {tr("The document was sealed on the customer's own infrastructure. What this portal holds is the minimal fingerprint the instance pushed (code, digest, seal date, no personal data), signed by the instance key registered on {date}. Request the full evidence pack for the document itself and its offline verifier.", { date: new Date(att.instance.firstSeenAt).toLocaleDateString(tag) })}
         </p>
       </div>
     );
@@ -217,31 +218,33 @@ function ResultPanel({ result }: { result: VerifyResult }) {
   return (
     <div className="mt-5 space-y-4 rounded-lg border border-primary/40 bg-primary-soft/40 p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-primary-deep">
-        <BadgeCheck className="h-4 w-4" aria-hidden /> Verified - cryptographic evidence found
+        <BadgeCheck className="h-4 w-4" aria-hidden /> {tr("Verified - cryptographic evidence found")}
       </p>
       {env.verifiedSenderDomain && (
         <p className="flex items-center gap-2 text-xs font-medium text-primary-deep">
-          <Globe className="h-3.5 w-3.5" aria-hidden /> Sender domain verified via DNS TXT: {env.verifiedSenderDomain}
+          <Globe className="h-3.5 w-3.5" aria-hidden /> {tr("Sender domain verified via DNS TXT: {domain}", { domain: env.verifiedSenderDomain })}
         </p>
       )}
       <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-        <div><dt className="text-xs text-muted-foreground">Document</dt><dd className="font-medium">{env.title}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Organization</dt><dd className="font-medium">{env.tenantName}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Sealed at</dt><dd className="font-medium">{new Date(env.sealedAt).toLocaleString("en-GB")}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Seal level</dt><dd className="font-medium">{sealLevelLabel(env.conformance)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{tr("Document")}</dt><dd className="font-medium">{env.title}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{tr("Organization")}</dt><dd className="font-medium">{env.tenantName}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{tr("Sealed at")}</dt><dd className="font-medium">{new Date(env.sealedAt).toLocaleString(tag)}</dd></div>
+        <div><dt className="text-xs text-muted-foreground">{tr("Seal level")}</dt><dd className="font-medium">{sealLevelLabel(env.conformance)}</dd></div>
         {env.signedPdf?.level && (
           <div className="sm:col-span-2">
-            <dt className="text-xs text-muted-foreground">Signed PDF</dt>
-            <dd className="font-medium">{env.signedPdf.level.replace("-", " ")}, digitally signed{env.signedPdf.signer ? ` by ${env.signedPdf.signer.split(" (")[0]}` : ""}</dd>
+            <dt className="text-xs text-muted-foreground">{tr("Signed PDF")}</dt>
+            <dd className="font-medium">{env.signedPdf.signer
+              ? tr("{level}, digitally signed by {signer}", { level: env.signedPdf.level.replace("-", " "), signer: env.signedPdf.signer.split(" (")[0] })
+              : tr("{level}, digitally signed", { level: env.signedPdf.level.replace("-", " ") })}</dd>
           </div>
         )}
         <div className="sm:col-span-2">
-          <dt className="text-xs text-muted-foreground">Seal digest (SHA-256)</dt>
+          <dt className="text-xs text-muted-foreground">{tr("Seal digest (SHA-256)")}</dt>
           <dd className="break-all font-mono text-xs">{env.sha256}</dd>
         </div>
         {env.seal.documentSha256 && env.seal.documentSha256 !== env.sha256 && (
           <div className="sm:col-span-2">
-            <dt className="text-xs text-muted-foreground">Signed file fingerprint (SHA-256)</dt>
+            <dt className="text-xs text-muted-foreground">{tr("Signed file fingerprint (SHA-256)")}</dt>
             <dd className="break-all font-mono text-xs">{env.seal.documentSha256}</dd>
           </div>
         )}
@@ -249,13 +252,13 @@ function ResultPanel({ result }: { result: VerifyResult }) {
       <SealCoverage seal={env.seal} />
       {env.seal.documentSha256 && <FileFingerprintCheck documentSha256={env.seal.documentSha256} signedPdfSha256={env.signedPdf?.sha256} earlierSignedPdfs={env.signedPdf?.earlier} certificateSha256={env.certificateSha256} />}
       <div>
-        <p className="mb-1.5 text-xs font-medium text-muted-foreground">Signers on record</p>
+        <p className="mb-1.5 text-xs font-medium text-muted-foreground">{tr("Signers on record")}</p>
         <ul className="space-y-1 text-sm">
           {env.signers.map((s) => (
             <li key={s.id} className="flex items-center justify-between gap-3 rounded border bg-card px-3 py-1.5">
               <span>{s.name}{s.email && <span className="text-xs text-muted-foreground"> ({s.email})</span>}</span>
               <span className={cn("text-xs", s.signedAt ? "text-primary font-medium" : "text-muted-foreground")}>
-                {s.signedAt ? `Signed ${new Date(s.signedAt).toLocaleDateString("en-GB")}` : "Pending"}
+                {s.signedAt ? tr("Signed {date}", { date: new Date(s.signedAt).toLocaleDateString(tag) }) : tr("Pending")}
               </span>
             </li>
           ))}
@@ -263,7 +266,7 @@ function ResultPanel({ result }: { result: VerifyResult }) {
       </div>
       <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden />
-        This confirms the recorded evidence only - it does not certify the document&apos;s legal meaning.
+        {tr("This confirms the recorded evidence only: it does not certify the document's legal meaning.")}
       </p>
     </div>
   );

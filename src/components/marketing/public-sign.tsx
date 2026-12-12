@@ -40,6 +40,13 @@ import { celebrate } from "@/components/marketing/confetti";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { checkFieldEntry, fieldLabel, fieldOptions, isEnteredField } from "@/lib/field-kinds";
 import { cn } from "@/lib/utils";
+import { I18nProvider, useI18n } from "@/lib/i18n";
+import type { Locale } from "@/lib/locale";
+import { rich } from "@/components/i18n/rich";
+
+/** Envelope statuses as words a signer reads (translated with tr). */
+const STATUS_WORDS: Record<string, string> = { VOIDED: "voided", DECLINED: "declined", EXPIRED: "expired", UNAVAILABLE: "unavailable" };
+
 
 /** The signing order as a signer sees it (src/app/sign/[token]/page.tsx). */
 export type RouteView = {
@@ -102,15 +109,43 @@ class ReverifyError extends Error {
   constructor(message: string, readonly info: Reverify) { super(message); }
 }
 
-export function PublicSign({ token, state, brand = null }: { token: string; state: SignPageState; brand?: SignBrand | null }) {
+/**
+ * The page speaks the document's language (the sender's choice), or the one
+ * the recipient switched to; switching is remembered for this recipient only
+ * (their emails follow it), never for whoever is signed in on this browser.
+ */
+export function PublicSign({ token, state, brand = null, locale = "en" }: { token: string; state: SignPageState; brand?: SignBrand | null; locale?: Locale }) {
   return (
     <PortalProviders>
-      <SignInner token={token} state={state} brand={brand} />
+      <I18nProvider initialLocale={locale} persist={false}>
+        <SignInner token={token} state={state} brand={brand} />
+      </I18nProvider>
     </PortalProviders>
   );
 }
 
+/** EN | FR on the signing page: remembered for this recipient (their emails follow it). */
+function LanguageToggle({ token }: { token: string }) {
+  const { locale, setLocale } = useI18n();
+  return (
+    <span className="flex overflow-hidden rounded-md border" role="radiogroup" aria-label="Language">
+      {(["en", "fr"] as const).map((l) => (
+        <button key={l} type="button" role="radio" aria-checked={locale === l} data-testid={`sign-lang-${l}`}
+          className={cn("px-2 py-1 font-medium uppercase", locale === l ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+          onClick={() => {
+            if (locale === l) return;
+            setLocale(l);
+            void fetch(`/api/sign/${encodeURIComponent(token)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "locale", locale: l }) }).catch(() => undefined);
+          }}>
+          {l}
+        </button>
+      ))}
+    </span>
+  );
+}
+
 function SignInner({ token, state, brand }: { token: string; state: SignPageState; brand: SignBrand | null }) {
+  const { tr, trPlural } = useI18n();
   const [phase, setPhase] = useState<SignPageState["phase"] | "delegated">(state.phase);
   const approver = state.phase === "active" && state.role === "APPROVER";
   const [approveNote, setApproveNote] = useState("");
@@ -172,7 +207,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
     });
     const body = (await res.json().catch(() => ({}))) as { error?: string; sealed?: boolean; reverify?: Reverify } & Record<string, unknown>;
     if (!res.ok) {
-      const message = body.error ?? `Request failed (HTTP ${res.status})`;
+      const message = body.error ?? tr("Request failed (HTTP {status})", { status: res.status });
       if (res.status === 403 && body.reverify && Array.isArray(body.reverify.channels)) throw new ReverifyError(message, body.reverify);
       throw new Error(message);
     }
@@ -180,14 +215,14 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
   };
 
   const sign = async () => {
-    if (!name.trim() || name.trim().length < 2) { setError("Please type your full name to sign."); return; }
-    if (!consent) { setError("Please confirm you have read and agree to sign electronically."); return; }
+    if (!name.trim() || name.trim().length < 2) { setError(tr("Please type your full name to sign.")); return; }
+    if (!consent) { setError(tr("Please confirm you have read and agree to sign electronically.")); return; }
     for (const f of myFields) {
       const entry = checkFieldEntry(f, fieldValues[f.id]);
-      if (!entry.ok) { setError(`${entry.error} It is on page ${f.pageNumber}.`); return; }
+      if (!entry.ok) { setError(`${entry.template ? tr(entry.template, { label: entry.label }) : entry.error} ${tr("It is on page {page}.", { page: f.pageNumber })}`); return; }
     }
     if ((adoption.method === "draw" || adoption.method === "upload") && !adoption.image) {
-      setError(adoption.method === "draw" ? "Draw your signature, or choose Type." : "Upload an image of your signature, or choose Type.");
+      setError(adoption.method === "draw" ? tr("Draw your signature, or choose Type.") : tr("Upload an image of your signature, or choose Type."));
       return;
     }
     setBusy("sign"); setError(null);
@@ -205,13 +240,13 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       if (brand?.confetti) celebrate();
     } catch (e) {
       if (e instanceof ReverifyError) { setReverify({ ...e.info, retry: "sign" }); return; }
-      setError(e instanceof Error ? e.message : "Signing failed");
+      setError(e instanceof Error ? e.message : tr("Signing failed"));
     }
     finally { setBusy(null); }
   };
 
   const approve = async () => {
-    if (!approveConfirm) { setError("Confirm that you reviewed the document and approve it."); return; }
+    if (!approveConfirm) { setError(tr("Confirm that you reviewed the document and approve it.")); return; }
     setBusy("approve"); setError(null);
     try {
       const r = await post({ op: "approve", confirm: true, note: approveNote.trim() });
@@ -221,7 +256,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       if (brand?.confetti) celebrate();
     } catch (e) {
       if (e instanceof ReverifyError) { setReverify({ ...e.info, retry: "approve" }); return; }
-      setError(e instanceof Error ? e.message : "Approval failed");
+      setError(e instanceof Error ? e.message : tr("Approval failed"));
     }
     finally { setBusy(null); }
   };
@@ -235,7 +270,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       setPhase("delegated");
     } catch (e) {
       if (e instanceof ReverifyError) { setDelegateOpen(false); setReverify({ ...e.info, retry: "delegate" }); return; }
-      setError(e instanceof Error ? e.message : "Forwarding failed");
+      setError(e instanceof Error ? e.message : tr("Forwarding failed"));
       setDelegateOpen(false);
     }
     finally { setBusy(null); }
@@ -249,7 +284,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       setPhase("terminal");
     } catch (e) {
       if (e instanceof ReverifyError) { setDeclineOpen(false); setReverify({ ...e.info, retry: "decline" }); return; }
-      setError(e instanceof Error ? e.message : "Declining failed");
+      setError(e instanceof Error ? e.message : tr("Declining failed"));
     }
     finally { setBusy(null); }
   };
@@ -263,7 +298,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
   const terminalState = state.phase === "terminal" ? state : null;
   const signedState: Extract<SignPageState, { phase: "signed" }> | Extract<SignPageState, { phase: "active" }> | null =
     state.phase === "signed" || state.phase === "active" ? (state as Extract<SignPageState, { phase: "signed" }> | Extract<SignPageState, { phase: "active" }>) : null;
-  const declinedTitle = state.phase === "active" ? state.title : "this document";
+  const declinedTitle = state.phase === "active" ? state.title : tr("this document");
   const wasApprover = approver || (state.phase === "signed" && state.approver === true);
 
   return (
@@ -276,8 +311,9 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             : <MarketingHomeLink newTab><BrandLogo /></MarketingHomeLink>}
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <Lock className="h-3.5 w-3.5" aria-hidden />
-            <span className="hidden sm:inline">Secure signing</span>
+            <span className="hidden sm:inline">{tr("Secure signing")}</span>
             <span className="rounded-md bg-muted px-2 py-1 font-mono">{state.phase !== "invalid" ? state.code : "—"}</span>
+            {state.phase !== "invalid" && <LanguageToggle token={token} />}
           </div>
         </div>
       </header>
@@ -288,10 +324,9 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center">
             <CardContent className="space-y-3 p-8">
               <Ban className="mx-auto h-10 w-10 text-destructive" aria-hidden />
-              <h1 className="text-xl font-semibold">This signing link is not valid</h1>
+              <h1 className="text-xl font-semibold">{tr("This signing link is not valid")}</h1>
               <p className="text-sm text-muted-foreground">
-                The link may have been mistyped, or the invitation was voided by the sender.
-                Please use the exact link from your invitation email.
+                {tr("The link may have been mistyped, or the invitation was voided by the sender. Please use the exact link from your invitation email.")}
               </p>
             </CardContent>
           </Card>
@@ -302,9 +337,9 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center">
             <CardContent className="space-y-3 p-8">
               <Ban className="mx-auto h-10 w-10 text-muted-foreground" aria-hidden />
-              <h1 className="text-xl font-semibold">This document is no longer available for signing</h1>
+              <h1 className="text-xl font-semibold">{tr("This document is no longer available for signing")}</h1>
               <p className="text-sm text-muted-foreground">
-                Status: <span className="font-medium text-foreground">{terminalState.status.toLowerCase()}</span>
+                {tr("Status:")} <span className="font-medium text-foreground">{tr(STATUS_WORDS[terminalState.status] ?? terminalState.status.toLowerCase())}</span>
                 {" · "}{terminalState.title}
                 {terminalState.voidReason ? ` — ${terminalState.voidReason}` : ""}
               </p>
@@ -315,9 +350,10 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center">
             <CardContent className="space-y-3 p-8">
               <Ban className="mx-auto h-10 w-10 text-destructive" aria-hidden />
-              <h1 className="text-xl font-semibold">{approver ? "You rejected this document" : "You declined to sign"}</h1>
+              <h1 className="text-xl font-semibold">{approver ? tr("You rejected this document") : tr("You declined to sign")}</h1>
               <p className="text-sm text-muted-foreground">
-                The sender has been notified that you {approver ? "rejected" : "declined"} <span className="font-medium text-foreground">{declinedTitle}</span>.
+                {rich(approver ? tr("The sender has been notified that you rejected {title}.") : tr("The sender has been notified that you declined {title}."),
+                  { title: <span className="font-medium text-foreground">{declinedTitle}</span> })}
               </p>
             </CardContent>
           </Card>
@@ -328,10 +364,10 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center">
             <CardContent className="space-y-3 p-8">
               <Users className="mx-auto h-10 w-10 text-primary" aria-hidden />
-              <h1 className="text-xl font-semibold">You receive a copy of this document</h1>
+              <h1 className="text-xl font-semibold">{tr("You receive a copy of this document")}</h1>
               <p className="text-sm text-muted-foreground">
-                {state.recipientName}, you are in copy of <span className="font-medium text-foreground">{state.title}</span>
-                {" "}sent by {state.tenantName}. You will get the completed document once everyone has signed.
+                {rich(tr("{name}, you are in copy of {title} sent by {tenant}. You will get the completed document once everyone has signed."),
+                  { name: state.recipientName, title: <span className="font-medium text-foreground">{state.title}</span>, tenant: state.tenantName })}
               </p>
             </CardContent>
           </Card>
@@ -342,10 +378,10 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center" data-testid="skipped">
             <CardContent className="space-y-3 p-8">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden />
-              <h1 className="text-xl font-semibold">Nothing more is needed from you</h1>
+              <h1 className="text-xl font-semibold">{tr("Nothing more is needed from you")}</h1>
               <p className="text-sm text-muted-foreground">
-                {state.byName ?? "Another person"} completed the step you shared on
-                {" "}<span className="font-medium text-foreground">{state.title}</span>, so you do not need to act. You can close this page.
+                {rich(tr("{name} completed the step you shared on {title}, so you do not need to act. You can close this page."),
+                  { name: state.byName ?? tr("Another person"), title: <span className="font-medium text-foreground">{state.title}</span> })}
               </p>
             </CardContent>
           </Card>
@@ -356,9 +392,9 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center" data-testid="delegated">
             <CardContent className="space-y-3 p-8">
               <Forward className="mx-auto h-10 w-10 text-primary" aria-hidden />
-              <h1 className="text-xl font-semibold">Forwarded to {delegatedTo}</h1>
+              <h1 className="text-xl font-semibold">{tr("Forwarded to {name}", { name: delegatedTo })}</h1>
               <p className="text-sm text-muted-foreground">
-                They have been sent their own private link and the sender has been told. Your link no longer works.
+                {tr("They have been sent their own private link and the sender has been told. Your link no longer works.")}
               </p>
             </CardContent>
           </Card>
@@ -372,45 +408,47 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
               <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10">
                 <CheckCircle2 className="h-8 w-8 text-emerald-600" aria-hidden />
               </span>
-              <h1 className="text-2xl font-semibold">{wasApprover ? "Document approved" : "Document signed"}</h1>
+              <h1 className="text-2xl font-semibold">{wasApprover ? tr("Document approved") : tr("Document signed")}</h1>
               <p className="text-sm text-muted-foreground">
-                {signedState.recipientName} {wasApprover ? "approved" : "signed"}
-                {" "}<span className="font-medium text-foreground">{signedState.title}</span>.
+                {rich(wasApprover ? tr("{name} approved {title}.") : tr("{name} signed {title}."),
+                  { name: signedState.recipientName, title: <span className="font-medium text-foreground">{signedState.title}</span> })}
+                {" "}
                 {sealed
-                  ? " Everyone has acted — the envelope is sealed and verifiable."
+                  ? tr("Everyone has acted — the envelope is sealed and verifiable.")
                   : waitingOn.length
-                    ? <> Next: <span className="font-medium text-foreground" data-testid="next-up">{waitingOn.join(", ")}</span>. You will receive the completed document once everyone has signed.</>
-                    : " Other signers are still pending; you will receive the completed document once everyone has signed."}
+                    ? rich(tr("Next: {names}. You will receive the completed document once everyone has signed."),
+                      { names: <span className="font-medium text-foreground" data-testid="next-up">{waitingOn.join(", ")}</span> })
+                    : tr("Other signers are still pending; you will receive the completed document once everyone has signed.")}
               </p>
               {brand?.completedMessage && (
                 <p className="whitespace-pre-line rounded-lg bg-muted/60 p-3 text-sm" data-testid="completed-message">{brand.completedMessage}</p>
               )}
               {brand?.redirectUrl && (
                 <Button asChild className="h-11">
-                  <a href={brand.redirectUrl} rel="noopener noreferrer" data-testid="completed-redirect">{brand.redirectLabel || `Continue to ${brand.name}`}</a>
+                  <a href={brand.redirectUrl} rel="noopener noreferrer" data-testid="completed-redirect">{brand.redirectLabel || tr("Continue to {name}", { name: brand.name })}</a>
                 </Button>
               )}
               {sealed && (
                 <div className="rounded-lg border bg-card p-4 text-left">
                   <p className="flex items-center gap-2 text-sm font-medium">
-                    <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden /> Envelope sealed
+                    <ShieldCheck className="h-4 w-4 text-emerald-600" aria-hidden /> {tr("Envelope sealed")}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    Verification code <span className="font-mono text-foreground">{signedState.code}</span> — anyone
-                    can confirm the seal on the public portal, no account needed.
+                    {rich(tr("Verification code {code}: anyone can confirm the seal on the public portal, no account needed."),
+                      { code: <span className="font-mono text-foreground">{signedState.code}</span> })}
                   </p>
                   <div className="mt-3 flex flex-wrap gap-2">
                     <Button size="sm" asChild>
                       {/* Link, not a plain anchor: client-side navigation keeps the
                           transition instant (no full reload) on the success screen. */}
                       <Link href={`/verify?code=${encodeURIComponent(signedState.code)}`}>
-                        <BadgeCheck className="h-4 w-4" aria-hidden /> Verify the seal
+                        <BadgeCheck className="h-4 w-4" aria-hidden /> {tr("Verify the seal")}
                       </Link>
                     </Button>
                     {(state.phase === "active" ? !!state.document || !!state.bodyMarkdown : state.phase === "signed" && state.hasDocument === true) && (
                     <Button size="sm" variant="outline" asChild>
                       <a href={`/d/${encodeURIComponent(token)}`} data-testid="download-signed-pdf">
-                        <FileText className="h-4 w-4" aria-hidden /> Your signed files
+                        <FileText className="h-4 w-4" aria-hidden /> {tr("Your signed files")}
                       </a>
                     </Button>
                     )}
@@ -430,13 +468,13 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           <Card className="mx-auto max-w-md text-center">
             <CardContent className="space-y-3 p-8">
               <CheckCircle2 className="mx-auto h-10 w-10 text-emerald-600" aria-hidden />
-              <h1 className="text-xl font-semibold">This document is fully signed</h1>
+              <h1 className="text-xl font-semibold">{tr("This document is fully signed")}</h1>
               <p className="text-sm text-muted-foreground">
-                <span className="font-medium text-foreground">{state.title}</span> was completed and sealed.
-                Verify it with code <span className="font-mono">{state.code}</span>.
+                {rich(tr("{title} was completed and sealed. Verify it with code {code}."),
+                  { title: <span className="font-medium text-foreground">{state.title}</span>, code: <span className="font-mono">{state.code}</span> })}
               </p>
               <Button size="sm" variant="outline" asChild>
-                <Link href={`/verify?code=${encodeURIComponent(state.code)}`}>Open the verification portal</Link>
+                <Link href={`/verify?code=${encodeURIComponent(state.code)}`}>{tr("Open the verification portal")}</Link>
               </Button>
             </CardContent>
           </Card>
@@ -451,14 +489,14 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             <Card className="mx-auto max-w-md text-center">
               <CardContent className="space-y-3 p-8">
                 <Clock className="mx-auto h-10 w-10 text-amber-500" aria-hidden />
-                <h1 className="text-xl font-semibold">It is not your turn to {state.approver ? "approve" : "sign"} yet</h1>
+                <h1 className="text-xl font-semibold">{state.approver ? tr("It is not your turn to approve yet") : tr("It is not your turn to sign yet")}</h1>
                 <p className="text-sm font-medium" data-testid="wait-progress">
-                  Step {state.step.index} of {state.step.total}
-                  {state.waitingOn.length > 0 && <> · waiting on {state.waitingOn.join(", ")}</>}
+                  {tr("Step {index} of {total}", { index: state.step.index, total: state.step.total })}
+                  {state.waitingOn.length > 0 && <> · {tr("waiting on {names}", { names: state.waitingOn.join(", ") })}</>}
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  You will get an email when it is your turn on <span className="font-medium text-foreground">{state.title}</span>.
-                  This link works from then on.
+                  {rich(tr("You will get an email when it is your turn on {title}. This link works from then on."),
+                    { title: <span className="font-medium text-foreground">{state.title}</span> })}
                 </p>
                 <div className="text-left"><RouteRail route={state.route} /></div>
               </CardContent>
@@ -478,22 +516,22 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-1">
                     <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-                      <FileText className="h-3.5 w-3.5" aria-hidden /> {approver ? "Document for your approval" : "Document for your signature"}
+                      <FileText className="h-3.5 w-3.5" aria-hidden /> {approver ? tr("Document for your approval") : tr("Document for your signature")}
                     </p>
                     <h1 className="text-2xl font-semibold tracking-tight">{state.title}</h1>
                     <p className="text-sm text-muted-foreground">
-                      Sent by <span className="font-medium text-foreground">{state.tenantName}</span>
-                      {" · "}{state.document ? state.document.pages : state.pages} page{(state.document ? state.document.pages : state.pages) > 1 ? "s" : ""}
+                      {rich(tr("Sent by {tenant}"), { tenant: <span className="font-medium text-foreground">{state.tenantName}</span> })}
+                      {" · "}{trPlural(state.document ? state.document.pages : state.pages, "{count} page", "{count} pages")}
                     </p>
                     {state.signBy && (
                       <p className="inline-flex items-center gap-1.5 text-sm font-medium text-amber-700 dark:text-amber-400" data-testid="sign-by">
-                        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Please {approver ? "respond" : "sign"} by {state.signBy}
+                        <CalendarClock className="h-3.5 w-3.5" aria-hidden /> {approver ? tr("Please respond by {date}", { date: state.signBy }) : tr("Please sign by {date}", { date: state.signBy })}
                       </p>
                     )}
                     {state.senderDomainVerified && (
                       <p className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-medium text-emerald-600">
                         <ShieldCheck className="h-3 w-3" aria-hidden />
-                        Sender domain verified via DNS TXT: {state.senderDomainVerified}
+                        {tr("Sender domain verified via DNS TXT: {domain}", { domain: state.senderDomainVerified })}
                       </p>
                     )}
                   </div>
@@ -502,7 +540,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
 
                 {state.message && (
                   <div className="mt-4 rounded-lg border bg-muted/40 p-4">
-                    <p className="text-xs font-medium text-muted-foreground">Message from the sender</p>
+                    <p className="text-xs font-medium text-muted-foreground">{tr("Message from the sender")}</p>
                     <p className="mt-1 text-sm">{state.message}</p>
                   </div>
                 )}
@@ -514,7 +552,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                       <p className="truncate font-mono text-[11px] text-muted-foreground">SHA-256 {state.document.sha256.slice(0, 32)}…</p>
                     </div>
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-600">
-                      <ShieldCheck className="h-3 w-3" aria-hidden /> Integrity verified
+                      <ShieldCheck className="h-3 w-3" aria-hidden /> {tr("Integrity verified")}
                     </span>
                   </div>
                 )}
@@ -548,7 +586,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             {state.bodyMarkdown && (
               <Card>
                 <CardContent className="p-6 sm:p-8">
-                  <p className="mb-3 text-xs font-semibold text-muted-foreground">Document text</p>
+                  <p className="mb-3 text-xs font-semibold text-muted-foreground">{tr("Document text")}</p>
                   <div className="max-h-96 space-y-3 overflow-y-auto rounded-lg border bg-muted/20 p-5 text-sm leading-relaxed">
                     <Markdown>{state.bodyMarkdown}</Markdown>
                   </div>
@@ -561,22 +599,21 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
               <Card data-testid="approval-card">
                 <CardContent className="space-y-5 p-6 sm:p-8">
                   <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-                    <ThumbsUp className="h-3.5 w-3.5" aria-hidden /> Your approval
+                    <ThumbsUp className="h-3.5 w-3.5" aria-hidden /> {tr("Your approval")}
                   </p>
                   <p className="text-sm text-muted-foreground">
-                    {state.tenantName} asks you to review this document. You approve or reject it; you do not sign it.
-                    Your decision, with the time and how you were verified, is recorded in the sealed evidence.
+                    {tr("{tenant} asks you to review this document. You approve or reject it; you do not sign it. Your decision, with the time and how you were verified, is recorded in the sealed evidence.", { tenant: state.tenantName })}
                   </p>
                   <div className="space-y-2">
-                    <Label htmlFor="approve-note">Note for the sender (optional)</Label>
+                    <Label htmlFor="approve-note">{tr("Note for the sender (optional)")}</Label>
                     <Input id="approve-note" value={approveNote} maxLength={500} onChange={(e) => setApproveNote(e.target.value)}
-                      placeholder="e.g. Checked against the budget" />
+                      placeholder={tr("e.g. Checked against the budget")} />
                   </div>
                   <div className="flex items-start gap-3 rounded-lg border bg-muted/30 p-4">
                     <Checkbox id="approve-confirm" data-testid="approve-confirm" checked={approveConfirm}
                       onCheckedChange={(v) => setApproveConfirm(v === true)} className="mt-0.5" />
                     <Label htmlFor="approve-confirm" className="cursor-pointer text-sm font-normal leading-relaxed text-muted-foreground">
-                      I, {state.recipientName}, have reviewed &ldquo;{state.title}&rdquo; and approve it.
+                      {tr("I, {name}, have reviewed “{title}” and approve it.", { name: state.recipientName, title: state.title })}
                     </Label>
                   </div>
                   {reverify && (
@@ -588,7 +625,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                         channels: reverify.channels, accountName: reverify.accountName,
                       }}
                       post={post}
-                      submitLabel={reverify.retry === "approve" ? "Verify and approve" : "Verify and continue"}
+                      submitLabel={reverify.retry === "approve" ? tr("Verify and approve") : tr("Verify and continue")}
                       onVerified={() => {
                         const retry = reverify.retry;
                         setReverify(null);
@@ -602,18 +639,18 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <Button data-testid="approve-submit" size="lg" onClick={approve} disabled={busy !== null || reverify !== null || !approveConfirm}>
                       {busy === "approve"
-                        ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Approving…</>
-                        : <><ThumbsUp className="h-4 w-4" aria-hidden /> Approve</>}
+                        ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {tr("Approving…")}</>
+                        : <><ThumbsUp className="h-4 w-4" aria-hidden /> {tr("Approve")}</>}
                     </Button>
                     <div className="flex flex-wrap gap-1">
                       {state.canDelegate && (
                         <Button data-testid="delegate-button" variant="ghost" size="sm" onClick={() => setDelegateOpen(true)} disabled={busy !== null}>
-                          <Forward className="h-4 w-4" aria-hidden /> Forward to someone else
+                          <Forward className="h-4 w-4" aria-hidden /> {tr("Forward to someone else")}
                         </Button>
                       )}
                       <Button data-testid="decline-button" variant="ghost" size="sm" className="text-destructive"
                         onClick={() => setDeclineOpen(true)} disabled={busy !== null}>
-                        Reject
+                        {tr("Reject")}
                       </Button>
                     </div>
                   </div>
@@ -623,34 +660,34 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             <Card>
               <CardContent className="space-y-5 p-6 sm:p-8">
                 <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-                  <PenLine className="h-3.5 w-3.5" aria-hidden /> Adopt your signature
+                  <PenLine className="h-3.5 w-3.5" aria-hidden /> {tr("Adopt your signature")}
                 </p>
 
                 <div className="space-y-2">
-                  <Label htmlFor="sign-name-input">Your full name</Label>
+                  <Label htmlFor="sign-name-input">{tr("Your full name")}</Label>
                   <Input
                     id="sign-name-input" autoComplete="name" value={name}
-                    onChange={(e) => setName(e.target.value)} placeholder="Type your full name"
+                    onChange={(e) => setName(e.target.value)} placeholder={tr("Type your full name")}
                   />
                 </div>
 
                 {(myFields.length > 0 || myDates.length > 0) && (
                   <div className="space-y-4 rounded-xl border bg-muted/20 p-4">
-                    <p className="text-sm font-medium">Complete your details</p>
+                    <p className="text-sm font-medium">{tr("Complete your details")}</p>
                     <p className="text-xs text-muted-foreground">
-                      The sender placed these fields for you. They are recorded with your signature.
+                      {tr("The sender placed these fields for you. They are recorded with your signature.")}
                     </p>
                     {myDates.map((f) => (
                       <p key={f.id} className="text-sm" data-testid="auto-date">
                         <span className="font-medium">{fieldLabel(f)}</span>{" "}
-                        <span className="text-xs text-muted-foreground">· page {f.pageNumber}</span>
+                        <span className="text-xs text-muted-foreground">· {tr("page {page}", { page: f.pageNumber })}</span>
                         <span className="block text-xs text-muted-foreground">
-                          Filled in automatically with the date you sign: <span className="font-medium text-foreground" suppressHydrationWarning>{today}</span>
+                          {tr("Filled in automatically with the date you sign:")} <span className="font-medium text-foreground" suppressHydrationWarning>{today}</span>
                         </span>
                       </p>
                     ))}
                     {myFields.map((f) => {
-                      const where = <span className="text-xs font-normal text-muted-foreground">· page {f.pageNumber}{f.type !== "checkbox" && f.required === false ? " · optional" : ""}</span>;
+                      const where = <span className="text-xs font-normal text-muted-foreground">· {tr("page {page}", { page: f.pageNumber })}{f.type !== "checkbox" && f.required === false ? ` · ${tr("optional")}` : ""}</span>;
                       if (f.type === "checkbox") {
                         return (
                           <label key={f.id} htmlFor={`field-${f.id}`} className="flex cursor-pointer items-start gap-3 text-sm">
@@ -682,13 +719,13 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                               id={`field-${f.id}`} value={fieldValues[f.id] ?? ""} onChange={(e) => setField(f.id, e.target.value)}
                               className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
-                              <option value="">Choose…</option>
+                              <option value="">{tr("Choose…")}</option>
                               {fieldOptions(f).map((option) => <option key={option} value={option}>{option}</option>)}
                             </select>
                           ) : (
                             <Input
                               id={`field-${f.id}`} value={fieldValues[f.id] ?? ""} onChange={(e) => setField(f.id, e.target.value)}
-                              {...(f.type === "number" ? { inputMode: "decimal" as const, maxLength: 24, placeholder: "e.g. 1250" } : { maxLength: 200 })}
+                              {...(f.type === "number" ? { inputMode: "decimal" as const, maxLength: 24, placeholder: tr("e.g. 1250") } : { maxLength: 200 })}
                             />
                           )}
                         </div>
@@ -708,16 +745,16 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                 <div className="rounded-xl border-2 border-dashed bg-card p-5">
                   <div className="flex items-end justify-between gap-3">
                     {previewImage
-                      ? <img src={previewImage} alt="Your signature" className="h-14 max-w-[70%] object-contain object-left" />
+                      ? <img src={previewImage} alt={tr("Your signature")} className="h-14 max-w-[70%] object-contain object-left" />
                       : (adoption.method === "draw" || adoption.method === "upload")
-                        ? <span className="text-sm text-muted-foreground">{adoption.method === "draw" ? "Draw above to preview" : "Upload above to preview"}</span>
-                        : <span className={cn("min-w-0 break-all text-4xl leading-tight", activeFont.cls)}>{name.trim() || "Your signature"}</span>}
+                        ? <span className="text-sm text-muted-foreground">{adoption.method === "draw" ? tr("Draw above to preview") : tr("Upload above to preview")}</span>
+                        : <span className={cn("min-w-0 break-all text-4xl leading-tight", activeFont.cls)}>{name.trim() || tr("Your signature")}</span>}
                     <span className="shrink-0 pb-1 text-xs text-muted-foreground">
-                      Signed on the date shown in the audit record
+                      {tr("Signed on the date shown in the audit record")}
                     </span>
                   </div>
                   <div className="mt-3 border-t pt-2 text-xs text-muted-foreground">
-                    {state.recipientEmail} · eIDAS simple electronic signature · sealed in a PAdES-signed PDF
+                    {state.recipientEmail} · {tr("eIDAS simple electronic signature · sealed in a PAdES-signed PDF")}
                   </div>
                 </div>
 
@@ -741,7 +778,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                       channels: reverify.channels, accountName: reverify.accountName,
                     }}
                     post={post}
-                    submitLabel={reverify.retry === "sign" ? "Verify and sign" : "Verify and continue"}
+                    submitLabel={reverify.retry === "sign" ? tr("Verify and sign") : tr("Verify and continue")}
                     onVerified={() => {
                       const retry = reverify.retry;
                       setReverify(null);
@@ -762,20 +799,20 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                     onClick={sign} disabled={busy !== null || reverify !== null || !consent || name.trim().length < 2}
                   >
                     {busy === "sign"
-                      ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Signing…</>
-                      : <><FileSignature className="h-4 w-4" aria-hidden /> Sign document</>}
+                      ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {tr("Signing…")}</>
+                      : <><FileSignature className="h-4 w-4" aria-hidden /> {tr("Sign document")}</>}
                   </Button>
                   <div className="flex flex-wrap gap-1">
                     {state.canDelegate && (
                       <Button data-testid="delegate-button" variant="ghost" size="sm" onClick={() => setDelegateOpen(true)} disabled={busy !== null}>
-                        <Forward className="h-4 w-4" aria-hidden /> Forward to someone else
+                        <Forward className="h-4 w-4" aria-hidden /> {tr("Forward to someone else")}
                       </Button>
                     )}
                     <Button
                       data-testid="decline-button" variant="ghost" size="sm" className="text-destructive"
                       onClick={() => setDeclineOpen(true)} disabled={busy !== null}
                     >
-                      Decline to sign
+                      {tr("Decline to sign")}
                     </Button>
                   </div>
                 </div>
@@ -787,24 +824,26 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             <Dialog open={declineOpen} onOpenChange={setDeclineOpen}>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>{approver ? "Reject this document?" : "Decline to sign this document?"}</DialogTitle>
+                  <DialogTitle>{approver ? tr("Reject this document?") : tr("Decline to sign this document?")}</DialogTitle>
                   <DialogDescription>
-                    The sender will be notified that you {approver ? "rejected it" : "declined"}, and the document stops for everyone. You can add an optional reason.
+                    {approver
+                      ? tr("The sender will be notified that you rejected it, and the document stops for everyone. You can add an optional reason.")
+                      : tr("The sender will be notified that you declined, and the document stops for everyone. You can add an optional reason.")}
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-2">
-                  <Label htmlFor="decline-reason">Reason (optional)</Label>
+                  <Label htmlFor="decline-reason">{tr("Reason (optional)")}</Label>
                   <Input
                     id="decline-reason" value={declineReason}
                     onChange={(e) => setDeclineReason(e.target.value)}
-                    placeholder="e.g. wrong-terms-need-revision"
+                    placeholder={tr("e.g. wrong-terms-need-revision")}
                   />
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setDeclineOpen(false)}>Cancel</Button>
+                  <Button variant="outline" onClick={() => setDeclineOpen(false)}>{tr("Cancel")}</Button>
                   <Button variant="destructive" data-testid="confirm-decline" onClick={decline} disabled={busy === "decline"}>
                     {busy === "decline" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-                    {approver ? "Confirm rejection" : "Confirm decline"}
+                    {approver ? tr("Confirm rejection") : tr("Confirm decline")}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -814,32 +853,32 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
             <Dialog open={delegateOpen} onOpenChange={setDelegateOpen}>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>Forward to someone else?</DialogTitle>
+                  <DialogTitle>{tr("Forward to someone else?")}</DialogTitle>
                   <DialogDescription>
-                    They get their own private link and act in your place; your link stops working. The sender is told who and why.
+                    {tr("They get their own private link and act in your place; your link stops working. The sender is told who and why.")}
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-3">
                   <div className="space-y-1.5">
-                    <Label htmlFor="delegate-name">Their full name</Label>
+                    <Label htmlFor="delegate-name">{tr("Their full name")}</Label>
                     <Input id="delegate-name" value={delegate.name} maxLength={200} onChange={(e) => setDelegate((d) => ({ ...d, name: e.target.value }))} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="delegate-email">Their email</Label>
+                    <Label htmlFor="delegate-email">{tr("Their email")}</Label>
                     <Input id="delegate-email" type="email" value={delegate.email} maxLength={254} onChange={(e) => setDelegate((d) => ({ ...d, email: e.target.value }))} />
                   </div>
                   <div className="space-y-1.5">
-                    <Label htmlFor="delegate-reason">Why (the sender sees this)</Label>
+                    <Label htmlFor="delegate-reason">{tr("Why (the sender sees this)")}</Label>
                     <Input id="delegate-reason" value={delegate.reason} maxLength={500} onChange={(e) => setDelegate((d) => ({ ...d, reason: e.target.value }))}
-                      placeholder="e.g. My colleague signs contracts for our team" />
+                      placeholder={tr("e.g. My colleague signs contracts for our team")} />
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setDelegateOpen(false)}>Cancel</Button>
+                  <Button variant="outline" onClick={() => setDelegateOpen(false)}>{tr("Cancel")}</Button>
                   <Button data-testid="confirm-delegate" onClick={forward}
                     disabled={busy === "delegate" || delegate.name.trim().length < 2 || !delegate.email.includes("@") || !delegate.reason.trim()}>
                     {busy === "delegate" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Forward className="h-4 w-4" aria-hidden />}
-                    Forward
+                    {tr("Forward")}
                   </Button>
                 </DialogFooter>
               </DialogContent>
@@ -864,10 +903,11 @@ const PERSON_STATUS: Record<string, string> = { SIGNED: "Signed", APPROVED: "App
 
 /** The signing order: steps in order, who is in each, and where things stand. */
 function RouteRail({ route }: { route: RouteView }) {
+  const { tr, trPlural } = useI18n();
   const single = route.steps.length === 1;
   const heading = single
-    ? (route.steps[0]?.people.length ?? 0) > 1 ? "Signers · everyone at the same time" : "Signers"
-    : `Signing order · ${route.steps.length} steps`;
+    ? (route.steps[0]?.people.length ?? 0) > 1 ? tr("Signers · everyone at the same time") : tr("Signers")
+    : trPlural(route.steps.length, "Signing order · {count} step", "Signing order · {count} steps");
   return (
     <div className="mt-5" data-testid="route-rail">
       <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
@@ -879,20 +919,20 @@ function RouteRail({ route }: { route: RouteView }) {
             {!single && (
               <p className="mb-1 flex items-center gap-2 text-[11px] font-semibold text-muted-foreground">
                 <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] text-primary" aria-hidden>{s.index}</span>
-                Step {s.index}
-                {s.people.length > 1 && <span className="font-normal">{s.rule === "ANY" ? "· any one of them" : "· all of them"}</span>}
+                {tr("Step {index}", { index: s.index })}
+                {s.people.length > 1 && <span className="font-normal">· {s.rule === "ANY" ? tr("any one of them") : tr("all of them")}</span>}
               </p>
             )}
             <ul className="space-y-1">
               {s.people.map((p, i) => {
-                const label = PERSON_STATUS[p.status]
-                  ?? (p.me && s.current ? (p.role === "APPROVER" ? "Approving now" : "Signing now") : s.current ? "Pending" : "Waiting");
+                const label = tr(PERSON_STATUS[p.status]
+                  ?? (p.me && s.current ? (p.role === "APPROVER" ? "Approving now" : "Signing now") : s.current ? "Pending" : "Waiting"));
                 return (
                   <li key={i} className="flex items-center justify-between gap-2 text-sm">
                     <span className="min-w-0 truncate">
                       <span className="font-medium">{p.name}</span>
-                      {p.role === "APPROVER" && <span className="ml-1.5 text-xs text-muted-foreground">approver</span>}
-                      {p.me && <span className="ml-1.5 text-xs font-medium text-primary">you</span>}
+                      {p.role === "APPROVER" && <span className="ml-1.5 text-xs text-muted-foreground">{tr("approver")}</span>}
+                      {p.me && <span className="ml-1.5 text-xs font-medium text-primary">{tr("you")}</span>}
                     </span>
                     <span className={cn("shrink-0 text-xs font-medium",
                       p.status === "SIGNED" || p.status === "APPROVED" ? "text-emerald-600" : p.me ? "text-primary" : "text-muted-foreground")}>
@@ -907,7 +947,7 @@ function RouteRail({ route }: { route: RouteView }) {
       </ol>
       {route.copies > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
-          {route.copies} copy recipient{route.copies > 1 ? "s" : ""} will receive the signed files at the end.
+          {trPlural(route.copies, "{count} copy recipient will receive the signed files at the end.", "{count} copy recipients will receive the signed files at the end.")}
         </p>
       )}
     </div>
@@ -919,7 +959,7 @@ function RouteRail({ route }: { route: RouteView }) {
  * code (email and/or SMS, per the sender's selection) or, for account holders
  * whose email matches, a one-click verified account session. Recipients never
  * need to create an account. */
-function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Verify and continue" }: {
+function VerifyGate({ state, post, inline = false, onVerified, submitLabel }: {
   state: Extract<SignPageState, { phase: "verify" }>;
   post: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
   /** Shown inside the signing form when a verification lapsed. */
@@ -929,6 +969,8 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
   /** Label of the final button (inline: what happens once verified). */
   submitLabel?: string;
 }) {
+  const { tr } = useI18n();
+  const finalLabel = submitLabel ?? tr("Verify and continue");
   const [channel, setChannel] = useState<"EMAIL" | "SMS">(state.channels[0] ?? "EMAIL");
   const [done, setDone] = useState<Array<"EMAIL" | "SMS">>([]);
   const [phone, setPhone] = useState("");
@@ -955,7 +997,7 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
       setSent(true); setCode("");
       if (typeof result.maskedDestination === "string") setMasked(result.maskedDestination);
       setCooldown(60);
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not send the code"); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("Could not send the code")); }
     finally { setBusy(null); }
   };
 
@@ -976,7 +1018,7 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
       // Empty the boxes: a full six-digit field accepts no new digits, so the
       // signer could not retype after a wrong code without deleting first.
       setCode("");
-      setError(e instanceof Error ? e.message : "Verification failed"); setBusy(null);
+      setError(e instanceof Error ? e.message : tr("Verification failed")); setBusy(null);
     }
   };
 
@@ -985,7 +1027,7 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
     try {
       await post({ op: "verify-as-account" });
       finish();
-    } catch (e) { setError(e instanceof Error ? e.message : "Verification failed"); setBusy(null); }
+    } catch (e) { setError(e instanceof Error ? e.message : tr("Verification failed")); setBusy(null); }
   };
 
   const both = state.channels.length > 1;
@@ -997,17 +1039,19 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
         </span>
         {inline ? (
           <div className="space-y-1" role="alert">
-            <h2 className="text-lg font-semibold">Verify it&apos;s you again</h2>
+            <h2 className="text-lg font-semibold">{tr("Verify it's you again")}</h2>
             <p className="text-sm text-muted-foreground">
-              For your security, a verification lasts 15 minutes. Get a new code to finish. Everything you entered is kept.
+              {tr("For your security, a verification lasts 15 minutes. Get a new code to finish. Everything you entered is kept.")}
             </p>
           </div>
         ) : (
           <div className="space-y-1">
-            <h1 className="text-2xl font-semibold">Verify it&apos;s you</h1>
+            <h1 className="text-2xl font-semibold">{tr("Verify it's you")}</h1>
             <p className="text-sm text-muted-foreground">
-              <span className="font-medium text-foreground">{state.recipientName}</span>, {state.tenantName} requires identity
-              verification before you sign <span className="font-medium text-foreground">{state.title}</span>. No account is needed.
+              {rich(tr("{name}, {tenant} requires identity verification before you sign {title}. No account is needed."), {
+                name: <span className="font-medium text-foreground">{state.recipientName}</span>, tenant: state.tenantName,
+                title: <span className="font-medium text-foreground">{state.title}</span>,
+              })}
             </p>
           </div>
         )}
@@ -1016,21 +1060,21 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
           <>
             <Button data-testid="account-verify" className="w-full" onClick={verifyAccount} disabled={busy !== null}>
               {busy === "account" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <BadgeCheck className="h-4 w-4" aria-hidden />}
-              Continue as {state.accountName}
+              {tr("Continue as {name}", { name: state.accountName })}
             </Button>
-            <p className="text-xs text-muted-foreground">or verify with a one-time code below</p>
+            <p className="text-xs text-muted-foreground">{tr("or verify with a one-time code below")}</p>
           </>
         )}
 
         {both && (
           <div className="space-y-2">
-            <p className="text-xs text-muted-foreground">This document needs both an email code and an SMS code.</p>
+            <p className="text-xs text-muted-foreground">{tr("This document needs both an email code and an SMS code.")}</p>
             <div className="flex justify-center gap-2" role="radiogroup" aria-label="Verification channel">
               {(["EMAIL", "SMS"] as const).map((c) => (
                 <Button key={c} type="button" size="sm" role="radio" aria-checked={channel === c}
                   variant={channel === c ? "default" : "outline"} disabled={done.includes(c) || busy !== null} onClick={() => pick(c)}>
                   {done.includes(c) && <CheckCircle2 className="h-4 w-4" aria-hidden />}
-                  {c === "EMAIL" ? "Email code" : "SMS code"}
+                  {c === "EMAIL" ? tr("Email code") : tr("SMS code")}
                 </Button>
               ))}
             </div>
@@ -1039,7 +1083,7 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
 
         {channel === "SMS" && !sent && (
           <div className="space-y-2 text-left">
-            <Label htmlFor="otp-phone">Mobile number (international format)</Label>
+            <Label htmlFor="otp-phone">{tr("Mobile number (international format)")}</Label>
             <Input id="otp-phone" inputMode="tel" autoComplete="tel" placeholder="+33612345678"
               value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
@@ -1049,12 +1093,12 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
           <Button data-testid="otp-send" className="w-full" onClick={send}
             disabled={busy !== null || (channel === "SMS" && phone.trim().length < 8)}>
             {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />}
-            {channel === "EMAIL" ? `Email a code to ${state.maskedEmail}` : "Text me a code"}
+            {channel === "EMAIL" ? tr("Email a code to {email}", { email: state.maskedEmail }) : tr("Text me a code")}
           </Button>
         ) : (
           <div className="space-y-3">
             <p className="text-sm text-muted-foreground">
-              Code sent to <span className="font-medium text-foreground">{masked}</span>
+              {rich(tr("Code sent to {destination}"), { destination: <span className="font-medium text-foreground">{masked}</span> })}
             </p>
             <div className="flex justify-center" data-testid="otp-input">
               <InputOTP maxLength={6} value={code} onChange={setCode} aria-label="One-time code">
@@ -1064,10 +1108,10 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel = "Ve
               </InputOTP>
             </div>
             <Button data-testid="otp-verify" className="w-full" onClick={verify} disabled={busy !== null || code.length < 6}>
-              {busy === "verify" ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Verifying…</> : submitLabel}
+              {busy === "verify" ? <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {tr("Verifying…")}</> : finalLabel}
             </Button>
             <Button variant="ghost" size="sm" className="w-full" onClick={send} disabled={busy !== null || cooldown > 0}>
-              {cooldown > 0 ? `Resend available in ${cooldown}s` : "Resend code"}
+              {cooldown > 0 ? tr("Resend available in {seconds}s", { seconds: cooldown }) : tr("Resend code")}
             </Button>
           </div>
         )}

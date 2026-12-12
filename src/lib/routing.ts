@@ -187,11 +187,14 @@ export function routeProgress(recipients: RouteRecipient[], rules: StepRules): {
   };
 }
 
-/** One line describing the route, for the certificate and the audit trail. */
-export function describeRoute(mode: string, recipients: RouteRecipient[], rules: StepRules): string {
+export type RouteWords = { everyone: string; oneAfter: (steps: number) => string; allOf: string; anyOf: string };
+const EN_WORDS: RouteWords = { everyone: "Everyone at once", oneAfter: (n) => `One after another (${n} steps)`, allOf: "all of ", anyOf: "any one of " };
+
+/** One line describing the route, for the certificate and the audit trail (words: another language's). */
+export function describeRoute(mode: string, recipients: RouteRecipient[], rules: StepRules, words: RouteWords = EN_WORDS): string {
   const steps = actorsByStep(recipients);
-  if (mode === "PARALLEL" || steps.size === 1) return "Everyone at once";
-  if (mode === "SEQUENTIAL" && [...steps.values()].every((a) => a.length === 1)) return `One after another (${steps.size} steps)`;
+  if (mode === "PARALLEL" || steps.size === 1) return words.everyone;
+  if (mode === "SEQUENTIAL" && [...steps.values()].every((a) => a.length === 1)) return words.oneAfter(steps.size);
   return [...steps.entries()].map(([step, actors], i) =>
-    `${i + 1}. ${actors.length > 1 ? (ruleOf(rules, step) === "ANY" ? "any one of " : "all of ") : ""}${actors.map((a) => a.name).join(", ")}`).join(" → ");
+    `${i + 1}. ${actors.length > 1 ? (ruleOf(rules, step) === "ANY" ? words.anyOf : words.allOf) : ""}${actors.map((a) => a.name).join(", ")}`).join(" → ");
 }

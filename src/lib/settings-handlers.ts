@@ -132,7 +132,7 @@ export async function getSettingsSection(
         org: {
           name: tenant!.name, slug: tenant!.slug, planCode: tenant!.planCode,
           billingEmail: tenant!.billingEmail, createdAt: tenant!.createdAt.toISOString(),
-          storageUsedMb: tenant!.storageUsedMb,
+          storageUsedMb: tenant!.storageUsedMb, locale: tenant!.locale,
         },
         orgs: me.orgs,
         activeTenantId: me.tenantId,
@@ -483,7 +483,9 @@ export async function postSettingsOp(
     const name = String(data.name ?? "").trim();
     const billingEmail = String(data.billingEmail ?? "").trim();
     if (!name) return jsonError("Organisation name is required");
-    await db.tenant.update({ where: { id: tenantId }, data: { name, billingEmail: billingEmail || null } });
+    // The default language of documents sent from this workspace (src/lib/locale.ts).
+    const locale = data.locale === "fr" || data.locale === "en" ? data.locale : undefined;
+    await db.tenant.update({ where: { id: tenantId }, data: { name, billingEmail: billingEmail || null, ...(locale ? { locale } : {}) } });
     return jsonOk({ ok: true, message: "Organisation updated" });
   }
 

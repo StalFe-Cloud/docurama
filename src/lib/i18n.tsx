@@ -3,8 +3,9 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import enMessages from "../../messages/en.json";
 import frMessages from "../../messages/fr.json";
+import { LOCALE_COOKIE, translate, trPlural as pluralFor, type Locale, type Vars } from "@/lib/locale";
 
-export type Locale = "en" | "fr";
+export type { Locale } from "@/lib/locale";
 
 const dictionaries: Record<Locale, any> = {
   en: enMessages,
@@ -15,6 +16,9 @@ interface I18nContextType {
   locale: Locale;
   setLocale: (l: Locale) => void;
   t: (path: string, fallback?: string) => string;
+  /** English source text, translated (src/lib/locale.ts). */
+  tr: (text: string, vars?: Vars) => string;
+  trPlural: (count: number, one: string, other: string, vars?: Vars) => string;
   formatDate: (d: Date | string | number, options?: Intl.DateTimeFormatOptions) => string;
 }
 
@@ -22,6 +26,8 @@ const I18nContext = createContext<I18nContextType>({
   locale: "en",
   setLocale: () => {},
   t: (_path, fallback) => fallback || "",
+  tr: (text, vars) => translate("en", text, vars),
+  trPlural: (count, one, other, vars) => pluralFor("en", count, one, other, vars),
   formatDate: (d) => String(d),
 });
 
@@ -46,8 +52,15 @@ function getInitialLocale(): Locale {
   return "en";
 }
 
-export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(getInitialLocale);
+/**
+ * initialLocale comes from the server (src/lib/locale-server.ts), so the
+ * first paint is already in the right language. A nested provider can fix
+ * the language for one page (the signing page follows the document's).
+ * persist: false keeps a page's switch from changing the visitor's account
+ * language (a signer is not the account holder).
+ */
+export function I18nProvider({ children, initialLocale, persist = true }: { children: React.ReactNode; initialLocale?: Locale; persist?: boolean }) {
+  const [locale, setLocaleState] = useState<Locale>(() => initialLocale ?? getInitialLocale());
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -56,8 +69,13 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   const setLocale = (newLocale: Locale) => {
     setLocaleState(newLocale);
     document.documentElement.lang = newLocale;
-    document.cookie = `NEXT_LOCALE=${newLocale};path=/;max-age=31536000;SameSite=Lax`;
+    if (!persist) return;
+    document.cookie = `${LOCALE_COOKIE}=${newLocale};path=/;max-age=31536000;SameSite=Lax`;
+    // Signed in: the account remembers it (emails to this person follow it too).
+    void fetch("/api/auth/locale", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ locale: newLocale }) }).catch(() => undefined);
   };
+  const tr = (text: string, vars?: Vars) => translate(locale, text, vars);
+  const trPlural = (count: number, one: string, other: string, vars?: Vars) => pluralFor(locale, count, one, other, vars);
 
   const t = (path: string, fallback?: string): string => {
     const dict = dictionaries[locale] || dictionaries.en;
@@ -95,7 +113,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <I18nContext.Provider value={{ locale, setLocale, t, formatDate }}>
+    <I18nContext.Provider value={{ locale, setLocale, t, tr, trPlural, formatDate }}>
       {children}
     </I18nContext.Provider>
   );

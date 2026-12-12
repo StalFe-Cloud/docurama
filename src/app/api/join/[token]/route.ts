@@ -71,7 +71,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     const passwordHash = await hashPasswordAsync(password);
     const created = await db.$transaction(async (tx) => {
       const user = await tx.user.create({ data: {
-        email: inv.email, passwordHash, firstName, lastName, role: "MEMBER", status: "ACTIVE",
+        email: inv.email, passwordHash, firstName, lastName, role: "MEMBER", status: "ACTIVE", locale: inv.language === "fr" ? "fr" : "en",
         // The invitation reached this mailbox: that verifies it.
         emailVerifiedAt: new Date(),
       } });

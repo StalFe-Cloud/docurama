@@ -106,7 +106,7 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
   },
   approved: {
     subject: "{{signer.name}} approved {{document.title}}",
-    body: "Hello {{recipient.name}},\n\n{{signer.name}} has approved \"{{document.title}}\". Now waiting on: {{waiting.on}}.\n\n{{reason}}\n\nOpen the document:\n{{link}}",
+    body: "Hello {{recipient.name}},\n\n{{signer.name}} has approved \"{{document.title}}\". Now waiting on: {{waiting.on}}.\n\nNote: {{reason}}\n\nOpen the document:\n{{link}}",
     button: "Open the document",
   },
   skipped: {
@@ -115,7 +115,7 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
   },
   withdrawn: {
     subject: "Withdrawn: {{document.title}}",
-    body: "Hello {{recipient.name}},\n\n{{sender.name}} no longer needs you to act on \"{{document.title}}\": someone else does it instead. Your link no longer works.\n\n{{reason}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} no longer needs you to act on \"{{document.title}}\": someone else does it instead. Your link no longer works.\n\nReason: {{reason}}",
   },
   delegated: {
     subject: "{{signer.name}} forwarded {{document.title}} to {{delegate.name}}",
@@ -126,6 +126,87 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
     subject: "Sent: {{document.title}}",
     body: "Hello {{recipient.name}},\n\n\"{{document.title}}\" was sent for signature (verification code {{document.code}}). You will be notified as it progresses.\n\nOpen the document:\n{{link}}",
     button: "Open the document",
+  },
+};
+
+/** French versions of every email (same placeholders), used when the email's language is French. */
+export const EMAIL_DEFAULTS_FR: Record<EmailKind, Template> = {
+  invite: {
+    subject: "{{sender.name}} vous demande de signer : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} ({{workspace.name}}) vous a envoyé « {{document.title}} » à signer électroniquement.\n\n{{message}}\n\nMerci de signer avant le {{sign.by}}.\n\nOuvrez votre lien de signature personnel (il vous est propre, ne le transférez pas) :\n{{link}}\n\nCode de vérification une fois signé : {{document.code}}",
+    button: "Relire et signer",
+  },
+  reminder: {
+    subject: "Rappel : {{document.title}} vous attend",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} vous rappelle que « {{document.title}} » vous attend. Merci de répondre avant le {{sign.by}}.\n\nVotre lien personnel :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  completed: {
+    subject: "Finalisé : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\nTout le monde a signé « {{document.title}} ». Le document est scellé et chacun peut le vérifier avec le code {{document.code}}.\n\nLe document signé et son certificat de signature restent sur Docurama jusqu'au {{files.until}}.\n\nOuvrir le document :\n{{link}}\n\nVérification publique :\n{{verify.link}}",
+    button: "Ouvrir le document",
+  },
+  copy: {
+    subject: "Votre exemplaire signé : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n« {{document.title}} » de {{workspace.name}} a été signé par tous et scellé.\n\nVos fichiers : le document signé, et son certificat de signature dans un fichier séparé. Téléchargez-les jusqu'au {{files.until}} ; ils sont ensuite supprimés des serveurs de Docurama, conservez donc vos copies.\n{{link}}\n\nChacun peut vérifier les signatures avec le code {{document.code}}, même après la suppression des fichiers :\n{{verify.link}}",
+    button: "Télécharger vos fichiers",
+  },
+  cc: {
+    subject: "{{sender.name}} vous a mis en copie : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} vous a mis en copie de « {{document.title}} ». Aucune signature ne vous est demandée ; vous recevrez le document signé une fois que tout le monde aura signé.\n\nCode de vérification : {{document.code}}",
+  },
+  signed: {
+    subject: "{{signer.name}} a signé {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a signé « {{document.title}} ». En attente de : {{waiting.on}}.\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  viewed: {
+    subject: "{{signer.name}} a ouvert {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a ouvert « {{document.title}} » pour la première fois.\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  declined: {
+    subject: "{{signer.name}} a refusé de signer {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a refusé de signer « {{document.title}} ».\n\nMotif : {{reason}}\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  expired: {
+    subject: "Expiré : {{document.title}} n'a pas été signé à temps",
+    body: "Bonjour {{recipient.name}},\n\nLa date limite de signature de « {{document.title}} » est passée avant que tout le monde ait signé : le document a expiré et ne peut plus être signé. Vous pouvez le renvoyer depuis vos documents.\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  files: {
+    subject: "Les fichiers de {{document.title}} seront supprimés le {{files.until}}",
+    body: "Bonjour {{recipient.name}},\n\nSelon la politique de conservation de votre espace, le document signé et le certificat de signature de « {{document.title}} » seront supprimés de Docurama le {{files.until}}. Chacun les a reçus par e-mail à la finalisation. Téléchargez-les maintenant si vous avez besoin d'une autre copie ; le dossier de preuve et le code {{document.code}} continuent de prouver les signatures ensuite.\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  approve: {
+    subject: "{{sender.name}} vous demande d'approuver : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} ({{workspace.name}}) vous demande de relire et d'approuver « {{document.title}} ». Vous l'approuvez ou le rejetez ; vous ne le signez pas.\n\n{{message}}\n\nMerci de répondre avant le {{sign.by}}.\n\nOuvrez votre lien personnel (il vous est propre, ne le transférez pas) :\n{{link}}\n\nCode de vérification une fois finalisé : {{document.code}}",
+    button: "Relire et approuver",
+  },
+  approved: {
+    subject: "{{signer.name}} a approuvé {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a approuvé « {{document.title}} ». En attente de : {{waiting.on}}.\n\nNote : {{reason}}\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  skipped: {
+    subject: "Plus nécessaire : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a terminé l'étape que vous partagiez pour « {{document.title}} » : rien de plus n'est attendu de vous. Votre lien ne fonctionne plus.\n\nCode de vérification une fois finalisé : {{document.code}}",
+  },
+  withdrawn: {
+    subject: "Retiré : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} n'a plus besoin que vous interveniez sur « {{document.title}} » : quelqu'un d'autre s'en charge. Votre lien ne fonctionne plus.\n\nMotif : {{reason}}",
+  },
+  delegated: {
+    subject: "{{signer.name}} a transféré {{document.title}} à {{delegate.name}}",
+    body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a transféré « {{document.title}} » à {{delegate.name}}, qui agit désormais à sa place.\n\nMotif : {{reason}}\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  sent: {
+    subject: "Envoyé : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n« {{document.title}} » a été envoyé pour signature (code de vérification {{document.code}}). Vous serez informé de son avancement.\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
   },
 };
 
@@ -155,7 +236,7 @@ export function parseEmailOverrides(json: string | null | undefined): EmailOverr
 const fill = (text: string, vars: EmailVars) =>
   text
     // A sentence that only exists to carry an absent value goes with it ("Please sign by .").
-    .replace(/[^.\n]*\{\{\s*(sign\.by|files\.until|waiting\.on)\s*\}\}[^.\n]*[.:]?[ \t]*/gi, (m, key: string) => (vars[key as keyof EmailVars] ? m : ""))
+    .replace(/[^.\n]*\{\{\s*(sign\.by|files\.until|waiting\.on|reason)\s*\}\}[^.\n]*[.:]?[ \t]*/gi, (m, key: string) => (vars[key as keyof EmailVars] ? m : ""))
     .replace(/\{\{\s*([a-z.]+)\s*\}\}/gi, (_m, key: string) => vars[key as keyof EmailVars] ?? "")
     // "Hello ," when the recipient has no real name.
     .replace(/^(Hello|Hi|Dear|Bonjour)[ \t]+,/gm, "$1,");
@@ -173,8 +254,8 @@ export type RenderedEmail = { subject: string; text: string; html: string };
  * Render one email. The signing or download link always reaches the
  * recipient: if a custom body leaves out {{link}}, it is appended.
  */
-export function renderEmail(kind: EmailKind, vars: EmailVars, opts: { overrides?: EmailOverrides; logoUrl?: string | null; brandName?: string } = {}): RenderedEmail {
-  const base = EMAIL_DEFAULTS[kind];
+export function renderEmail(kind: EmailKind, vars: EmailVars, opts: { overrides?: EmailOverrides; logoUrl?: string | null; brandName?: string; locale?: "en" | "fr" } = {}): RenderedEmail {
+  const base = (opts.locale === "fr" ? EMAIL_DEFAULTS_FR : EMAIL_DEFAULTS)[kind];
   const custom = (EDITABLE_EMAILS as readonly string[]).includes(kind) ? opts.overrides?.[kind as EditableEmail] : undefined;
   let body = custom?.body || base.body;
   if (vars.link && !/\{\{\s*link\s*\}\}/i.test(body)) body += "\n\n{{link}}";
@@ -206,7 +287,7 @@ export function renderEmail(kind: EmailKind, vars: EmailVars, opts: { overrides?
     `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:12px">` +
     `<tr><td style="padding:24px 28px 8px">${brand}</td></tr>` +
     `<tr><td style="padding:8px 28px 20px">${paragraphs}<!--docurama:attachments--></td></tr>` +
-    `<tr><td style="padding:14px 28px;border-top:1px solid #eaecf0;font:12px/1.5 Arial,sans-serif;color:#667085">Sent with Docurama electronic signatures${vars["document.code"] ? ` · ${escapeHtml(vars["document.code"])}` : ""}</td></tr>` +
+    `<tr><td style="padding:14px 28px;border-top:1px solid #eaecf0;font:12px/1.5 Arial,sans-serif;color:#667085">${opts.locale === "fr" ? "Envoyé avec la signature électronique Docurama" : "Sent with Docurama electronic signatures"}${vars["document.code"] ? ` · ${escapeHtml(vars["document.code"])}` : ""}</td></tr>` +
     `</table></body></html>`;
   return { subject, text, html };
 }

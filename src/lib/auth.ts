@@ -76,6 +76,8 @@ export type SessionUser = {
   lastName: string;
   role: string;
   totpEnabled: boolean;
+  /** en | fr: the portal's language and the emails sent to this person. */
+  locale?: string;
   tenantId: string | null;
   tenantName: string | null;
   tenantSlug: string | null;
@@ -143,6 +145,7 @@ export async function resolveSessionUser(token: string): Promise<SessionUser | n
     lastName: user.lastName,
     role: user.role,
     totpEnabled: user.totpEnabled,
+    locale: user.locale,
     tenantId: active?.tenantId ?? null,
     tenantName: active?.tenant.name ?? null,
     tenantSlug: active?.tenant.slug ?? null,

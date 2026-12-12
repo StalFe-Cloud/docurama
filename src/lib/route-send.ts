@@ -71,11 +71,11 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 type SwapEnvelope = {
   id: string; tenantId: string; publicCode: string; title: string; status: string; message?: string | null;
-  signingDeadline?: Date | null; fields: string | null;
+  signingDeadline?: Date | null; fields: string | null; locale?: string | null;
   recipients: { id: string; email: string }[];
-  createdBy: { email: string; firstName?: string | null; lastName?: string | null };
+  createdBy: { email: string; firstName?: string | null; lastName?: string | null; locale?: string | null };
 };
-type SwapRecipient = { id: string; name: string; email: string; role: string; status: string; step: number; invitedAt: Date | null };
+type SwapRecipient = { id: string; name: string; email: string; role: string; status: string; step: number; invitedAt: Date | null; locale?: string | null };
 
 /**
  * Someone else takes a recipient's place before they acted: the sender
@@ -111,7 +111,7 @@ export async function swapRecipient(tx: Tx, envelope: SwapEnvelope, recipient: S
   }
   if (fields !== envelope.fields) await tx.envelope.update({ where: { id: envelope.id }, data: { fields } });
   await tx.recipient.update({ where: { id: recipient.id }, data: {
-    name, email, accessToken,
+    name, email, accessToken, locale: null, // the new person starts in the document's language
     status: recipient.role === "CC" ? recipient.status : invited ? "PENDING" : "WAITING",
     invitedAt: invited && recipient.role !== "CC" ? input.now : recipient.invitedAt,
   } });
@@ -130,7 +130,7 @@ export async function swapRecipient(tx: Tx, envelope: SwapEnvelope, recipient: S
   }
   // The sender replaced someone who already had a link: tell them it stopped working.
   if (input.kind === "REPLACED" && (recipient.role === "CC" || recipient.status !== "WAITING")) {
-    await queueWithdrawn(tx, envelope, recipient, { origin: input.origin, createdAt: input.now, reason: reason ? `Reason: ${reason}` : "" });
+    await queueWithdrawn(tx, envelope, recipient, { origin: input.origin, createdAt: input.now, reason: reason ?? "" });
   }
   return { accessToken, invited };
 }

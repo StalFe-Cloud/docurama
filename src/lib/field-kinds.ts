@@ -55,30 +55,38 @@ export function fieldOptions(f: FieldRules): string[] {
 
 const NUMBER_RE = /^[-+]?\d{1,15}(?:[.,]\d{1,6})?$/;
 
-export type EntryCheck = { ok: true; value: string } | { ok: false; error: string };
+export type EntryCheck = { ok: true; value: string } | { ok: false; error: string; template?: string; label?: string };
 
 /**
  * Check what a signer entered for one field and return the value to record.
  * Text, number and choices are required unless the sender made them optional;
  * a checkbox records "Yes" or "No".
  */
+/** The checks' messages, with {label} for the field (translated with tr on the signing page). */
+export const FIELD_ERRORS = {
+  tick: 'Please tick "{label}" before signing.',
+  choose: 'Please choose "{label}" before signing.',
+  fill: 'Please fill in "{label}" before signing.',
+  number: '"{label}" must be a number, like 1250 or 12,5.',
+  option: 'Choose one of the options for "{label}".',
+} as const;
+
 export function checkFieldEntry(f: FieldRules, raw: unknown): EntryCheck {
   const label = fieldLabel(f);
+  const fail = (key: keyof typeof FIELD_ERRORS): EntryCheck => ({ ok: false, error: FIELD_ERRORS[key].replace("{label}", label), template: FIELD_ERRORS[key], label });
   if (f.type === "checkbox") {
     const ticked = raw === true || raw === "true" || raw === "Yes";
-    if (f.mustTick === true && !ticked) return { ok: false, error: `Please tick "${label}" before signing.` };
+    if (f.mustTick === true && !ticked) return fail("tick");
     return { ok: true, value: ticked ? "Yes" : "No" };
   }
   const value = String(raw ?? "").trim().slice(0, f.type === "text" ? 200 : 120);
   const optional = f.required === false;
   if (!value) {
     if (optional) return { ok: true, value: "" };
-    return { ok: false, error: f.type === "select" || f.type === "radio" ? `Please choose "${label}" before signing.` : `Please fill in "${label}" before signing.` };
+    return fail(f.type === "select" || f.type === "radio" ? "choose" : "fill");
   }
-  if (f.type === "number" && !NUMBER_RE.test(value)) return { ok: false, error: `"${label}" must be a number, like 1250 or 12,5.` };
-  if ((f.type === "select" || f.type === "radio") && !fieldOptions(f).includes(value)) {
-    return { ok: false, error: `Choose one of the options for "${label}".` };
-  }
+  if (f.type === "number" && !NUMBER_RE.test(value)) return fail("number");
+  if ((f.type === "select" || f.type === "radio") && !fieldOptions(f).includes(value)) return fail("option");
   return { ok: true, value };
 }
 

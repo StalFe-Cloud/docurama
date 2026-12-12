@@ -114,6 +114,8 @@ export function UserDocuments() {
   const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState<{ title: string; message: string; signBy: string; recipients: RoutedRecipient[] }>(
     { title: "", message: "", signBy: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
+  // The document's language ("" = the workspace default): signing page, recipients' emails, certificate.
+  const [docLocale, setDocLocale] = useState<"" | "en" | "fr">("");
   // Signing order: null until the sender changes it, so the workspace default applies.
   const [routingChoice, setRoutingChoice] = useState<RoutingChoice | null>(null);
   // "Replace" on a recipient who has not acted yet (details panel).
@@ -237,6 +239,7 @@ export function UserDocuments() {
         op: "send",
         data: {
           title: override?.title || form.title,
+          ...(docLocale ? { locale: docLocale } : {}),
           routing: (override?.routing ?? routing).mode,
           stepRules: (override?.routing ?? routing).rules,
           message: form.message,
@@ -262,6 +265,7 @@ export function UserDocuments() {
       setSelectedTemplate(null);
       setForm({ title: "", message: "", signBy: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
       setRoutingChoice(null);
+      setDocLocale("");
       invalidate();
     },
     onError: (err: ApiError) => toast.error(err.message),
@@ -819,6 +823,16 @@ export function UserDocuments() {
                 onChange={(e) => setForm({ ...form, signBy: e.target.value })}
               />
               <p className="text-xs text-muted-foreground">Empty: your workspace default from Settings, Data &amp; retention. Pending signers are reminded 3 days and 1 day before; after it, the document expires.</p>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="doc-locale">Document language</Label>
+              <select id="doc-locale" value={docLocale} onChange={(e) => setDocLocale(e.target.value as "" | "en" | "fr")}
+                className="h-11 w-48 rounded-md border bg-background px-3 text-sm">
+                <option value="">Workspace default</option>
+                <option value="en">English</option>
+                <option value="fr">Français</option>
+              </select>
+              <p className="text-xs text-muted-foreground">The signing page, the emails to recipients and the signature certificate. Each recipient can switch language on the signing page.</p>
             </div>
             <div className="space-y-2">
               <Label>Recipients</Label>

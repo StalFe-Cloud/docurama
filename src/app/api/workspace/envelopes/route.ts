@@ -20,6 +20,7 @@ import { checkPlacedFields } from "@/lib/placed-fields";
 import { datesOnEnd, deadlineOnSend, deleteEnvelopeFiles } from "@/lib/lifecycle";
 import { RANGES, DAY_MS, endOfChosenDay } from "@/lib/retention";
 import { RouteError, describeRoute, dueNow, parseStepRules } from "@/lib/routing";
+import { asLocale, isLocale } from "@/lib/locale";
 import { SwapError, announceTurn, parseRecipientRole, parseStepRulesInput, planRecipients, resolveRoutingMode, swapRecipient, type RecipientDraft } from "@/lib/route-send";
 
 /** "2026-12-24" or an ISO date-time from the send dialog's "Sign by" field. */
@@ -114,7 +115,9 @@ export async function POST(req: NextRequest) {
         const reservation = await reserveEnvelopeAllowance(tenantId, tx, now);
         if (!reservation) throw jsonError(await envelopeDeniedMessage(tx, tenantId, now), 402);
         const code = `DOC-${randomBytes(4).toString("hex").toUpperCase()}`;
-        const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId);
+        // The document's language (signing page, recipients' emails, consent wording, certificate): the sender's choice, else the workspace's.
+        const locale = isLocale(data.locale) ? data.locale : asLocale((await tx.tenant.findUnique({ where: { id: tenantId }, select: { locale: true } }))?.locale);
+        const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId, locale);
         const signingDeadline = await deadlineOnSend(tx, tenantId, now, signBy);
         // Signing order: steps and starting statuses (src/lib/route-send.ts).
         const routing = await resolveRoutingMode(tx, tenantId, data.routing);
@@ -125,7 +128,7 @@ export async function POST(req: NextRequest) {
           throw error instanceof RouteError ? jsonError(error.message) : error;
         }
         const created = await tx.envelope.create({ data: {
-          routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null,
+          locale, routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null,
           publicCode: code, title, titleLower: foldForSearch(title), tenantId, createdById: me.id, signingDeadline,
           documentId, templateId, status: "SENT", message: String(data.message ?? "").slice(0, 10_000),
           pages: document?.pageCount ?? template?.pages ?? 1, sha256: document?.sha256, createdAt: now,
@@ -143,7 +146,7 @@ export async function POST(req: NextRequest) {
         })) });
         // Invited now: the first step's people and every copy recipient; later steps when their turn comes.
         const now1 = planned.recipients.filter((item) => item.status === "PENDING");
-        await queueInvitations(tx, { tenantId, publicCode: code, title, message: created.message, createdBy: me, signingDeadline },
+        await queueInvitations(tx, { tenantId, publicCode: code, title, message: created.message, createdBy: me, signingDeadline, locale },
           now1, { origin, createdAt: now });
         const firstActors = now1.filter((item) => item.role !== "CC");
         await announceTurn(tx, tenantId, { publicCode: code, title }, firstActors[0]?.step ?? 1, firstActors);
@@ -175,7 +178,7 @@ export async function POST(req: NextRequest) {
         // Only the people whose turn it is; later steps have not been invited yet.
         const pending = dueNow(envelope.recipients, parseStepRules(envelope.stepRules));
         if (!pending.length) throw jsonError("Nobody is waiting to sign or approve right now");
-        await queueReminders(tx, { tenantId, publicCode: envelope.publicCode, title: envelope.title, createdBy: me, signingDeadline: envelope.signingDeadline }, pending, { origin, createdAt: now });
+        await queueReminders(tx, { tenantId, publicCode: envelope.publicCode, title: envelope.title, createdBy: me, signingDeadline: envelope.signingDeadline, locale: envelope.locale }, pending, { origin, createdAt: now });
         await tx.envelope.update({ where: { id }, data: { lastRemindedAt: now, reminderCount: { increment: 1 } } });
         await tx.envelopeEvent.create({ data: { envelopeId: id, actor, action: "REMINDED", at: now,
           detail: `${pending.length} reminder email(s) queued` } });

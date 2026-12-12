@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { db } from "@/lib/db";
-import { mailDate } from "@/lib/notify";
+import { asLocale, longDate, trFor, type Locale } from "@/lib/locale";
+import { requestLocale } from "@/lib/locale-server";
 import { ConsentTermsError, envelopeConsentTerms } from "@/lib/consent";
 import { getSessionUser } from "@/lib/auth";
 import { effectiveSignerAuthMethod, methodChannels } from "@/lib/signing-policy";
@@ -55,6 +56,9 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
     completedMessage: look.completedMessage, redirectUrl: look.redirectUrl, redirectLabel: look.redirectLabel, confetti: look.confetti,
   } : null;
 
+  // The document's language (the sender chose it), or the one this recipient switched to.
+  const locale: Locale = recipient ? asLocale(recipient.locale ?? recipient.envelope.locale) : await requestLocale();
+  const tr = trFor(locale);
   let state: SignPageState;
   if (!recipient) {
     state = { phase: "invalid" };
@@ -80,7 +84,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         phase: "terminal", status: expired ? "EXPIRED" : env.status,
         title: env.title, code: env.publicCode,
         voidReason: expired && env.signingDeadline
-          ? `the signing deadline passed on ${mailDate(env.signingDeadline)}. Contact the sender if you still need to sign: they can send it again.`
+          ? tr("the signing deadline passed on {date}. Contact the sender if you still need to sign: they can send it again.", { date: longDate(locale, env.signingDeadline) })
           : env.voidReason ?? null,
       };
     } else if (recipient.role === "CC") {
@@ -167,7 +171,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         tenantName: env.tenant.name,
         message: env.message || null,
         pages: env.pages,
-        signBy: env.signingDeadline ? mailDate(env.signingDeadline) : null,
+        signBy: env.signingDeadline ? longDate(locale, env.signingDeadline) : null,
         senderName: env.tenant.name,
         senderDomainVerified: verifiedDomain?.domain ?? null,
         recipientName: recipient.name, recipientEmail: recipient.email,
@@ -185,7 +189,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
     }
   }
 
-  return <PublicSign token={token} state={state} brand={brand} />;
+  return <PublicSign token={token} state={state} brand={brand} locale={locale} />;
 }
 
 /** The route as a signer sees it: steps in order, each with its people and their status. */

@@ -196,7 +196,7 @@ export async function acceptInvitation(tx: Prisma.TransactionClient, inv: Custom
   let tenantId: string;
   if (inv.access === "PLAN" && inv.planCode) {
     const plan = planDef(inv.planCode);
-    const tenant = await tx.tenant.create({ data: { name, slug, planCode: inv.planCode, status: "ACTIVE", createdAt: now } });
+    const tenant = await tx.tenant.create({ data: { name, slug, planCode: inv.planCode, status: "ACTIVE", locale: inv.language === "fr" ? "fr" : "en", createdAt: now } });
     tenantId = tenant.id;
     // Never charged: the renewal engine only renews manual subscriptions.
     await tx.subscription.create({ data: {
@@ -212,7 +212,7 @@ export async function acceptInvitation(tx: Prisma.TransactionClient, inv: Custom
     const planCode = SELF_SERVE_PLANS.includes(chosen as never) ? chosen : "SOLO";
     const trialDays = (await tx.platformSetting.findUnique({ where: { id: "singleton" } }))?.trialLengthDays ?? 14;
     const tenant = await tx.tenant.create({ data: {
-      name, slug, planCode, status: "TRIAL", createdAt: now,
+      name, slug, planCode, status: "TRIAL", locale: inv.language === "fr" ? "fr" : "en", createdAt: now,
       trialEndsAt: new Date(now.getTime() + (planHasFreeTrial(planCode) ? trialDays * 86_400_000 : 0)),
     } });
     tenantId = tenant.id;

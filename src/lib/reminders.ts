@@ -61,7 +61,7 @@ export async function runReminderPass(opts: { now?: Date; limit?: number } = {})
     },
     include: {
       recipients: true,
-      createdBy: { select: { email: true, firstName: true, lastName: true } },
+      createdBy: { select: { email: true, firstName: true, lastName: true, locale: true } },
       tenant: { select: { notificationSettings: true } },
     },
     orderBy: { createdAt: "asc" },

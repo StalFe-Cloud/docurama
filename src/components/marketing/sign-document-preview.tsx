@@ -23,6 +23,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { fieldLabel } from "@/lib/field-kinds";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
+import type { Vars } from "@/lib/locale";
+
+type Tr = (text: string, vars?: Vars) => string;
 
 export type SignDocument = { filename: string; pages: number; sha256: string };
 
@@ -43,14 +47,14 @@ export interface PreviewField {
 
 /** What a holder shows: short enough to fit a small box. A date shows the
  * day it will be stamped with; the tooltip says what is asked. */
-function holderLabel(f: PreviewField, isMine: boolean, signingDate?: string): string {
+function holderLabel(tr: Tr, f: PreviewField, isMine: boolean, signingDate?: string): string {
   if (f.type === "checkbox" && f.value) return f.value === "Yes" ? "☑" : "☐";
   if (f.value) return f.value;
   if (!isMine) return f.label || f.type;
   switch (f.type) {
-    case "signature": return "✍️ Sign here";
-    case "initials": return "Initial here";
-    case "date": return signingDate ? `📅 ${signingDate}` : "📅 Date";
+    case "signature": return `✍️ ${tr("Sign here")}`;
+    case "initials": return tr("Initial here");
+    case "date": return signingDate ? `📅 ${signingDate}` : `📅 ${tr("Date")}`;
     case "checkbox": return "☐";
     default: return fieldLabel(f);
   }
@@ -71,17 +75,17 @@ function holderFontSize(label: string): string {
 }
 
 /** The tooltip: what this holder asks of its signer. */
-function holderHint(f: PreviewField, isMine: boolean): string {
-  if (!isMine) return `Assigned to ${f.recipientName}`;
+function holderHint(tr: Tr, f: PreviewField, isMine: boolean): string {
+  if (!isMine) return tr("Assigned to {name}", { name: f.recipientName });
   if (f.value) return `${fieldLabel(f)}: ${f.value}`;
   switch (f.type) {
-    case "signature": return "Your signature goes here: adopt it below";
-    case "initials": return "Your initials go here, from your name below";
-    case "date": return "Filled in automatically with the date you sign";
+    case "signature": return tr("Your signature goes here: adopt it below");
+    case "initials": return tr("Your initials go here, from your name below");
+    case "date": return tr("Filled in automatically with the date you sign");
     case "select":
-    case "radio": return `${fieldLabel(f)}: choose below`;
-    case "checkbox": return `${fieldLabel(f)}: tick below`;
-    default: return `${fieldLabel(f)}: fill in below`;
+    case "radio": return tr("{label}: choose below", { label: fieldLabel(f) });
+    case "checkbox": return tr("{label}: tick below", { label: fieldLabel(f) });
+    default: return tr("{label}: fill in below", { label: fieldLabel(f) });
   }
 }
 
@@ -101,6 +105,7 @@ export function SignDocumentPreview({
   signingDate?: string;
   onFieldClick?: (field: PreviewField) => void;
 }) {
+  const { tr } = useI18n();
   const [page, setPage] = useState(1);
   // Derived lifecycle, no effects: a page is "loading" until the <img> for
   // exactly that page reports onLoad (key={page} forces a fresh element per
@@ -135,14 +140,14 @@ export function SignDocumentPreview({
       <CardContent className="space-y-3 p-4 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
-            <FileText className="h-3.5 w-3.5" aria-hidden /> Document preview
+            <FileText className="h-3.5 w-3.5" aria-hidden /> {tr("Document preview")}
           </p>
           <p className="truncate text-xs text-muted-foreground" title={doc.filename}>{doc.filename}</p>
         </div>
 
         <div
           role="region"
-          aria-label={`Document preview, page ${page} of ${doc.pages}. Use left and right arrow keys to flip pages.`}
+          aria-label={tr("Document preview, page {page} of {pages}. Use left and right arrow keys to flip pages.", { page, pages: doc.pages })}
           tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
@@ -170,7 +175,7 @@ export function SignDocumentPreview({
               <div className="absolute inset-0 pointer-events-none">
                 {(fields || []).filter((f) => f.pageNumber === page).map((f) => {
                   const isMine = !currentRecipientEmail || f.recipientEmail.toLowerCase() === currentRecipientEmail.toLowerCase();
-                  const label = holderLabel(f, isMine, signingDate);
+                  const label = holderLabel(tr, f, isMine, signingDate);
                   return (
                     <div
                       key={f.id}
@@ -189,8 +194,8 @@ export function SignDocumentPreview({
                           ? "border-blue-600 bg-blue-500/25 text-blue-700 font-semibold ring-2 ring-blue-400/50 hover:bg-blue-500/35"
                           : "border-slate-400 bg-slate-200/40 text-slate-500 opacity-60"
                       )}
-                      title={holderHint(f, isMine)}
-                      aria-label={holderHint(f, isMine)}
+                      title={holderHint(tr, f, isMine)}
+                      aria-label={holderHint(tr, f, isMine)}
                     >
                       {isMine && f.type === "date" && !f.value ? (
                         // Too narrow for the date even at 8px: the icon alone.
@@ -211,7 +216,7 @@ export function SignDocumentPreview({
           {state === "loading" && (
             <div className="absolute inset-0 flex min-h-64 items-center justify-center" aria-live="polite">
               <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Rendering page {page}…
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> {tr("Rendering page {page}…", { page })}
               </span>
             </div>
           )}
@@ -219,8 +224,7 @@ export function SignDocumentPreview({
           {state === "error" && (
             <div className="flex min-h-64 items-center justify-center p-6" role="alert">
               <p className="max-w-sm text-center text-sm text-muted-foreground">
-                This page could not be rendered. You can still review the document details above and
-                sign — the file integrity is independently verified by its SHA-256 digest.
+                {tr("This page could not be rendered. You can still review the document details above and sign: the file integrity is independently verified by its SHA-256 digest.")}
               </p>
             </div>
           )}
@@ -230,21 +234,21 @@ export function SignDocumentPreview({
           <Button
             variant="outline" size="sm"
             data-testid="doc-preview-prev"
-            aria-label="Previous page"
+            aria-label={tr("Previous page")}
             onClick={() => go(-1)} disabled={page <= 1}
           >
-            <ChevronLeft className="h-4 w-4" aria-hidden /> Previous
+            <ChevronLeft className="h-4 w-4" aria-hidden /> {tr("Previous")}
           </Button>
           <p data-testid="doc-preview-page" className="font-mono text-xs text-muted-foreground">
-            Page {page} of {doc.pages}
+            {tr("Page {page} of {pages}", { page, pages: doc.pages })}
           </p>
           <Button
             variant="outline" size="sm"
             data-testid="doc-preview-next"
-            aria-label="Next page"
+            aria-label={tr("Next page")}
             onClick={() => go(1)} disabled={page >= doc.pages}
           >
-            Next <ChevronRight className="h-4 w-4" aria-hidden />
+            {tr("Next")} <ChevronRight className="h-4 w-4" aria-hidden />
           </Button>
         </div>
       </CardContent>

@@ -1,0 +1,10 @@
+{
+ "your organisation deletes them": "leur suppression par votre organisation",
+ "Signed document": "Document signé",
+ "Attached: {file}, {name} ({size})": "Pièce jointe : {file}, {name} ({size})",
+ "Not attached (too large for email): the signed document and the signature certificate. Use the download link instead.": "Non joints (trop volumineux pour un e-mail) : le document signé et le certificat de signature. Utilisez le lien de téléchargement.",
+ "Not attached (too large for email): {file}. Use the download link instead.": "Non joint (trop volumineux pour un e-mail) : {file}. Utilisez le lien de téléchargement.",
+ "The signature certificate is the last page of the signed document.": "Le certificat de signature est la dernière page du document signé.",
+ "The files are no longer attached: they were deleted from Docurama under the sender's retention policy. The verification code still proves the signatures.": "Les fichiers ne sont plus joints : ils ont été supprimés de Docurama selon la politique de conservation de l'expéditeur. Le code de vérification prouve toujours les signatures.",
+ "The files could not be attached to this email. Use the download link.": "Les fichiers n'ont pas pu être joints à cet e-mail. Utilisez le lien de téléchargement."
+}

@@ -11,6 +11,7 @@ import "@fontsource/caveat/400.css";
 import "@fontsource/caveat/600.css";
 import "@fontsource/dancing-script/500.css";
 import "@fontsource/great-vibes/400.css";
+import { requestLocale } from "@/lib/locale-server";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -47,18 +48,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The first paint is already in the visitor's language (cookie, then browser).
+  const locale = await requestLocale();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <I18nProvider>
+          <I18nProvider initialLocale={locale}>
             {children}
             <Toaster position="bottom-right" richColors closeButton />
           </I18nProvider>

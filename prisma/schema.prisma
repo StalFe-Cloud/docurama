@@ -20,6 +20,7 @@ model User {
   totpEnabled  Boolean   @default(false)
   lastActiveAt DateTime?
   createdAt    DateTime  @default(now())
+  locale       String    @default("en") // en | fr: the portal and emails to this person (src/lib/locale.ts)
   signatureName String?
   signatureStyle String? @default("signature-font-caveat")
 
@@ -213,6 +214,7 @@ model Tenant {
   slug            String    @unique
   planCode        String    @default("STARTER") // STARTER | BUSINESS | ENTERPRISE
   status          String    @default("TRIAL") // ACTIVE | TRIAL | SUSPENDED
+  locale          String    @default("en") // en | fr: the default language of documents sent from this workspace
   suspendedReason String?
   billingEmail    String?
   storageUsedMb   Int       @default(0)
@@ -262,6 +264,8 @@ model Envelope {
   // SQLite has no `mode: "insensitive"`, and once the French catalogue lands a
   // plain LOWER() still would not match "resiliation" against "résiliation".
   titleLower        String    @default("")
+  // en | fr: the signing page, emails to recipients and the certificate (the sender chooses; workspace default)
+  locale            String    @default("en")
   tenantId          String
   createdById       String
   documentId        String?   // the signed artefact; null while an envelope is a DRAFT
@@ -347,6 +351,7 @@ model Recipient {
   status      String    @default("PENDING")
   order       Int       @default(1)
   step        Int       @default(1) // signing step (src/lib/routing.ts); CC recipients are outside the route
+  locale      String?   // en | fr when the recipient switched language on the signing page; else the envelope's
   invitedAt   DateTime? // when their turn started and the invitation was queued
   authMethod  String    @default("EMAIL") // EMAIL (= private link only) | EMAIL_OTP | SMS_OTP | EMAIL_AND_SMS_OTP
   signedAt    DateTime?

@@ -66,6 +66,18 @@ export function middleware(req: NextRequest) {
   }
   const { pathname, search } = req.nextUrl;
 
+  // ?lang=fr or ?lang=en (links, emails, the switcher on static pages): remember
+  // it in the language cookie and reload without it, so the server renders the
+  // page in that language from the first paint (src/lib/locale.ts).
+  const lang = req.nextUrl.searchParams.get("lang")?.toLowerCase();
+  if ((lang === "fr" || lang === "en") && req.method === "GET" && !pathname.startsWith("/api") && !pathname.startsWith("/_next")) {
+    const url = req.nextUrl.clone();
+    url.searchParams.delete("lang");
+    const res = NextResponse.redirect(url, 307);
+    res.cookies.set("NEXT_LOCALE", lang, { path: "/", maxAge: 31_536_000, sameSite: "lax" });
+    return res;
+  }
+
   // Vanity / legacy auth redirects so /sign-in and /sign-up never 404
   if (pathname === "/sign-in" || pathname === "/signin") {
     const url = req.nextUrl.clone();

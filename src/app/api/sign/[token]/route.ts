@@ -14,6 +14,7 @@ import { processOutbox } from "@/lib/mail";
 import { mailDate, queueCompletion, queueNotNeeded, queueSenderAlert, queueTurn, releaseCompletionMail } from "@/lib/notify";
 import { advance, awaiting, canAct, parseStepRules, routeProgress, type RouteRecipient, type StepRules } from "@/lib/routing";
 import { SwapError, announceTurn, swapRecipient } from "@/lib/route-send";
+import { isLocale } from "@/lib/locale";
 import { datesOnCompletion, datesOnEnd } from "@/lib/lifecycle";
 import { checkFieldEntry, fieldLabel, isEnteredField } from "@/lib/field-kinds";
 import { serializableTransaction } from "@/lib/transaction";
@@ -100,7 +101,7 @@ async function loadRecipient(tx: Prisma.TransactionClient, token: string) {
     include: { envelope: { include: {
       recipients: true,
       document: { select: { sha256: true } },
-      createdBy: { select: { email: true, firstName: true, lastName: true } },
+      createdBy: { select: { email: true, firstName: true, lastName: true, locale: true } },
       tenant: { select: { status: true, esignPrefs: { select: { requireReauth: true, part11Mode: true, allowDelegation: true } } } },
     } } },
   });
@@ -236,7 +237,7 @@ async function announceProgress(tx: Prisma.TransactionClient, envelope: LoadedEn
   } else {
     await queueSenderAlert(tx, envelope, input.alert, {
       origin: input.origin, createdAt: input.at, signerName: input.actor.name, waitingOn: input.route.waitingOn,
-      reason: input.note ? `Note: ${input.note}` : "",
+      reason: input.note ?? "",
     });
   }
   return signerCount;
@@ -318,7 +319,13 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return jsonError("Invalid signing request", 400);
     const body = input as Record<string, unknown>;
     const op = body.op;
-    if (!["view", "sign", "approve", "decline", "delegate", "otp-request", "otp-verify", "verify-as-account"].includes(String(op))) return jsonError("Unknown operation", 400);
+    if (!["view", "sign", "approve", "decline", "delegate", "locale", "otp-request", "otp-verify", "verify-as-account"].includes(String(op))) return jsonError("Unknown operation", 400);
+    // The recipient's language (the switch on the signing page): their emails follow it.
+    if (op === "locale") {
+      if (!isLocale(body.locale)) return jsonError("Unknown language");
+      const updated = await db.recipient.updateMany({ where: { accessToken: token }, data: { locale: body.locale } });
+      return updated.count ? jsonOk({ ok: true, locale: body.locale }) : jsonError("This signing link is not valid.", 404);
+    }
     const actionAt = new Date();
     const origin = requestOrigin(req);
     const rawSession = req.cookies.get(SIGN_SESSION_COOKIE)?.value;

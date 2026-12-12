@@ -16,6 +16,7 @@ import { requestOrigin } from "@/lib/onboarding";
 import { parseSignerAuthMethod } from "@/lib/signing-policy";
 import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
 import { RouteError, dueNow, parseStepRules } from "@/lib/routing";
+import { asLocale, isLocale } from "@/lib/locale";
 import { announceTurn, parseRecipientRole, parseStepRulesInput, planRecipients, resolveRoutingMode } from "@/lib/route-send";
 
 export const dynamic = "force-dynamic";
@@ -291,7 +292,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             const reservation = await reserveEnvelopeAllowance(tenantId!, tx);
             if (!reservation) throw new EnvelopeQuotaError(await envelopeDeniedMessage(tx, tenantId!));
             const fieldsJson = Array.isArray(data.fields) && data.fields.length > 0 ? JSON.stringify(data.fields) : null;
-            const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId!);
+            const locale = isLocale(data.locale) ? data.locale : asLocale((await tx.tenant.findUnique({ where: { id: tenantId! }, select: { locale: true } }))?.locale);
+            const consentSnapshot = await frozenWorkspaceConsent(tx, tenantId!, locale);
             const signingDeadline = await deadlineOnSend(tx, tenantId!, new Date());
             // Signing order (src/lib/route-send.ts): the first step is invited now, later steps in turn.
             const routing = await resolveRoutingMode(tx, tenantId!, data.routing);
@@ -306,7 +308,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             }
             const envelope = await tx.envelope.create({
               data: {
-                routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null,
+                locale, routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null,
                 publicCode: code, title, titleLower: foldForSearch(title), signingDeadline,
                 tenantId: tenantId!, createdById: me.id, documentId,
                 templateId, // evidence chain: which template produced this envelope
@@ -330,7 +332,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             // step, each carrying the person's unique link (/sign/{token}), in the
             // workspace's wording (src/lib/notify.ts).
             const now1 = planned.recipients.filter((r) => r.status === "PENDING");
-            await queueInvitations(tx, { tenantId: tenantId!, publicCode: code, title, message: envelope.message, createdBy: me, signingDeadline },
+            await queueInvitations(tx, { tenantId: tenantId!, publicCode: code, title, message: envelope.message, createdBy: me, signingDeadline, locale },
               now1, { origin });
             const firstActors = now1.filter((r) => r.role !== "CC");
             await announceTurn(tx, tenantId!, { publicCode: code, title }, firstActors[0]?.step ?? 1, firstActors);
@@ -367,7 +369,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           }
           const pending = dueNow(e.recipients, parseStepRules(e.stepRules));
           if (!pending.length) return jsonError("Nobody is waiting to sign or approve right now");
-          const queued = await queueReminders(db, { tenantId: tenantId!, publicCode: e.publicCode, title: e.title, createdBy: me, signingDeadline: e.signingDeadline }, pending, { origin: requestOrigin(req) });
+          const queued = await queueReminders(db, { tenantId: tenantId!, publicCode: e.publicCode, title: e.title, createdBy: me, signingDeadline: e.signingDeadline, locale: e.locale }, pending, { origin: requestOrigin(req) });
           await db.envelope.update({ where: { id }, data: { lastRemindedAt: new Date(), reminderCount: { increment: 1 } } });
           await db.envelopeEvent.create({ data: { envelopeId: id, actor, action: "REMINDED", detail: `${queued} reminder email(s) queued` } });
           void dispatchEnvelopeEvent(tenantId!, "reminder.sent", { code: e.publicCode, title: e.title, status: e.status }).catch(() => undefined);

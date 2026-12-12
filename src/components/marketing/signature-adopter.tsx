@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Eraser, ImageUp, PenLine, Sparkles, Type } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
 
 export const SIGNATURE_FONTS = [
   { key: "caveat", label: "Caveat", cls: "signature-font-caveat" },
@@ -56,6 +57,7 @@ function exportInk(source: HTMLCanvasElement): string | null {
 }
 
 function DrawPad({ onChange }: { onChange: (image: string | null) => void }) {
+  const { tr } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const drawing = useRef(false);
   const last = useRef<{ x: number; y: number } | null>(null);
@@ -119,18 +121,18 @@ function DrawPad({ onChange }: { onChange: (image: string | null) => void }) {
         <canvas
           ref={canvasRef} data-testid="signature-pad"
           className="h-40 w-full cursor-crosshair touch-none rounded-xl"
-          aria-label="Signature drawing area. Draw with a mouse, finger or pen, or choose Type to type your signature instead."
+          aria-label={tr("Signature drawing area. Draw with a mouse, finger or pen, or choose Type to type your signature instead.")}
           onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
         />
         {empty && (
           <span className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-sm text-muted-foreground">
-            Draw your signature here
+            {tr("Draw your signature here")}
           </span>
         )}
         <span className="pointer-events-none absolute inset-x-6 bottom-8 border-b border-muted-foreground/30" aria-hidden />
       </div>
       <button type="button" onClick={clear} className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-        <Eraser className="h-3.5 w-3.5" aria-hidden /> Clear
+        <Eraser className="h-3.5 w-3.5" aria-hidden /> {tr("Clear")}
       </button>
     </div>
   );
@@ -183,27 +185,28 @@ export function SignatureAdopter({
   save: boolean;
   onSave: (v: boolean) => void;
 }) {
+  const { tr } = useI18n();
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploaded, setUploaded] = useState<string | null>(null);
   const [drawn, setDrawn] = useState<string | null>(null);
   const tabs: { key: AdoptMethod; label: string; icon: typeof Type }[] = [
-    ...(saved ? [{ key: "saved" as const, label: "Saved", icon: Sparkles }] : []),
-    { key: "type", label: "Type", icon: Type },
-    { key: "draw", label: "Draw", icon: PenLine },
-    { key: "upload", label: "Upload", icon: ImageUp },
+    ...(saved ? [{ key: "saved" as const, label: tr("Saved"), icon: Sparkles }] : []),
+    { key: "type", label: tr("Type"), icon: Type },
+    { key: "draw", label: tr("Draw"), icon: PenLine },
+    { key: "upload", label: tr("Upload"), icon: ImageUp },
   ];
 
   const pick = useCallback((method: AdoptMethod) => {
     onAdoption({ method, image: method === "draw" ? drawn : method === "upload" ? uploaded : null });
   }, [drawn, uploaded, onAdoption]);
 
-  const displayName = name.trim() || "Your name";
+  const displayName = name.trim() || tr("Your name");
   const savedFont = SIGNATURE_FONTS.find((f) => f.key === saved?.font) ?? SIGNATURE_FONTS[0];
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium">Your signature</p>
+        <p className="text-sm font-medium">{tr("Your signature")}</p>
         <div className="flex gap-1 rounded-lg bg-muted p-1" role="tablist" aria-label="How to adopt your signature">
           {tabs.map((t) => (
             <button
@@ -224,13 +227,13 @@ export function SignatureAdopter({
       {adoption.method === "saved" && saved && (
         <div className="flex h-28 items-center justify-center rounded-xl border-2 border-primary bg-card p-3">
           {saved.method === "image"
-            ? <img src={saved.value} alt="Your saved signature" className="max-h-full max-w-full object-contain" />
+            ? <img src={saved.value} alt={tr("Your saved signature")} className="max-h-full max-w-full object-contain" />
             : <span className={cn("truncate text-4xl", savedFont.cls)}>{displayName}</span>}
         </div>
       )}
 
       {adoption.method === "type" && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Signature style">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" role="radiogroup" aria-label={tr("Signature style")}>
           {SIGNATURE_FONTS.map((f) => (
             <button
               key={f.key} type="button" role="radio" aria-checked={font === f.key}
@@ -256,11 +259,11 @@ export function SignatureAdopter({
         <div className="space-y-2">
           <label className="flex h-28 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed bg-card p-3 text-center focus-within:ring-2 focus-within:ring-ring">
             {uploaded
-              ? <img src={uploaded} alt="Your uploaded signature" className="max-h-full max-w-full object-contain" />
+              ? <img src={uploaded} alt={tr("Your uploaded signature")} className="max-h-full max-w-full object-contain" />
               : <>
                   <ImageUp className="h-5 w-5 text-muted-foreground" aria-hidden />
-                  <span className="text-sm font-medium">Choose a photo or scan of your signature</span>
-                  <span className="text-xs text-muted-foreground">PNG or JPEG. The paper background is removed on this device.</span>
+                  <span className="text-sm font-medium">{tr("Choose a photo or scan of your signature")}</span>
+                  <span className="text-xs text-muted-foreground">{tr("PNG or JPEG. The paper background is removed on this device.")}</span>
                 </>}
             <input
               type="file" accept="image/png,image/jpeg" className="sr-only" data-testid="signature-upload"
@@ -274,7 +277,7 @@ export function SignatureAdopter({
                   setUploaded(image);
                   onAdoption({ method: "upload", image });
                 } catch (err) {
-                  setUploadError(err instanceof Error ? err.message : "This image could not be used.");
+                  setUploadError(tr(err instanceof Error ? err.message : "This image could not be used."));
                 }
               }}
             />
@@ -286,7 +289,7 @@ export function SignatureAdopter({
       {signedIn && adoption.method !== "saved" && (
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" checked={save} onChange={(e) => onSave(e.target.checked)} className="h-3.5 w-3.5 accent-primary" />
-          Save this signature to my Docurama account for next time
+          {tr("Save this signature to my Docurama account for next time")}
         </label>
       )}
     </div>

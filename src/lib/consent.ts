@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { canonicalJson } from "@/lib/canonical-json";
-import { DEFAULT_CONSENT_TEXT } from "@/lib/esign";
+import { DEFAULT_CONSENT_TEXT, DEFAULT_CONSENT_TEXT_FR } from "@/lib/esign";
 
 export type ConsentTerms = { schema: 1; text: string; version: string; digest: string };
 export type ConsentPreferences = { consentText: string | null; consentVersion: string };
@@ -23,13 +23,13 @@ function checkedVersion(version: unknown): string {
 function digest(text: string, version: string): string {
   return createHash("sha256").update(canonicalJson({ purpose: "DOCURAMA_CONSENT_V1", text, version }), "utf8").digest("hex");
 }
-export function resolveConsentTerms(preferences: ConsentPreferences | null = null): ConsentTerms {
-  const text = checkedText(preferences?.consentText ?? DEFAULT_CONSENT_TEXT);
+export function resolveConsentTerms(preferences: ConsentPreferences | null = null, locale: "en" | "fr" = "en"): ConsentTerms {
+  const text = checkedText(preferences?.consentText ?? (locale === "fr" ? DEFAULT_CONSENT_TEXT_FR : DEFAULT_CONSENT_TEXT));
   const version = checkedVersion(preferences ? preferences.consentVersion : "v1.0");
   return { schema: 1, text, version, digest: digest(text, version) };
 }
-export function freezeConsentTerms(preferences: ConsentPreferences | null = null): string {
-  return JSON.stringify(resolveConsentTerms(preferences));
+export function freezeConsentTerms(preferences: ConsentPreferences | null = null, locale: "en" | "fr" = "en"): string {
+  return JSON.stringify(resolveConsentTerms(preferences, locale));
 }
 export function readConsentSnapshot(raw: string | null | undefined): ConsentTerms {
   if (!raw || Buffer.byteLength(raw, "utf8") > 32 * 1024) fail("Historical consent terms are unavailable. Contact the sender to review and reissue this document.");

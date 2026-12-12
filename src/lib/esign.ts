@@ -86,6 +86,11 @@ export const DEFAULT_CONSENT_TEXT =
   "By electronically signing this document, I confirm that I have reviewed it and consent to sign electronically. " +
   "My typed name and signing activity will be recorded with the document's completion evidence.";
 
+/** The default terms for documents sent in French (a workspace's own wording is kept as written). */
+export const DEFAULT_CONSENT_TEXT_FR =
+  "En signant électroniquement ce document, je confirme l'avoir relu et j'accepte de le signer électroniquement. " +
+  "Mon nom saisi et mes actions de signature seront enregistrés avec la preuve de finalisation du document.";
+
 export const SIGNATURE_MANIFESTATION_FIELDS = [
   { field: "Printed name", example: "Alexandra Fischer", regulation: "21 CFR §11.50(a)(1)" },
   { field: "Date & time (UTC)", example: "2026-09-14 16:42:07 UTC", regulation: "21 CFR §11.50(a)(2)" },

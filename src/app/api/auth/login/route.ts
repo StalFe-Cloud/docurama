@@ -2,6 +2,7 @@ import { requestClientIp } from "@/lib/request-metadata";
 import { NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { allowLoginAttempt, noteLoginSuccess } from "@/lib/login-throttle";
+import { localeCookieHeader } from "@/lib/locale";
 import { db } from "@/lib/db";
 import { SESSION_COOKIE, hashPasswordAsync, passwordNeedsUpgrade, verifyPasswordAsync, recordAudit, sessionCookieAttributes } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/serializers";
@@ -185,6 +186,8 @@ async function handlePost(req: NextRequest) {
     "set-cookie",
     `${SESSION_COOKIE}=${session.id}; ${sessionCookieAttributes(req)}`,
   );
+  // An account set to French opens in French on any device (src/lib/locale.ts).
+  if (user.locale === "fr") res.headers.append("set-cookie", localeCookieHeader("fr"));
   return res;
 }
 

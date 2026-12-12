@@ -18,6 +18,7 @@ import { deleteDocumentFile, deleteSealedPdf, isValidDocId } from "@/lib/documen
 import { mailDate, queueEnvelopeEmails, queueReminders, senderName } from "@/lib/notify";
 import { queueEnvelopeEvent } from "@/lib/webhooks";
 import { dueNow, parseStepRules } from "@/lib/routing";
+import { asLocale } from "@/lib/locale";
 import {
   ADOPTION_GRACE_DAYS, CODES_DAYS, DAY_MS, FILES_WARNING_DAYS, MAIL_BODY_DAYS, MAIL_WAIT_MAX_DAYS, SHORTENING_GRACE_DAYS,
   RETENTION_DEFAULTS, UNTIL_DELETED, completedDates, endedDates, normalisePrefs, notBefore, signingDeadlineFor, type RetentionPrefs,
@@ -173,7 +174,7 @@ async function expireEnvelope(envelopeId: string, now: Date, origin: string): Pr
   return db.$transaction(async (tx) => {
     const e = await tx.envelope.findUnique({
       where: { id: envelopeId },
-      include: { createdBy: { select: { email: true, firstName: true, lastName: true } } },
+      include: { createdBy: { select: { email: true, firstName: true, lastName: true, locale: true } } },
     });
     if (!e || !ACTIVE.includes(e.status) || !e.signingDeadline || e.signingDeadline > now) return false;
     const dates = await datesOnEnd(tx, e.tenantId, now);
@@ -187,7 +188,7 @@ async function expireEnvelope(envelopeId: string, now: Date, origin: string): Pr
     await queueEnvelopeEmails(tx, {
       tenantId: e.tenantId, origin, createdAt: now,
       emails: [{
-        kind: "expired", to: e.createdBy.email, link: `${origin}/documents?code=${encodeURIComponent(e.publicCode)}`,
+        kind: "expired", to: e.createdBy.email, link: `${origin}/documents?code=${encodeURIComponent(e.publicCode)}`, locale: asLocale(e.createdBy.locale),
         vars: { "recipient.name": senderName(e.createdBy), "recipient.email": e.createdBy.email, "document.title": e.title, "document.code": e.publicCode },
       }],
     });
@@ -236,7 +237,7 @@ export async function runLifecyclePass(opts: { now?: Date; limit?: number; origi
   // 1. Deadline reminders, 3 days and 1 day before, to the people whose turn it is.
   const soon = await db.envelope.findMany({
     where: { status: { in: ACTIVE }, signingDeadline: { gt: now, lte: new Date(now.getTime() + 3 * DAY_MS) }, deadlineReminders: { lt: 2 } },
-    include: { recipients: true, createdBy: { select: { email: true, firstName: true, lastName: true } } },
+    include: { recipients: true, createdBy: { select: { email: true, firstName: true, lastName: true, locale: true } } },
     take: limit,
   });
   for (const e of soon) {
@@ -263,7 +264,7 @@ export async function runLifecyclePass(opts: { now?: Date; limit?: number; origi
   // 3. Warn the sender 2 days before files go, when the period was 30 days or more.
   const warn = await db.envelope.findMany({
     where: { filesDeletedAt: null, filesWarnedAt: null, status: "COMPLETED", filesDeleteAt: { gt: now, lte: new Date(now.getTime() + FILES_WARNING_DAYS * DAY_MS) } },
-    include: { createdBy: { select: { email: true, firstName: true, lastName: true } } },
+    include: { createdBy: { select: { email: true, firstName: true, lastName: true, locale: true } } },
     take: limit,
   });
   for (const e of warn) {
@@ -273,9 +274,9 @@ export async function runLifecyclePass(opts: { now?: Date; limit?: number; origi
     await queueEnvelopeEmails(db, {
       tenantId: e.tenantId, origin, createdAt: now,
       emails: [{
-        kind: "files", to: e.createdBy.email, link: `${origin}/documents?code=${encodeURIComponent(e.publicCode)}`,
+        kind: "files", to: e.createdBy.email, link: `${origin}/documents?code=${encodeURIComponent(e.publicCode)}`, locale: asLocale(e.createdBy.locale),
         vars: { "recipient.name": senderName(e.createdBy), "recipient.email": e.createdBy.email, "document.title": e.title,
-          "document.code": e.publicCode, "files.until": mailDate(e.filesDeleteAt!) },
+          "document.code": e.publicCode, "files.until": mailDate(e.filesDeleteAt!, asLocale(e.createdBy.locale)) },
       }],
     });
     out.filesWarned++;
