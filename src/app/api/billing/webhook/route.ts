@@ -90,7 +90,9 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<boolean
         return false;
       }
       // A completed checkout can still be awaiting an asynchronous payment.
-      if (session.payment_status !== "paid") return true;
+      // "no_payment_required" is a card coupon's free start (a trialing subscription).
+      const freeStart = session.payment_status === "no_payment_required";
+      if (session.payment_status !== "paid" && !freeStart) return true;
       const tenantId = session.client_reference_id ?? session.metadata?.tenantId ?? null;
       const planCode = session.metadata?.planCode ?? null;
       const termMonths = Number(session.metadata?.termMonths ?? 1);
@@ -101,7 +103,10 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<boolean
       if (recorded.status !== "PAID") {
         const providerSubscription = await stripe.subscriptions.retrieve(subscriptionRef);
         if (providerSubscription.status === "canceled") return true;
+        // Nothing paid and no trial: nothing to activate.
+        if (freeStart && providerSubscription.status !== "trialing") return true;
         await activateSubscription({
+          trial: freeStart,
           tenantId,
           planCode,
           termMonths: [1, 3, 6, 12].includes(termMonths) ? termMonths : 1,

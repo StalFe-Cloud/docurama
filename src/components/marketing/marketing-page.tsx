@@ -16,7 +16,7 @@
  * on its own /developers page.
  */
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight, BadgeCheck, BellRing, FileSignature, FileCheck2, Fingerprint,
@@ -158,6 +158,18 @@ export function MarketingPage() {
   // The hero is a clickable product; the replay movie stays one click away.
   const [heroMode, setHeroMode] = useState<"try" | "watch">("try");
   const { t, locale } = useI18n();
+  // ?code= free-month coupon (src/lib/promo.ts): a banner above the plans, and the code on every plan link.
+  const [promo, setPromo] = useState<Promo | null>(null);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("code")?.trim().toUpperCase();
+    if (!code) return;
+    fetch(`/api/billing/promo?code=${encodeURIComponent(code)}`)
+      .then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as { promo?: Promo };
+        if (res.ok && body.promo) setPromo(body.promo);
+      })
+      .catch(() => undefined);
+  }, []);
 
   return (
     <div className="min-h-screen bg-background">
@@ -457,6 +469,17 @@ export function MarketingPage() {
             Enterprise is priced to your contract. Prices exclude VAT.
           </p>
 
+          {promo && (
+            <p className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-primary/40 bg-primary-soft/40 px-4 py-3 text-sm" role="status" data-testid="pricing-promo">
+              <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+              <span>
+                <span className="font-semibold">{promo.label}</span>: {promo.freeMonths} free month{promo.freeMonths > 1 ? "s" : ""} on {promo.planNames}
+                {promo.cardRequired ? ". Add your card at checkout; nothing is charged until the free period ends." : ", no card needed."}
+                {" "}Code <span className="font-mono">{promo.code}</span> is applied when you sign up below.
+              </span>
+            </p>
+          )}
+
           {/* Promotional billing-term switch */}
           <div className="mt-8">
             <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border bg-card p-1" role="tablist" aria-label="Billing term">
@@ -493,7 +516,7 @@ export function MarketingPage() {
 
           <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             {PLAN_ORDER.map((code) => (
-              <PricingCard key={code} code={code} term={termChoice} />
+              <PricingCard key={code} code={code} term={termChoice} promo={promo} />
             ))}
           </div>
           <p className="mt-6 text-xs text-muted-foreground">
@@ -613,7 +636,10 @@ export function MarketingPage() {
 // buyers to a badge, each card shows what the plan helps them achieve —
 // outcome bullets plus a "best for" line — so customers self-select.
 
-function PricingCard({ code, term }: { code: string; term: BillingTerm }) {
+type Promo = { code: string; label: string; freeMonths: number; cardRequired: boolean; plans: string[] | "ALL"; planNames: string };
+
+function PricingCard({ code, term, promo = null }: { code: string; term: BillingTerm; promo?: Promo | null }) {
+  const promoHere = promo && (promo.plans === "ALL" || promo.plans.includes(code)) ? promo : null;
   const p = PLAN_CATALOG[code as keyof typeof PLAN_CATALOG];
   if (!p) return null;
   if (p.custom) return <CustomPricingCard code={code} />;
@@ -669,7 +695,9 @@ function PricingCard({ code, term }: { code: string; term: BillingTerm }) {
       </div>
 
       <Button className="mt-5 w-full" variant="outline" asChild>
-        <Link href={`/welcome?plan=${p.code}`}>{planHasFreeTrial(p.code) ? "Start free trial" : `Get ${p.name}`}</Link>
+        <Link href={`/welcome?plan=${p.code}${promoHere ? `&code=${encodeURIComponent(promoHere.code)}` : ""}`}>
+          {promoHere ? `Start ${promoHere.freeMonths} free month${promoHere.freeMonths > 1 ? "s" : ""}` : planHasFreeTrial(p.code) ? "Start free trial" : `Get ${p.name}`}
+        </Link>
       </Button>
     </div>
   );

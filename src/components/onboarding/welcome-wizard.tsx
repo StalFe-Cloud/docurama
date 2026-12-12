@@ -28,6 +28,10 @@ import { PortalProviders } from "@/components/portal/providers";
 import { SELF_SERVE_PLANS, planDef, planEnvelopeLabel, planGuide, planHasFreeTrial } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 import { TURNSTILE_ENABLED, TurnstileField } from "@/components/ui/turnstile-field";
+import { Gift } from "lucide-react";
+
+/** A ?code= coupon as the signup page shows it (GET /api/billing/promo). */
+type PromoInfo = { code: string; label: string; freeMonths: number; cardRequired: boolean; planNames: string } | { error: string; code: string };
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -93,6 +97,8 @@ function Wizard() {
   // consumed once by the signup payload, no re-render needed.
   const planRef = useRef<string | null>(null);
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
+  // ?code= free-month coupon: checked once, then sent with the signup.
+  const [promo, setPromo] = useState<PromoInfo | null>(null);
 
   const stateQ = useQuery({
     queryKey: ["onboarding"],
@@ -115,6 +121,14 @@ function Wizard() {
     const plan = params.get("plan");
     if (plan && SELF_SERVE_PLANS.includes(plan.toUpperCase() as never)) {
       planRef.current = plan.toUpperCase();
+    }
+    const code = params.get("code")?.trim().toUpperCase();
+    if (code) {
+      const q = new URLSearchParams({ code, ...(planRef.current ? { plan: planRef.current } : {}) });
+      fetch(`/api/billing/promo?${q}`).then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as { promo?: Exclude<PromoInfo, { error: string }>; error?: string };
+        setPromo(res.ok && body.promo ? body.promo : { code, error: body.error ?? "This code is not valid" });
+      }).catch(() => setPromo({ code, error: "The code could not be checked" }));
     }
 
     if (invite) {
@@ -315,6 +329,7 @@ function Wizard() {
                 invite={inviteInfo}
                 inviteTokenRef={inviteTokenRef}
                 planRef={planRef}
+                promo={promo}
                 onDone={() => advance("verify")}
               />
             )}
@@ -369,7 +384,7 @@ function StepPanel({ title, description, children }: { title: string; descriptio
 
 // ─── Step 1: account (unauthenticated only) ───────────────────────────────────
 
-function AccountStep({ invite, inviteTokenRef, planRef, onDone }: { invite: InviteInfo | null; inviteTokenRef: React.RefObject<string | null>; planRef: React.RefObject<string | null>; onDone: () => void }) {
+function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invite: InviteInfo | null; inviteTokenRef: React.RefObject<string | null>; planRef: React.RefObject<string | null>; promo: PromoInfo | null; onDone: () => void }) {
   const qc = useQueryClient();
   const viaInvite = invite?.status === "PENDING";
   const [form, setForm] = useState({
@@ -462,6 +477,8 @@ function AccountStep({ invite, inviteTokenRef, planRef, onDone }: { invite: Invi
       // ?plan= prefill from the pricing page (SOLO). Ignored when joining
       // via invitation or corporate domain — the existing workspace wins.
       ...(!viaInvite && !corporateDomain?.autoJoin && planRef.current ? { planCode: planRef.current } : {}),
+      // A valid coupon goes with a new workspace (src/lib/promo.ts).
+      ...(!viaInvite && !corporateDomain?.autoJoin && promo && !("error" in promo) ? { promoCode: promo.code } : {}),
     });
   };
 
@@ -482,6 +499,22 @@ function AccountStep({ invite, inviteTokenRef, planRef, onDone }: { invite: Invi
           : "You'll be the owner of a new organization. Solo comes with a 14-day free trial, no credit card required; Starter and Business are activated at checkout before your first envelope."
       }
     >
+      {promo && !viaInvite && !corporateDomain?.autoJoin && (
+        "error" in promo ? (
+          <p className="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="status" data-testid="promo-error">
+            Code <span className="font-mono">{promo.code}</span>: {promo.error}. You can still sign up without it.
+          </p>
+        ) : (
+          <p className="mb-4 flex items-start gap-2 rounded-lg border border-primary/40 bg-primary-soft/40 px-3 py-2 text-sm" role="status" data-testid="promo-banner">
+            <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+            <span>
+              <span className="font-medium">{promo.label}</span>: {promo.freeMonths} free month{promo.freeMonths > 1 ? "s" : ""} on {promo.planNames}
+              {promo.cardRequired ? " · add your card at checkout, nothing is charged until the free period ends" : " · no card needed"}
+              {" "}(code <span className="font-mono">{promo.code}</span>).
+            </span>
+          </p>
+        )
+      )}
       <form onSubmit={submit} className="space-y-4" noValidate>
         {/* Honeypot: invisible to humans, irresistible to bots. */}
         <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">

@@ -48,6 +48,7 @@ const STATUS_STYLES: Record<string, string> = {
   DELIVERED: "bg-info-soft text-info",
   WAITING: "bg-muted text-muted-foreground",
   SKIPPED: "bg-muted text-muted-foreground",
+  ENDED: "bg-muted text-muted-foreground",
   NOT_SEALED: "bg-warning-soft text-warning",
   NOT_FOUND: "bg-muted text-muted-foreground",
   // tenant / user / sub
@@ -107,6 +108,7 @@ const STATUS_LABELS: Record<string, string> = {
   DELIVERED: "Opened",
   WAITING: "Waiting for their turn",
   SKIPPED: "Not needed",
+  ENDED: "Ended",
   NOT_SEALED: "Not sealed",
   NOT_FOUND: "Not found",
   JOIN_REQUESTED: "Join requested",

@@ -1,0 +1,222 @@
+"use client";
+
+/**
+ * Admin > Billing > Coupons: free-month codes (rules in src/lib/promo.ts).
+ * Each code gives 1 to 3 free months on all plans or chosen ones, either with
+ * the card taken at checkout (nothing charged until the free months end) or
+ * with no card at all (the plan runs as a trial). Share it as a link
+ * (/welcome?code=…) or a QR code; switch it off at any time (workspaces that
+ * used it keep their free period).
+ */
+
+import { useEffect, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import QRCode from "qrcode";
+import { toast } from "sonner";
+import { Copy, Gift, Plus, QrCode } from "lucide-react";
+import { apiPost, ApiError } from "@/lib/client";
+import { StatusBadge, fmtDate } from "@/components/portal/shared";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { PLAN_ORDER, planDef } from "@/lib/plans";
+
+export type CouponRow = {
+  id: string; code: string; label: string; freeMonths: number; cardRequired: boolean; cardRequiredEffective: boolean;
+  plans: string; maxRedemptions: number | null; redemptionCount: number; expiresAt: string | null; active: boolean; createdAt: string;
+  redemptions: { id: string; tenantName: string; planCode: string; mode: string; status: string; source: string; createdAt: string; endsAt: string | null }[];
+};
+
+const plansText = (plans: string) => (plans === "ALL" ? "All plans" : plans.split("|").map((p) => planDef(p).name).join(", "));
+
+function ShareQr({ url }: { url: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => { QRCode.toDataURL(url, { width: 220, margin: 1 }).then(setSrc).catch(() => setSrc(null)); }, [url]);
+  return src ? <img src={src} alt="QR code for the signup link with this coupon" className="mx-auto h-44 w-44" /> : null;
+}
+
+export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [share, setShare] = useState<CouponRow | null>(null);
+  const [details, setDetails] = useState<CouponRow | null>(null);
+  const blank = { code: "", label: "Free month", freeMonths: 1, cardRequired: false, allPlans: true, plans: [] as string[], maxRedemptions: "", expiresAt: "" };
+  const [form, setForm] = useState(blank);
+
+  const act = useMutation({
+    mutationFn: (vars: { op: string; id: string; data?: Record<string, unknown> }) => apiPost<{ ok: boolean; message: string }>("/api/admin/billing", vars),
+    onSuccess: (res) => { toast.success(res.message); queryClient.invalidateQueries({ queryKey: ["admin", "billing"] }); },
+    onError: (err: ApiError) => toast.error(err.message),
+  });
+
+  const link = (c: CouponRow) => `${typeof window === "undefined" ? "" : window.location.origin}/welcome?code=${encodeURIComponent(c.code)}`;
+
+  return (
+    <Card data-testid="admin-coupons">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0">
+        <div>
+          <CardTitle className="flex items-center gap-2 text-base"><Gift className="h-4 w-4 text-primary" aria-hidden /> Coupons</CardTitle>
+          <p className="mt-0.5 text-xs text-muted-foreground">Free months for new subscriptions: with the card taken at checkout, or with no card at all. One code per workspace.</p>
+        </div>
+        <Button size="sm" onClick={() => { setForm(blank); setOpen(true); }} data-testid="coupon-new"><Plus className="h-4 w-4" aria-hidden /> New coupon</Button>
+      </CardHeader>
+      <CardContent>
+        {coupons.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No coupons yet.</p>
+        ) : (
+          <ul className="space-y-2">
+            {coupons.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3" data-testid={`coupon-${c.code}`}>
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                    <span className="font-mono">{c.code}</span>
+                    <StatusBadge status={c.active ? "ACTIVE" : "CANCELED"} />
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {c.label} · {c.freeMonths} free month{c.freeMonths > 1 ? "s" : ""} · {c.cardRequired ? (c.cardRequiredEffective ? "card at checkout" : "card at checkout (no card while payments are manual)") : "no card"}
+                    {" · "}{plansText(c.plans)} · used {c.redemptionCount}{c.maxRedemptions ? ` of ${c.maxRedemptions}` : ""}
+                    {c.expiresAt ? ` · until ${fmtDate(c.expiresAt)}` : ""}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => setDetails(c)} disabled={c.redemptions.length === 0}>Workspaces ({c.redemptions.length})</Button>
+                  <Button variant="ghost" size="sm" aria-label={`Share ${c.code}`} onClick={() => setShare(c)}><QrCode className="h-4 w-4" aria-hidden /> Share</Button>
+                  <Button variant="ghost" size="sm" onClick={() => act.mutate({ op: "coupon.toggle", id: c.id })}>{c.active ? "Switch off" : "Switch on"}</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+
+      {/* New coupon */}
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>New coupon</DialogTitle>
+            <DialogDescription>Customers enter it at signup, on the pricing page or in Settings → Billing.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="coupon-code">Code <span className="font-normal text-muted-foreground">(empty: generated)</span></Label>
+                <Input id="coupon-code" value={form.code} maxLength={32} placeholder="e.g. LAUNCH2027" className="font-mono uppercase"
+                  onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "") })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="coupon-label">What customers see</Label>
+                <Input id="coupon-label" value={form.label} maxLength={80} onChange={(e) => setForm({ ...form, label: e.target.value })} />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="coupon-months">Free months</Label>
+              <select id="coupon-months" value={form.freeMonths} onChange={(e) => setForm({ ...form, freeMonths: Number(e.target.value) })}
+                className="h-10 w-40 rounded-md border bg-background px-3 text-sm">
+                {[1, 2, 3].map((m) => <option key={m} value={m}>{m} month{m > 1 ? "s" : ""}</option>)}
+              </select>
+            </div>
+            <fieldset className="space-y-2">
+              <legend className="text-sm font-medium">How it starts</legend>
+              {[
+                { card: false, title: "No card", desc: "The plan is active at once. When the free months end, the customer chooses a term to continue; nothing is charged unless they do." },
+                { card: true, title: "Card at checkout", desc: "The customer adds a card at checkout and pays nothing until the free months end; then the term renews as usual. Fewer drop-offs at the end." },
+              ].map((o) => (
+                <label key={String(o.card)} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
+                  <input type="radio" name="coupon-card" className="mt-1" checked={form.cardRequired === o.card} onChange={() => setForm({ ...form, cardRequired: o.card })}
+                    data-testid={o.card ? "coupon-card" : "coupon-no-card"} />
+                  <span><span className="font-medium">{o.title}</span><span className="block text-xs text-muted-foreground">{o.desc}</span></span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="space-y-2">
+              <label className="flex items-center justify-between rounded-lg border p-3 text-sm">
+                <span>All plans</span>
+                <Switch checked={form.allPlans} onCheckedChange={(v) => setForm({ ...form, allPlans: v })} aria-label="All plans" />
+              </label>
+              {!form.allPlans && (
+                <div className="flex flex-wrap gap-2">
+                  {PLAN_ORDER.map((p) => (
+                    <label key={p} className="flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
+                      <input type="checkbox" checked={form.plans.includes(p)}
+                        onChange={(e) => setForm({ ...form, plans: e.target.checked ? [...form.plans, p] : form.plans.filter((x) => x !== p) })} />
+                      {planDef(p).name}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="coupon-max">Maximum uses <span className="font-normal text-muted-foreground">(empty: unlimited)</span></Label>
+                <Input id="coupon-max" type="number" min={1} value={form.maxRedemptions} onChange={(e) => setForm({ ...form, maxRedemptions: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="coupon-expires">Valid until <span className="font-normal text-muted-foreground">(optional)</span></Label>
+                <Input id="coupon-expires" type="date" value={form.expiresAt} min={new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}
+                  onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button data-testid="coupon-create" disabled={act.isPending || (!form.allPlans && form.plans.length === 0)}
+              onClick={() => act.mutate({ op: "coupon.create", id: "", data: {
+                code: form.code || undefined, label: form.label, freeMonths: form.freeMonths, cardRequired: form.cardRequired,
+                plans: form.allPlans ? ["ALL"] : form.plans, maxRedemptions: form.maxRedemptions || null,
+                expiresAt: form.expiresAt ? `${form.expiresAt}T23:59:59Z` : null,
+              } }, { onSuccess: () => setOpen(false) })}>
+              Create coupon
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Share */}
+      <Dialog open={!!share} onOpenChange={(o) => { if (!o) setShare(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Share {share?.code}</DialogTitle>
+            <DialogDescription>The signup link applies the code; the QR code opens the same link.</DialogDescription>
+          </DialogHeader>
+          {share && (
+            <div className="space-y-3">
+              <ShareQr url={link(share)} />
+              <div className="flex gap-2">
+                <Input readOnly value={link(share)} aria-label="Signup link with the coupon" className="font-mono text-xs" />
+                <Button variant="outline" size="icon" aria-label="Copy the link"
+                  onClick={() => navigator.clipboard.writeText(link(share)).then(() => toast.success("Link copied"), () => toast.error("Could not copy"))}>
+                  <Copy className="h-4 w-4" aria-hidden />
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Workspaces that used it */}
+      <Dialog open={!!details} onOpenChange={(o) => { if (!o) setDetails(null); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Workspaces that used {details?.code}</DialogTitle>
+          </DialogHeader>
+          <ul className="max-h-96 space-y-1.5 overflow-y-auto">
+            {details?.redemptions.map((r) => (
+              <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-2.5 text-sm">
+                <span className="min-w-0">
+                  <span className="block font-medium">{r.tenantName}</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {planDef(r.planCode).name} · {r.mode === "CARD" ? "card" : "no card"} · {r.source} · {fmtDate(r.createdAt)}{r.endsAt ? ` · free until ${fmtDate(r.endsAt)}` : ""}
+                  </span>
+                </span>
+                <StatusBadge status={r.status} />
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}

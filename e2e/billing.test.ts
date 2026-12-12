@@ -782,3 +782,155 @@ describe("paid-plan enforcement: Solo-only free trial, grace, cancellations", ()
     expect(allowance).toMatchObject({ blocked: "payment_required", remaining: 0 });
   });
 });
+
+/* ── 7. Free-month coupons (src/lib/promo.ts) ──────────────────────────────── */
+
+const promo = await import("../src/lib/promo");
+
+describe("free-month coupons", () => {
+  const month = 30 * 86_400_000;
+  const stripeMode = () => {
+    process.env.PAYMENT_PROVIDER = "stripe";
+    process.env.STRIPE_SECRET_KEY = STRIPE_SECRET;
+    process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
+    process.env.STRIPE_API_BASE = `http://127.0.0.1:${stub.port}`;
+    lib.resetStripeClient();
+  };
+  let n = 0;
+  const workspace = async (planCode = "STARTER") => {
+    const createdAt = new Date(Date.now() - 3 * month);
+    return db.tenant.create({ data: { name: `Coupon ${++n}`, slug: `billing-coupon-${n}`, planCode, status: "TRIAL", createdAt, trialEndsAt: createdAt } });
+  };
+  const owner = async (tenantId: string) => {
+    const user = await db.user.create({ data: { email: `coupon-owner-${n}@example.test`, firstName: "Inès", lastName: "Garnier", passwordHash: "unused" } });
+    await db.member.create({ data: { userId: user.id, tenantId, role: "OWNER", status: "ACTIVE" } });
+    return user;
+  };
+  const redeem = (tenantId: string, code: string, planCode = "STARTER") =>
+    serializableTransaction((tx) => promo.redeemPromo(tx, { tenantId, code, planCode, source: "billing" }));
+
+  test("codes refuse what they should: unknown, switched off, expired, fully used, wrong plan, twice, a paying workspace", async () => {
+    stripeMode();
+    await db.promoCode.createMany({ data: [
+      { code: "OFF-CODE", label: "Off", active: false },
+      { code: "OLD-CODE", label: "Old", expiresAt: new Date(Date.now() - 86_400_000) },
+      { code: "ONE-USE", label: "One", maxRedemptions: 1 },
+      { code: "SOLO-ONLY", label: "Solo", plans: "SOLO" },
+      { code: "EVERYONE", label: "Everyone" },
+    ] });
+    const t1 = await workspace();
+    await expect(redeem(t1.id, "NOPE-1234")).rejects.toThrow("not valid");
+    await expect(redeem(t1.id, "off-code")).rejects.toThrow("not valid");
+    await expect(redeem(t1.id, "OLD-CODE")).rejects.toThrow("expired");
+    await expect(redeem(t1.id, "SOLO-ONLY", "STARTER")).rejects.toThrow("for Solo, not Starter");
+    await redeem(t1.id, "ONE-USE");
+    const t2 = await workspace();
+    await expect(redeem(t2.id, "ONE-USE")).rejects.toThrow("fully used");
+    // One code per workspace: coupons never stack.
+    await expect(redeem(t1.id, "EVERYONE")).rejects.toThrow("already used a code");
+    // A workspace that already pays starts no coupon.
+    const paying = await workspace();
+    await db.subscription.create({ data: { tenantId: paying.id, planCode: "STARTER", renewalAt: new Date(Date.now() + month), provider: "stripe", providerRef: "sub_paying" } });
+    await expect(redeem(paying.id, "EVERYONE")).rejects.toThrow("already has an active plan");
+    expect((await db.promoCode.findUniqueOrThrow({ where: { code: "ONE-USE" } })).redemptionCount).toBe(1);
+  });
+
+  test("no card: the plan is active at once until the free months end, then sending pauses until a term is paid", async () => {
+    stripeMode(); // enforcement is on in Stripe mode
+    await db.promoCode.create({ data: { code: "NO-CARD-2", label: "Two free months", freeMonths: 2, cardRequired: false } });
+    const t = await workspace("STARTER");
+    expect(billingLib.billingBlock(t, null)).toBe("payment_required");
+    const result = await redeem(t.id, "NO-CARD-2", "BUSINESS");
+    expect(result.mode).toBe("NO_CARD");
+    const after = await db.tenant.findUniqueOrThrow({ where: { id: t.id } });
+    expect([after.planCode, after.status]).toEqual(["BUSINESS", "TRIAL"]);
+    expect(after.trialEndsAt!.getTime()).toBeGreaterThan(Date.now() + 58 * 86_400_000);
+    expect(billingLib.billingBlock(after, null)).toBeNull();
+    expect(await serializableTransaction((tx) => billingLib.reserveEnvelopeAllowance(t.id, tx))).not.toBeNull();
+    expect(billingLib.billingBlock(after, null, new Date(after.trialEndsAt!.getTime() + 1000))).toBe("trial_expired");
+    const r = await db.promoRedemption.findUniqueOrThrow({ where: { tenantId: t.id } });
+    expect([r.mode, r.status, r.planCode, r.freeMonths]).toEqual(["NO_CARD", "ACTIVE", "BUSINESS", 2]);
+  });
+
+  test("card at checkout: a Stripe trial that takes the card, activates with nothing charged, then renews as usual", async () => {
+    stripeMode();
+    await db.promoCode.create({ data: { code: "CARD-MONTH", label: "Launch month", freeMonths: 1, cardRequired: true } });
+    const t = await workspace("STARTER");
+    await owner(t.id);
+    expect((await redeem(t.id, "CARD-MONTH")).mode).toBe("CARD");
+    expect((await db.promoRedemption.findUniqueOrThrow({ where: { tenantId: t.id } })).status).toBe("PENDING");
+    // Still owes its first payment until checkout: the card is the point.
+    expect(billingLib.billingBlock(await db.tenant.findUniqueOrThrow({ where: { id: t.id } }), null)).toBe("payment_required");
+
+    const before = stripeState.sessions.length;
+    const quote = await lib.createCheckout({ tenantId: t.id, tenantName: t.name, userEmail: `coupon-owner-${n}@example.test`, userName: "Inès Garnier", planCode: "STARTER", termMonths: 1, origin: "http://127.0.0.1:3000" });
+    const session = stripeState.sessions[before];
+    const days = Number(session.get("subscription_data[trial_period_days]"));
+    expect(days).toBeGreaterThanOrEqual(28);
+    expect(days).toBeLessThanOrEqual(31);
+    expect(session.get("payment_method_collection")).toBe("always");
+    expect(session.get("metadata[promoCode]")).toBe("CARD-MONTH");
+    expect(session.get("subscription_data[description]")).toContain("first 1 month free (CARD-MONTH)");
+
+    const trialEnd = Math.floor((Date.now() + days * 86_400_000) / 1000);
+    stripeState.subscriptions.set("sub_trial_1", { id: "sub_trial_1", object: "subscription", status: "trialing", customer: "cus_test_1", items: { data: [{ current_period_end: trialEnd }] } });
+    const payment = await db.payment.findFirstOrThrow({ where: { reference: quote.reference } });
+    const completed = await signedEvent("checkout.session.completed", {
+      id: quote.reference, payment_status: "no_payment_required", amount_total: 0, currency: "eur", client_reference_id: t.id,
+      metadata: { app: "docurama", tenantId: t.id, planCode: "STARTER", termMonths: "1", paymentId: payment.id }, subscription: "sub_trial_1",
+    });
+    expect((await postWebhook(completed.payload, completed.header)).status).toBe(200);
+    const sub = await db.subscription.findFirstOrThrow({ where: { tenantId: t.id } });
+    expect([sub.status, sub.providerRef]).toEqual(["TRIALING", "sub_trial_1"]);
+    expect(sub.renewalAt.getTime()).toBe(trialEnd * 1000);
+    expect((await db.payment.findUniqueOrThrow({ where: { id: payment.id } }))).toMatchObject({ status: "PAID", amountCents: 0 });
+    expect((await db.tenant.findUniqueOrThrow({ where: { id: t.id } })).status).toBe("ACTIVE");
+    const r = await db.promoRedemption.findUniqueOrThrow({ where: { tenantId: t.id } });
+    expect(r.status).toBe("ACTIVE");
+    expect(r.endsAt!.getTime()).toBe(trialEnd * 1000);
+    const mail = await db.mailOutbox.findFirstOrThrow({ where: { toEmail: `coupon-owner-${n}@example.test`, template: "BILLING" } });
+    expect(mail.subject).toContain("free until");
+    expect(mail.bodyText).toContain("Nothing has been charged");
+
+    // The first charge after the free month is an ordinary renewal.
+    const nextEnd = trialEnd + 31 * 86_400;
+    const renewal = await signedEvent("invoice.paid", {
+      id: "in_after_trial", parent: { type: "subscription_details", subscription_details: { subscription: "sub_trial_1" } },
+      customer: "cus_test_1", billing_reason: "subscription_cycle", amount_paid: 2900, lines: { data: [invoiceLine(nextEnd)] },
+    });
+    expect((await postWebhook(renewal.payload, renewal.header)).status).toBe(200);
+    const renewed = await db.subscription.findFirstOrThrow({ where: { tenantId: t.id } });
+    expect(renewed.status).toBe("ACTIVE");
+    expect(renewed.renewalAt.getTime()).toBe(nextEnd * 1000);
+  });
+
+  test("a card code needs no card while payments are manual (bank transfer)", async () => {
+    await db.promoCode.create({ data: { code: "CARD-MANUAL", label: "Card month", cardRequired: true } });
+    delete process.env.PAYMENT_PROVIDER;
+    const t = await workspace("SOLO");
+    expect((await redeem(t.id, "CARD-MANUAL", "SOLO")).mode).toBe("NO_CARD");
+    expect((await db.tenant.findUniqueOrThrow({ where: { id: t.id } })).trialEndsAt!.getTime()).toBeGreaterThan(Date.now() + 27 * 86_400_000);
+    stripeMode();
+  });
+
+  test("the end of a free period is announced 7 days and 1 day before, once each, then closed", async () => {
+    await db.promoCode.create({ data: { code: "REMIND-ME", label: "Reminder month" } });
+    const t = await workspace("STARTER");
+    const user = await owner(t.id);
+    await redeem(t.id, "REMIND-ME");
+    const r = await db.promoRedemption.findUniqueOrThrow({ where: { tenantId: t.id } });
+    const end = r.endsAt!.getTime();
+    const mails = () => db.mailOutbox.findMany({ where: { toEmail: user.email, template: "BILLING" }, orderBy: { createdAt: "asc" } });
+    await promo.runPromoPass({ now: new Date(end - 10 * 86_400_000) });
+    expect(await mails()).toHaveLength(0);
+    await promo.runPromoPass({ now: new Date(end - 6 * 86_400_000) });
+    await promo.runPromoPass({ now: new Date(end - 5 * 86_400_000) });
+    expect((await mails()).map((m) => m.subject)).toHaveLength(1);
+    expect((await mails())[0].bodyText).toContain("choose a term in Settings → Billing; nothing is charged unless you do");
+    await promo.runPromoPass({ now: new Date(end - 12 * 3_600_000) });
+    expect((await mails()).map((m) => m.subject)).toEqual([expect.stringContaining("ends on"), expect.stringContaining("ends tomorrow")]);
+    await promo.runPromoPass({ now: new Date(end + 1000) });
+    expect((await db.promoRedemption.findUniqueOrThrow({ where: { tenantId: t.id } })).status).toBe("ENDED");
+    expect(await mails()).toHaveLength(2);
+  });
+});

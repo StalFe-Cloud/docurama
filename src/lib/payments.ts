@@ -127,9 +127,14 @@ export async function createCheckout(input: {
   const plan = planDef(input.planCode);
   const term = termFor(input.termMonths);
   const amountCents = termCents(input.planCode, input.termMonths);
-  const description = `${plan.name} plan — ${term.months}-month term${term.discountPct ? ` (−${term.discountPct}%)` : ""}`;
+  let description = `${plan.name} plan — ${term.months}-month term${term.discountPct ? ` (−${term.discountPct}%)` : ""}`;
 
   if (paymentMode() === "stripe") {
+    // A card coupon (src/lib/promo.ts): the card is taken now, nothing is
+    // charged until the free months end, then the term renews as usual.
+    const promo = await import("@/lib/promo");
+    const freeTrial = await promo.pendingCardTrial(db, input.tenantId, input.planCode);
+    if (freeTrial) description += ` — first ${freeTrial.freeMonths} month${freeTrial.freeMonths > 1 ? "s" : ""} free (${freeTrial.code})`;
     // Without the signing secret no paid checkout could ever activate a plan:
     // refuse to take money rather than charge customers into a void.
     if (!process.env.STRIPE_WEBHOOK_SECRET) {
@@ -161,10 +166,12 @@ export async function createCheckout(input: {
         mode: "subscription",
         customer: customer.externalId,
         client_reference_id: input.tenantId,
-        metadata: { ...identity, paymentId: payment.id },
+        metadata: { ...identity, paymentId: payment.id, ...(freeTrial ? { promoCode: freeTrial.code } : {}) },
         // Copied onto the subscription and every invoice it generates, so
         // renewals are attributable on an account shared with other products.
-        subscription_data: { metadata: identity, description },
+        subscription_data: { metadata: identity, description, ...(freeTrial ? { trial_period_days: promo.trialDays(freeTrial.freeMonths) } : {}) },
+        // A free start still takes the card, for the first charge after it.
+        ...(freeTrial ? { payment_method_collection: "always" as const } : {}),
         line_items: [{ price, quantity: 1 }],
         billing_address_collection: "required",
         customer_update: { address: "auto", name: "auto" },
@@ -270,6 +277,8 @@ export async function activateSubscription(input: {
   providerPeriodEnd?: Date;
   /** What the customer was actually charged (Stripe amount_total, tax included). */
   amountPaidCents?: number | null;
+  /** A card coupon's free months: the subscription is TRIALING until providerPeriodEnd. */
+  trial?: boolean;
   actor: string;
   actorRole: string;
   note?: string;
@@ -300,7 +309,8 @@ export async function activateSubscription(input: {
     if (payment.status !== "PENDING") throw new Error("Only pending checkout payments can activate subscriptions");
     const claimed = await tx.payment.updateMany({
       where: { id: payment.id, status: "PENDING" },
-      data: { status: "PAID", paidAt: new Date(), approverNote: input.note },
+      // A free start charged nothing: the ledger says so.
+      data: { status: "PAID", paidAt: new Date(), approverNote: input.note, ...(input.trial ? { amountCents: 0 } : {}) },
     });
     if (claimed.count !== 1) throw new Error("Checkout payment changed during activation");
     const before = await tx.tenant.findUniqueOrThrow({ where: { id: input.tenantId }, select: { status: true } });
@@ -314,12 +324,13 @@ export async function activateSubscription(input: {
     const metering = existing
       ? { usageAnchorAt: existing.usageAnchorAt ?? usage.anchor }
       : { usageAnchorAt: usage.anchor, usagePeriodStart: usage.start, usagePeriodEnd: usage.end };
+    const subStatus = input.trial ? "TRIALING" : "ACTIVE";
     const sub = await tx.subscription.upsert({
       where: { id: existing?.id ?? "" },
       update: {
         ...metering, paymentAnchorAt: now,
         planCode: input.planCode,
-        status: "ACTIVE",
+        status: subStatus,
         mrrEur: plan.monthlyEur,
         renewalAt: paidUntil,
         termMonths: term.months,
@@ -333,7 +344,7 @@ export async function activateSubscription(input: {
         ...metering, paymentAnchorAt: now,
         tenantId: input.tenantId,
         planCode: input.planCode,
-        status: "ACTIVE",
+        status: subStatus,
         mrrEur: plan.monthlyEur,
         seats: Math.min(plan.seatLimit, 10),
         renewalAt: paidUntil,
@@ -358,11 +369,17 @@ export async function activateSubscription(input: {
         detail:
           `${plan.name} activated for ${term.months} month(s) via ${input.provider}` +
           `${term.discountPct ? ` (term −${term.discountPct}%)` : ""} — ${centsToEur(amountCents)}.` +
+          (input.trial ? ` Free until ${paidUntil.toISOString().slice(0, 10)} (coupon), then ${centsToEur(termCents(input.planCode, term.months))} per term.` : "") +
           (input.note ? ` Note: ${input.note}` : ""),
       },
     });
 
-    await queueReceiptMail(input.tenantId, plan.name, term.months, amountCents, paidUntil, tx);
+    if (input.trial) {
+      await (await import("@/lib/promo")).startCardTrial(tx, input.tenantId, input.planCode, paidUntil, now);
+      await queueFreeStartMail(input.tenantId, plan.name, term.months, termCents(input.planCode, term.months), paidUntil, tx);
+    } else {
+      await queueReceiptMail(input.tenantId, plan.name, term.months, amountCents, paidUntil, tx);
+    }
 
     return { subscriptionId: sub.id, renewalAt: paidUntil, planCode: input.planCode, termMonths: term.months };
   });
@@ -641,6 +658,26 @@ async function queueReceiptMail(tenantId: string, planName: string, months: numb
         `Your ${planName} plan is active for ${months} month(s). Amount charged: ${centsToEur(amountCents)}.\n\n` +
         `Next renewal: ${renewalAt.toISOString().slice(0, 10)}. Unused envelopes roll over on renewal (up to one monthly allowance).\n` +
         `Manage payment methods and invoices any time from Settings → Billing.`,
+    },
+  });
+}
+
+/** A card coupon's free months started: nothing charged yet, and when the first charge comes. */
+async function queueFreeStartMail(tenantId: string, planName: string, months: number, termAmountCents: number, firstChargeAt: Date, client: Prisma.TransactionClient = db) {
+  const owner = await client.member.findFirst({ where: { tenantId, status: "ACTIVE", role: { in: ["OWNER", "ADMIN"] } }, include: { user: true } });
+  if (!owner) return;
+  const day = firstChargeAt.toISOString().slice(0, 10);
+  await client.mailOutbox.create({
+    data: {
+      toEmail: owner.user.email,
+      subject: `Your ${planName} plan is active, free until ${day}`,
+      template: "BILLING",
+      bodyText:
+        `Your ${planName} plan is active. Nothing has been charged: your free period runs until ${day}.
+
+` +
+        `On ${day} your card is charged ${centsToEur(termAmountCents)} for the first ${months}-month term, then the term renews. ` +
+        `We remind you 7 days and 1 day before. Change your plan or cancel any time before then from Settings → Billing.`,
     },
   });
 }

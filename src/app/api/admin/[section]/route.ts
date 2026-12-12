@@ -17,6 +17,7 @@ import {
 import { createInvitation, requestOrigin, slugifyOrg } from "@/lib/onboarding";
 import { foldForSearch } from "@/lib/search";
 import { PLAN_CATALOG, PLAN_ORDER } from "@/lib/plans";
+import { CODE_RE, MAX_FREE_MONTHS, generateCode, normaliseCode, publicPromo, redemptionsFor } from "@/lib/promo";
 import { testSmtpConnection, outboxStats, smtpMode } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
@@ -244,7 +245,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
       }
 
       case "billing": {
-        const [plans, subs, payments, pendingCount] = await Promise.all([
+        const [plans, subs, payments, pendingCount, coupons] = await Promise.all([
           db.plan.findMany({ orderBy: { monthlyEur: "asc" } }),
           db.subscription.findMany({ include: { tenant: { select: { name: true, slug: true, status: true } } }, orderBy: { renewalAt: "asc" } }),
           db.payment.findMany({
@@ -252,14 +253,19 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             orderBy: { createdAt: "desc" }, take: 50,
           }),
           db.payment.count({ where: { status: "PENDING" } }),
+          db.promoCode.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),
         ]);
         const stats = await db.dailyStat.findMany({ orderBy: { date: "asc" }, take: 30, select: { date: true, mrrEur: true } });
+        const couponRows = await Promise.all(coupons.map(async (c) => ({
+          ...iso(c), cardRequiredEffective: publicPromo(c).cardRequired, redemptions: await redemptionsFor(c.id),
+        })));
         return jsonOk({
           plans: isos(plans),
           subscriptions: subs.map((s) => ({ ...iso(s), tenantName: s.tenant.name, tenantSlug: s.tenant.slug, tenantStatus: s.tenant.status })),
           mrrTrend: isos(stats),
           payments: payments.map((p) => ({ ...iso(p), tenantName: p.tenant.name, tenantSlug: p.tenant.slug })),
           pendingPayments: pendingCount,
+          coupons: couponRows,
         });
       }
 
@@ -1532,6 +1538,42 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           });
 
           return jsonOk({ ok: true, message: `Plan "${name}" updated`, plan: iso(updated) });
+        }
+
+        // ── Free-month coupons (src/lib/promo.ts) ──
+        if (op === "coupon.create") {
+          const code = data.code ? normaliseCode(data.code) : generateCode();
+          if (!CODE_RE.test(code)) return jsonError("Codes are 4 to 32 characters: letters, digits and dashes");
+          if (await db.promoCode.findUnique({ where: { code } })) return jsonError(`The code ${code} already exists`, 409);
+          const label = String(data.label ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || "Free month";
+          const freeMonths = Math.round(Number(data.freeMonths ?? 1));
+          if (!(freeMonths >= 1 && freeMonths <= MAX_FREE_MONTHS)) return jsonError(`Free months: 1 to ${MAX_FREE_MONTHS}`);
+          const plansIn = Array.isArray(data.plans) ? (data.plans as unknown[]).map((p) => String(p).toUpperCase()) : [];
+          const plans = plansIn.length === 0 || plansIn.includes("ALL") ? "ALL" : plansIn.filter((p) => PLAN_ORDER.includes(p as never)).join("|");
+          if (!plans) return jsonError("Choose the plans this code is for");
+          const maxRedemptions = data.maxRedemptions === null || data.maxRedemptions === undefined || data.maxRedemptions === "" ? null : Math.round(Number(data.maxRedemptions));
+          if (maxRedemptions !== null && !(maxRedemptions >= 1 && maxRedemptions <= 1_000_000)) return jsonError("Maximum uses: empty for unlimited, or 1 or more");
+          const expiresAt = data.expiresAt ? new Date(String(data.expiresAt)) : null;
+          if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date())) return jsonError("The expiry date must be in the future");
+          const created = await db.promoCode.create({ data: {
+            code, label, freeMonths, cardRequired: data.cardRequired === true, plans, maxRedemptions, expiresAt, createdById: admin.id,
+          } });
+          await recordAudit({
+            actor, actorRole: "PLATFORM_ADMIN", action: "billing.coupon_created", resource: `coupon:${code}`, severity: "WARNING",
+            detail: `${label}: ${freeMonths} free month(s), ${created.cardRequired ? "card at checkout" : "no card"}, plans ${plans}` +
+              `${maxRedemptions ? `, up to ${maxRedemptions} uses` : ""}${expiresAt ? `, until ${expiresAt.toISOString().slice(0, 10)}` : ""}`,
+          });
+          return jsonOk({ ok: true, message: `Coupon ${code} created`, coupon: iso(created) });
+        }
+        if (op === "coupon.toggle") {
+          const coupon = await db.promoCode.findUnique({ where: { id } });
+          if (!coupon) return jsonError("Coupon not found", 404);
+          const updated = await db.promoCode.update({ where: { id }, data: { active: !coupon.active } });
+          await recordAudit({
+            actor, actorRole: "PLATFORM_ADMIN", action: updated.active ? "billing.coupon_activated" : "billing.coupon_deactivated",
+            resource: `coupon:${coupon.code}`, severity: "INFO", detail: `${coupon.code} ${updated.active ? "can be used again" : "switched off (workspaces that used it keep their free period)"}`,
+          });
+          return jsonOk({ ok: true, message: `Coupon ${coupon.code} ${updated.active ? "active again" : "switched off"}` });
         }
 
         if (op === "create-plan") {

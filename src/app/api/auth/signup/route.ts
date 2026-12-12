@@ -8,6 +8,7 @@ import { checkBotGuard } from "@/lib/bot-guard";
 import { publicRegistrationAllowed } from "@/lib/deployment-policy";
 import { seatCapacity } from "@/lib/billing";
 import { SELF_SERVE_PLANS, planHasFreeTrial } from "@/lib/plans";
+import { PromoError, findUsablePromo, normaliseCode, redeemPromo } from "@/lib/promo";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -25,6 +26,7 @@ async function handlePost(req: NextRequest) {
     firstName?: string; lastName?: string; email?: string; password?: string;
     organization?: string; inviteToken?: string; consent?: boolean;
     planCode?: string; // ?plan= prefill from the pricing page (SOLO | STARTER)
+    promoCode?: string; // ?code= free-month coupon (src/lib/promo.ts)
     website?: string; formStartedAt?: number; turnstileToken?: string; // bot guard
   };
   try {
@@ -77,6 +79,19 @@ async function handlePost(req: NextRequest) {
   }
   if (!invitation && !publicRegistrationAllowed()) {
     return jsonError("Public registration is disabled. Ask your workspace administrator for an invitation.", 403);
+  }
+
+  // A coupon is checked before anything is created, so a bad code is a clear error, not half an account.
+  const promoCode = normaliseCode(body.promoCode);
+  const requestedPlanForPromo = String(body.planCode ?? "").trim().toUpperCase();
+  const promoPlan = SELF_SERVE_PLANS.includes(requestedPlanForPromo as never) ? requestedPlanForPromo : "SOLO";
+  if (promoCode && !invitation) {
+    try {
+      await findUsablePromo(db, promoCode, promoPlan);
+    } catch (error) {
+      if (error instanceof PromoError) return jsonError(error.message, error.status);
+      throw error;
+    }
   }
 
   const origin = requestOrigin(req);
@@ -167,7 +182,15 @@ async function handlePost(req: NextRequest) {
       },
     });
     await tx.member.create({ data: { userId: user.id, tenantId, role: membershipRole, status: isAutoJoin ? "PENDING_VERIFICATION" : "ACTIVE" } });
+    // The coupon goes with a new workspace only (not an invitation or a company-domain join).
+    // A refused code throws, so nothing of the signup is kept.
+    if (promoCode && membershipRole === "OWNER" && !invitation && !isAutoJoin) {
+      await redeemPromo(tx, { tenantId, userId: user.id, code: promoCode, planCode: promoPlan, source: "signup" });
+    }
     return { user, tenantNameForLog, membershipRole };
+  }).catch((error: unknown) => {
+    if (error instanceof PromoError) return jsonError(error.message, error.status);
+    throw error;
   });
   if (created instanceof Response) return created;
   const { user, tenantNameForLog, membershipRole } = created;

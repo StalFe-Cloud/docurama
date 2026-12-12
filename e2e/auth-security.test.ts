@@ -260,3 +260,21 @@ describe("sign-in throttle", () => {
     }
   });
 });
+
+describe("signup with a free-month coupon", () => {
+  test("a valid code starts the workspace on the plan for free; a bad one is refused and nothing is created", async () => {
+    await db.promoCode.create({ data: { code: "WELCOME-1", label: "Welcome month", freeMonths: 1, cardRequired: false } });
+    const ok = await signupRequest(`coupon.ok.${Date.now()}@example.test`, { organization: "Coupon Atelier", planCode: "STARTER", promoCode: "welcome-1" });
+    expect(ok.status).toBe(200);
+    const user = await db.user.findFirstOrThrow({ where: { email: { startsWith: "coupon.ok." } } });
+    const tenant = await db.tenant.findUniqueOrThrow({ where: { id: user.activeTenantId! }, include: { promoRedemption: true } });
+    expect([tenant.planCode, tenant.status, tenant.promoRedemption?.source, tenant.promoRedemption?.mode]).toEqual(["STARTER", "TRIAL", "signup", "NO_CARD"]);
+    expect(tenant.trialEndsAt!.getTime()).toBeGreaterThan(Date.now() + 27 * 86_400_000);
+
+    const email = `coupon.bad.${Date.now()}@example.test`;
+    const bad = await signupRequest(email, { organization: "Bad Coupon", planCode: "STARTER", promoCode: "NOT-A-CODE" });
+    expect(bad.status).toBe(404);
+    expect(((await bad.json()) as { error: string }).error).toContain("not valid");
+    expect(await db.user.findUnique({ where: { email } })).toBeNull();
+  });
+});

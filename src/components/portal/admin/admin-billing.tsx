@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { AdminCoupons, type CouponRow } from "./admin-coupons";
 
 type PlanItem = {
   id: string; code: string; name: string; monthlyEur: number; seatLimit: number;
@@ -33,6 +34,7 @@ type BillingData = {
     description: string; createdAt: string; paidAt: string | null; approverNote: string | null;
   }[];
   pendingPayments: number;
+  coupons?: CouponRow[];
 };
 
 export function AdminBilling() {
@@ -261,6 +263,8 @@ export function AdminBilling() {
           </div>
         </CardContent>
       </Card>
+
+      <AdminCoupons coupons={data.coupons ?? []} />
 
       {/* Plans */}
       <Card>

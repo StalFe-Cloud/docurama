@@ -240,6 +240,7 @@ model Tenant {
   webhookEndpoints WebhookEndpoint[]
   legalHolds   LegalHold[]
   routingPresets RoutingPreset[]
+  promoRedemption PromoRedemption?
   certificates  SigningCertificate[]
   tsaConfig     TsaConfig?
   esignPrefs    EsignPreferences?
@@ -1333,6 +1334,49 @@ model PlatformSetting {
 
 // A saved signing order ("Client, then countersign"): the routing, and per
 // position the role and step, applied to the recipients of a new envelope.
+/// Free-month coupon codes (Admin > Billing > Coupons; rules in src/lib/promo.ts).
+model PromoCode {
+  id              String    @id @default(cuid())
+  code            String    @unique // upper case: A-Z, 0-9 and dashes
+  label           String    // what customers see, e.g. "Launch month"
+  freeMonths      Int       @default(1) // 1 to 3
+  // true: card at checkout, nothing charged until the free months end (Stripe trial);
+  // false: no card, the plan is active at once until the free months end.
+  cardRequired    Boolean   @default(false)
+  plans           String    @default("ALL") // "ALL" or pipe-separated plan codes
+  maxRedemptions  Int?      // null: unlimited
+  redemptionCount Int       @default(0)
+  expiresAt       DateTime?
+  active          Boolean   @default(true)
+  createdById     String?
+  createdAt       DateTime  @default(now())
+
+  redemptions PromoRedemption[]
+}
+
+/// One coupon per workspace, ever; coupons never stack.
+model PromoRedemption {
+  id          String    @id @default(cuid())
+  promoCodeId String
+  tenantId    String    @unique
+  userId      String?
+  planCode    String
+  freeMonths  Int
+  mode        String    // NO_CARD | CARD
+  status      String    @default("ACTIVE") // PENDING (card: waiting for checkout) | ACTIVE | ENDED
+  source      String    @default("billing") // signup | billing | invitation
+  startedAt   DateTime?
+  endsAt      DateTime? // when the free months end (the first charge, or the end of a no-card trial)
+  reminders   Int       @default(0) // end-of-free-period reminders sent (7 days, then 1 day before)
+  createdAt   DateTime  @default(now())
+
+  promoCode PromoCode @relation(fields: [promoCodeId], references: [id], onDelete: Cascade)
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([promoCodeId])
+  @@index([status, endsAt])
+}
+
 model RoutingPreset {
   id          String   @id @default(cuid())
   tenantId    String

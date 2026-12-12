@@ -34,10 +34,14 @@ export async function register() {
       const acted = Object.entries(life).filter(([, n]) => n > 0);
       if (acted.length) console.log(`[worker] lifecycle: ${acted.map(([k, n]) => `${k} ${n}`).join(", ")}`);
     } catch (error) { console.warn("[worker] lifecycle pass failed", error); }
+    try {
+      const promo = await (await import("@/lib/promo")).runPromoPass({ limit: 50 });
+      if (promo.reminded || promo.ended) console.log(`[worker] coupons: ${promo.reminded} end-of-free-period reminders, ${promo.ended} ended`);
+    } catch (error) { console.warn("[worker] coupon pass failed", error); }
   };
   global.__docuramaWorker = startWorkerLoop(tick, { initialDelayMs: 5_000, intervalMs: 30_000,
     onError: (error) => console.warn("[worker] pass failed", error) });
   process.once("SIGTERM", global.__docuramaWorker);
   process.once("SIGINT", global.__docuramaWorker);
-  console.log("[worker] background worker started (mail + webhook retries + subscription renewals + reminders + signed PDF upkeep + data lifecycle)");
+  console.log("[worker] background worker started (mail + webhook retries + subscription renewals + reminders + signed PDF upkeep + data lifecycle + coupon reminders)");
 }

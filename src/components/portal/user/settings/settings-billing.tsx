@@ -17,6 +17,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Gift } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError, apiGet, apiJsonPost } from "@/lib/client";
 import { ErrorState } from "@/components/portal/shared";
@@ -30,6 +32,7 @@ type Overview = {
     envelopeLimit: number; bestFor: string; features: string[]; outcomes: string[];
   };
   trial: { endsAt: string } | null;
+  coupon: { code: string; label: string; freeMonths: number; planCode: string; mode: "CARD" | "NO_CARD"; status: string; endsAt: string | null } | null;
   billingBlock: { reason: string; message: string } | null;
   subscription: {
     status: string; termMonths: number; discountPct: number; renewalAt: string;
@@ -51,12 +54,15 @@ const TERMS = BILLING_TERMS.map((t) => ({
 }));
 
 const eur = (cents: number) => `€${(cents / 100).toFixed(2)}`;
+const fmtLong = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "the end of the free period");
 
 export function BillingTab() {
   const queryClient = useQueryClient();
   const [planChoice, setPlanChoice] = useState("");
   const [termChoice, setTermChoice] = useState("1");
   const [manualResult, setManualResult] = useState<{ reference: string; amountEur: string; instructions?: string } | null>(null);
+  // "Have a code?" — prefilled from a ?code= link (invitations, campaigns).
+  const [codeInput, setCodeInput] = useState(() => (typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("code") ?? ""));
   // Back from Stripe Checkout: the webhook activates the plan within seconds,
   // so poll the overview briefly instead of showing the old plan as if nothing happened.
   // Read once on mount; the tab only renders its content client-side after data loads.
@@ -96,6 +102,12 @@ export function BillingTab() {
       setManualResult({ reference: res.reference, amountEur: res.amountEur, instructions: res.instructions });
       queryClient.invalidateQueries({ queryKey: ["billing", "overview"] });
     },
+    onError: (err: ApiError) => toast.error(err.message),
+  });
+
+  const redeem = useMutation({
+    mutationFn: (vars: { code: string; planCode: string }) => apiJsonPost<{ message: string }>("/api/billing/promo", vars),
+    onSuccess: (res) => { toast.success(res.message); setCodeInput(""); queryClient.invalidateQueries({ queryKey: ["billing", "overview"] }); },
     onError: (err: ApiError) => toast.error(err.message),
   });
 
@@ -177,7 +189,22 @@ export function BillingTab() {
           </div>
         </div>
       )}
-      {data.trial && (
+      {data.coupon && data.coupon.status !== "ENDED" && (
+        <div className="flex items-start gap-3 rounded-xl border border-primary/40 bg-primary-soft/40 p-4" data-testid="coupon-banner">
+          <Gift className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+          <div className="text-sm">
+            <p className="font-semibold">{data.coupon.label}: {data.coupon.freeMonths} free month{data.coupon.freeMonths > 1 ? "s" : ""} (code {data.coupon.code})</p>
+            <p className="mt-1 text-muted-foreground">
+              {data.coupon.status === "PENDING"
+                ? `Choose a term below and add your card at checkout: nothing is charged for the first ${data.coupon.freeMonths} month${data.coupon.freeMonths > 1 ? "s" : ""}.`
+                : data.coupon.mode === "CARD"
+                  ? `Free until ${fmtLong(data.coupon.endsAt)}; then your card is charged for the term you chose. We remind you 7 days and 1 day before.`
+                  : `Your ${planDef(data.coupon.planCode).name} plan is active until ${fmtLong(data.coupon.endsAt)}, no card needed. To keep sending after that, choose a term below; nothing is charged unless you do.`}
+            </p>
+          </div>
+        </div>
+      )}
+      {data.trial && !(data.coupon && data.coupon.mode === "NO_CARD" && data.coupon.status === "ACTIVE") && (
         <div className="flex items-start gap-3 rounded-xl border border-primary/40 bg-primary-soft/40 p-4">
           <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
           <div className="text-sm">
@@ -337,6 +364,21 @@ export function BillingTab() {
               Enterprise rollouts (SSO, BYO certificates, self-hosting) go through sales — <a className="underline underline-offset-2" href="/enterprise">talk to us</a>.
             </p>
           </div>
+
+          {!data.coupon && !(data.subscription && ["ACTIVE", "TRIALING", "PAST_DUE"].includes(data.subscription.status)) && (
+            <div className="mt-5 border-t pt-4" data-testid="have-a-code">
+              <Label htmlFor="promo-code" className="flex items-center gap-1.5"><Gift className="h-4 w-4" aria-hidden /> Have a code?</Label>
+              <div className="mt-1.5 flex flex-wrap gap-2">
+                <Input id="promo-code" value={codeInput} maxLength={32} placeholder="e.g. LAUNCH2027" className="w-56 font-mono uppercase"
+                  onChange={(e) => setCodeInput(e.target.value.toUpperCase())} />
+                <Button variant="outline" disabled={redeem.isPending || codeInput.trim().length < 4 || !planSelection}
+                  onClick={() => redeem.mutate({ code: codeInput.trim(), planCode: planSelection })}>
+                  {redeem.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null} Apply to {planDef(planSelection || data.plan.code).name}
+                </Button>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">One code per workspace. It applies to the plan chosen above.</p>
+            </div>
+          )}
 
           {manualResult && (
             <div className="mt-4 rounded-xl border border-primary/40 bg-primary-soft/40 p-4" role="status">

@@ -36,10 +36,10 @@ export async function GET() {
     ]);
     if (!tenant) return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
 
-    const subscription = await db.subscription.findFirst({
-      where: { tenantId: me.tenantId },
-      orderBy: { renewalAt: "desc" },
-    });
+    const [subscription, coupon] = await Promise.all([
+      db.subscription.findFirst({ where: { tenantId: me.tenantId }, orderBy: { renewalAt: "desc" } }),
+      db.promoRedemption.findUnique({ where: { tenantId: me.tenantId }, include: { promoCode: { select: { code: true, label: true } } } }),
+    ]);
     const plan = planDef(tenant.planCode);
     const block = billingBlock(tenant, subscription);
     // Paid-plan signups carry a zero-length trial: that is "awaiting payment", not a trial.
@@ -60,6 +60,11 @@ export async function GET() {
         outcomes: plan.outcomes,
       },
       trial: realTrial ? { endsAt: tenant.trialEndsAt } : null,
+      // The workspace's coupon, if it used one (one per workspace, ever).
+      coupon: coupon ? {
+        code: coupon.promoCode.code, label: coupon.promoCode.label, freeMonths: coupon.freeMonths, planCode: coupon.planCode,
+        mode: coupon.mode, status: coupon.status, endsAt: coupon.endsAt,
+      } : null,
       billingBlock: block ? { reason: block, message: BILLING_BLOCK_MESSAGES[block] } : null,
       subscription: subscription
         ? {
