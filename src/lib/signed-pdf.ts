@@ -43,6 +43,7 @@ import { signedPdfRevisions } from "@/lib/seal-shared";
 import { publicVerifyUrl } from "@/lib/app-origin";
 import { fieldLabel, isEnteredField, stampText } from "@/lib/field-kinds";
 import { createHash } from "crypto";
+import { describeRoute, parseStepRules } from "@/lib/routing";
 
 const INK = rgb(0.06, 0.16, 0.4);
 const MUTED = rgb(0.38, 0.42, 0.48);
@@ -57,7 +58,7 @@ const fmtUtc = (d: Date) => `${d.toISOString().slice(0, 10)} ${d.toISOString().s
 /** Standard PDF fonts only encode WinAnsi: fold accents, replace the rest. */
 function safe(font: PDFFont, text: string): string {
   let out = "";
-  for (const ch of text.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-")) {
+  for (const ch of text.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-").replace(/\u2192/g, "->")) {
     try { font.widthOfTextAtSize(ch, 10); out += ch; continue; } catch { /* not encodable */ }
     const folded = ch.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
     try { font.widthOfTextAtSize(folded, 10); out += folded; } catch { out += "?"; }
@@ -325,12 +326,14 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
   }
 
   heading("Participants");
-  const sorted = [...input.recipients].sort((a, b) => (a.step ?? a.order) - (b.step ?? b.order) || a.order - b.order);
+  // In route order; copy recipients last (they are outside the route).
+  const rank = (r: CertificateInput["recipients"][number]) => (r.role === "CC" ? Number.MAX_SAFE_INTEGER : r.step ?? r.order);
+  const sorted = [...input.recipients].sort((a, b) => rank(a) - rank(b) || a.order - b.order);
   for (const r of sorted) {
     const img = await imageFor(r.image);
     const needed = 44 + (img || (r.signedAt && r.role === "SIGNER") ? 34 : 0);
     ensure(needed);
-    text(`${r.step ? `Step ${r.step}` : `${r.order}.`}`, { size: 8.5, font: bold, color: MUTED });
+    text(r.role === "CC" ? "Copy" : r.step ? `Step ${r.step}` : `${r.order}.`, { size: 8.5, font: bold, color: MUTED });
     text(r.name, { x: M + 46, size: 10, font: bold });
     const state = `${ROLE_LABEL[r.role] ?? r.role} · ${STATUS_LABEL[r.status] ?? r.status}`;
     text(state, { x: M + W - body.widthOfTextAtSize(safe(body, state), 8.5), size: 8.5, color: MUTED });
@@ -663,7 +666,9 @@ const ROUTING_LABEL: Record<string, string> = { PARALLEL: "Everyone at once", SE
 /** The certificate for an envelope whose signed document is (or is not) stored. */
 async function buildCertificate(e: PdfEnvelope, identity: Identity, signedDocument: CertificateInput["signedDocument"]): Promise<Uint8Array> {
   const documentSha256 = e.document?.sha256 ?? (e.contractText ? createHash("sha256").update(e.contractText, "utf8").digest("hex") : e.sha256!);
-  const routing = (e as { routing?: string | null }).routing ?? null;
+  // The route as it ran: "One after another (3 steps)", or each custom step with its people.
+  const route = e.routing ? describeRoute(e.routing, e.recipients, parseStepRules(e.stepRules)) : null;
+  const routing = route ? (e.routing === "STEPS" && route !== "Everyone at once" ? `${ROUTING_LABEL.STEPS}: ${route}` : route) : null;
   return composeCertificatePdf({
     code: e.publicCode, title: e.title, tenantName: e.tenant.name,
     sealedAt: e.sealedAt!, sentAt: e.createdAt, sealDigest: e.sha256!,
@@ -672,11 +677,11 @@ async function buildCertificate(e: PdfEnvelope, identity: Identity, signedDocume
     identity: sealIdentityFacts(identity),
     signedDocument,
     recipients: e.recipients.map((r) => ({
-      order: r.order, step: (r as { step?: number }).step, name: r.name, email: r.email, role: r.role, status: r.status,
+      order: r.order, step: r.role === "CC" ? undefined : r.step, name: r.name, email: r.email, role: r.role, status: r.status,
       verification: realizedVerification(e, r), signedAt: r.signedAt, method: r.signatureMethod, image: r.signatureImage,
     })),
     events: e.events.filter((ev) => ev.at.getTime() <= e.sealedAt!.getTime() + 1000).map((ev) => ({ at: ev.at, actor: ev.actor, action: ev.action, detail: ev.detail })),
-    routing: routing ? ROUTING_LABEL[routing] ?? routing : null,
+    routing,
     consent: parseConsent(e.consentSnapshot),
     manifestJson: e.sealManifest, timestampToken: e.sealTimestamp,
   });

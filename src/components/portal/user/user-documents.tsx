@@ -8,6 +8,10 @@ import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileTex
 import { EnvelopeLifecycle, lifecycleLine } from "@/components/portal/user/envelope-lifecycle";
 import { apiGet, apiPost, apiUpload, ApiError } from "@/lib/client";
 import { DocumentBuilder, type BuilderDraft, type BuilderRecipient, type PlacedField } from "./document-builder";
+import { ROLE_LABELS, RoutingEditor, presetSlots, type RoutedRecipient, type RoutingChoice, type RoutingPresetView } from "./routing-editor";
+import { describeRoute, isRoutingMode, type RecipientRole } from "@/lib/routing";
+import { MODE_LABELS } from "./routing-editor";
+import type { SessionUser } from "@/lib/auth";
 import {
   Column, ConfirmDialog, CopyableCode, DataTable, PageHeader, StatusBadge, fmtDate, fmtRelative,
 } from "@/components/portal/shared";
@@ -30,7 +34,7 @@ import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/ui/popover";
 
-type Recipient = { id: string; name: string; email: string; role: string; status: string; order: number; authMethod: string; signedAt: string | null; signLink?: string | null };
+type Recipient = { id: string; name: string; email: string; role: string; status: string; order: number; step?: number; authMethod: string; signedAt: string | null; signLink?: string | null };
 
 const AUTH_METHOD_LABELS: Record<string, string> = {
   EMAIL: "email link", EMAIL_OTP: "email link + email code", SMS_OTP: "email link + SMS code",
@@ -45,6 +49,7 @@ type EnvelopeRow = {
   documentId?: string | null; hasContractText?: boolean; signedPdfLevel?: string | null; signedPdfSigner?: string | null; signedPdfSha256?: string | null;
   separateCertificate?: boolean; signingDeadline?: string | null; filesDeleteAt?: string | null; filesDeletedAt?: string | null;
   anonymiseAt?: string | null; anonymisedAt?: string | null; endedAt?: string | null;
+  routing?: string; stepRules?: Record<string, "ALL" | "ANY">;
   recipients: Recipient[];
   fields?: PlacedField[];
 };
@@ -107,13 +112,37 @@ export function UserDocuments() {
   const [selectedTemplate, setSelectedTemplate] = useState<{ id: string; name: string; pages: number; category: string } | null>(null);
   const [uploadedDoc, setUploadedDoc] = useState<{ id: string; filename: string; pageCount: number; byteSize: number } | null>(null);
   const [uploading, setUploading] = useState(false);
-  const [form, setForm] = useState({ title: "", message: "", signBy: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
+  const [form, setForm] = useState<{ title: string; message: string; signBy: string; recipients: RoutedRecipient[] }>(
+    { title: "", message: "", signBy: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
+  // Signing order: null until the sender changes it, so the workspace default applies.
+  const [routingChoice, setRoutingChoice] = useState<RoutingChoice | null>(null);
+  // "Replace" on a recipient who has not acted yet (details panel).
+  const [replacing, setReplacing] = useState<{ recipient: Recipient; name: string; email: string; reason: string } | null>(null);
   // Work done in the Document Builder survives Back: the fields, each signer's
   // verification, and the recipient list it handed back (to tell whether the
   // dialog's list changed since).
   const [builderDraft, setBuilderDraft] = useState<{ draft: BuilderDraft; recipientsKey: string } | null>(null);
   const [builderStart, setBuilderStart] = useState<{ recipients: BuilderRecipient[]; fields: PlacedField[] }>({ recipients: [], fields: [] });
   const queryClient = useQueryClient();
+  const session = useQuery({ queryKey: ["session"], queryFn: () => apiGet<{ user: SessionUser | null }>("/api/auth/me"), staleTime: 30_000 });
+  const esign = useQuery({
+    queryKey: ["workspace", "settings-esign"],
+    queryFn: () => apiGet<{ prefs?: { defaultRouting?: string }; routingPresets?: RoutingPresetView[] }>("/api/workspace/settings-esign"),
+    enabled: sendOpen || builderOpen, staleTime: 60_000,
+  });
+  const defaultMode = esign.data?.prefs?.defaultRouting;
+  const routing: RoutingChoice = routingChoice ?? { mode: isRoutingMode(defaultMode) ? defaultMode : "SEQUENTIAL", rules: {} };
+  const savePreset = async (name: string, mode: RoutingChoice, list: RoutedRecipient[]) => {
+    try {
+      const res = await apiPost<{ message: string }>("/api/workspace/settings", {
+        op: "routingPreset.save", data: { name, routing: mode.mode, rules: mode.rules, slots: presetSlots(mode.mode, list) },
+      });
+      toast.success(res.message);
+      queryClient.invalidateQueries({ queryKey: ["workspace", "settings-esign"] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "The preset could not be saved");
+    }
+  };
   // Notification emails link to /documents?code=DOC-…: open on that document.
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get("code");
@@ -201,13 +230,15 @@ export function UserDocuments() {
   const send = useMutation<
     { ok: boolean; message: string },
     ApiError,
-    { fields?: PlacedField[]; recipients?: { name: string; email: string; verification?: string }[]; title?: string } | void
+    { fields?: PlacedField[]; recipients?: RoutedRecipient[]; title?: string; routing?: RoutingChoice } | void
   >({
     mutationFn: (override) =>
       apiPost<{ ok: boolean; message: string }>("/api/workspace/envelopes", {
         op: "send",
         data: {
           title: override?.title || form.title,
+          routing: (override?.routing ?? routing).mode,
+          stepRules: (override?.routing ?? routing).rules,
           message: form.message,
           signBy: form.signBy || undefined,
           documentId: uploadedDoc?.id,
@@ -215,7 +246,10 @@ export function UserDocuments() {
           recipients: (override?.recipients && override.recipients.length > 0
             ? override.recipients
             : form.recipients
-          ).filter((r) => r.email.trim()),
+          ).filter((r) => r.email.trim()).map((r) => ({
+            name: r.name, email: r.email, role: r.role ?? "SIGNER", verification: r.verification,
+            ...((override?.routing ?? routing).mode === "STEPS" && r.step ? { step: r.step } : {}),
+          })),
           fields: override?.fields ?? draftFieldsFor(form.recipients.filter((r) => r.email.trim())),
         },
       }),
@@ -227,6 +261,7 @@ export function UserDocuments() {
       setBuilderDraft(null);
       setSelectedTemplate(null);
       setForm({ title: "", message: "", signBy: "", recipients: [{ name: "", email: "" }, { name: "", email: "" }] });
+      setRoutingChoice(null);
       invalidate();
     },
     onError: (err: ApiError) => toast.error(err.message),
@@ -527,17 +562,24 @@ export function UserDocuments() {
               {/* Signers */}
               <section aria-labelledby="signers">
                 <h3 id="signers" className="mb-2 text-sm font-semibold">Signers</h3>
+                {env.routing && isRoutingMode(env.routing) && (detail.data?.recipients ?? []).some((r) => r.role !== "CC") && (
+                  <p className="mb-2 text-xs text-muted-foreground" data-testid="detail-routing">
+                    <span className="font-medium text-foreground">{MODE_LABELS[env.routing].title}</span>
+                    {" · "}{describeRoute(env.routing, (detail.data?.recipients ?? []).map((r) => ({ ...r, step: r.step ?? r.order })), env.stepRules ?? {})}
+                  </p>
+                )}
                 <ol className="space-y-1.5">
                   {/* recipients live at the top level of the detail response
                       (WS9a moved them out of the envelope object) */}
                   {(detail.data?.recipients ?? []).map((r) => (
                     <li key={r.id} className="flex items-center justify-between gap-3 rounded-lg border bg-card p-3">
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary" aria-hidden>
-                          {r.order}
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-soft text-xs font-semibold text-primary"
+                          title={r.role === "CC" ? "Gets a copy at the end" : `Step ${r.step ?? r.order}`} aria-hidden>
+                          {r.role === "CC" ? "cc" : r.step ?? r.order}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{r.name}</p>
+                          <p className="truncate text-sm font-medium">{r.name}{r.role === "APPROVER" && <span className="ml-1.5 text-xs font-normal text-muted-foreground">approves</span>}</p>
                           <p className="truncate text-xs text-muted-foreground">
                             {r.email} · {r.role === "CC" ? "copy" : AUTH_METHOD_LABELS[r.authMethod] ?? "email link"}
                           </p>
@@ -563,6 +605,12 @@ export function UserDocuments() {
                             </>
                           )}
                           <StatusBadge status={r.status} />
+                          {["SENT", "PARTIALLY_SIGNED"].includes(env.status) && ["WAITING", "PENDING", "DELIVERED"].includes(r.status) && (
+                            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" data-testid={`replace-${r.id}`}
+                              onClick={() => setReplacing({ recipient: r, name: "", email: "", reason: "" })}>
+                              Replace
+                            </Button>
+                          )}
                         </div>
                         {r.signedAt && <span className="text-[11px] text-muted-foreground">{fmtDate(r.signedAt, true)}</span>}
                       </div>
@@ -773,7 +821,7 @@ export function UserDocuments() {
               <p className="text-xs text-muted-foreground">Empty: your workspace default from Settings, Data &amp; retention. Pending signers are reminded 3 days and 1 day before; after it, the document expires.</p>
             </div>
             <div className="space-y-2">
-              <Label>Recipients (sign in routing order)</Label>
+              <Label>Recipients</Label>
               {form.recipients.map((r, i) => (
                 <div key={i} className="flex gap-2">
                   <Input
@@ -798,6 +846,18 @@ export function UserDocuments() {
                     }}
                     className="h-11"
                   />
+                  <select
+                    aria-label={`Recipient ${i + 1} role`} data-testid={`recipient-${i + 1}-role`}
+                    value={r.role ?? "SIGNER"}
+                    onChange={(e) => {
+                      const next = [...form.recipients];
+                      next[i] = { ...next[i], role: e.target.value as RecipientRole };
+                      setForm({ ...form, recipients: next });
+                    }}
+                    className="h-11 w-32 shrink-0 rounded-md border bg-background px-2 text-sm"
+                  >
+                    {(Object.keys(ROLE_LABELS) as RecipientRole[]).map((role) => <option key={role} value={role}>{ROLE_LABELS[role]}</option>)}
+                  </select>
                   {form.recipients.length > 1 && (
                     <Button
                       variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground"
@@ -809,14 +869,44 @@ export function UserDocuments() {
                   )}
                 </div>
               ))}
-              {form.recipients.length < 5 && (
-                <Button
-                  variant="outline" size="sm" className="h-11"
-                  onClick={() => setForm({ ...form, recipients: [...form.recipients, { name: "", email: "" }] })}
-                >
-                  <Plus className="h-4 w-4" aria-hidden /> Add recipient
-                </Button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {form.recipients.length < 20 && (
+                  <Button
+                    variant="outline" size="sm" className="h-11"
+                    onClick={() => setForm({ ...form, recipients: [...form.recipients, { name: "", email: "" }] })}
+                  >
+                    <Plus className="h-4 w-4" aria-hidden /> Add recipient
+                  </Button>
+                )}
+                {(() => {
+                  const me = session.data?.user;
+                  if (!me || form.recipients.some((r) => r.email.trim().toLowerCase() === me.email.toLowerCase())) return null;
+                  const self: RoutedRecipient = { name: [me.firstName, me.lastName].filter(Boolean).join(" ") || me.email, email: me.email };
+                  const blank = (r: RoutedRecipient) => !r.name.trim() && !r.email.trim();
+                  const add = (first: boolean) => {
+                    const rest = form.recipients.filter((r) => !blank(r));
+                    // First: step 1 and everyone else one step later; last: after everyone.
+                    const list = first ? [{ ...self, step: 1 }, ...rest.map((r) => ({ ...r, step: r.step ? r.step + 1 : undefined }))] : [...rest, { ...self, step: undefined }];
+                    setForm({ ...form, recipients: list });
+                  };
+                  return (
+                    <>
+                      <Button variant="ghost" size="sm" className="h-11" data-testid="add-me-first" onClick={() => add(true)}>Add me first</Button>
+                      <Button variant="ghost" size="sm" className="h-11" data-testid="add-me-last" onClick={() => add(false)}>Add me last</Button>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+            <div className="rounded-lg border p-3">
+              <RoutingEditor
+                recipients={form.recipients}
+                onRecipients={(recipients) => setForm({ ...form, recipients })}
+                routing={routing}
+                onRouting={setRoutingChoice}
+                presets={esign.data?.routingPresets ?? []}
+                onSavePreset={(name) => savePreset(name, routing, form.recipients)}
+              />
             </div>
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
@@ -844,6 +934,50 @@ export function UserDocuments() {
         </DialogContent>
       </Dialog>
 
+      {/* Replace a recipient who has not acted yet */}
+      <Dialog open={!!replacing} onOpenChange={(open) => { if (!open) setReplacing(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Replace {replacing?.recipient.name}</DialogTitle>
+            <DialogDescription>
+              The new person takes the same place in the signing order, with their own private link; placed fields move to them.
+              {replacing && replacing.recipient.status !== "WAITING" ? ` ${replacing.recipient.name}'s link stops working and they are told.` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          {replacing && (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="replace-name">Name</Label>
+                <Input id="replace-name" value={replacing.name} maxLength={200} onChange={(e) => setReplacing({ ...replacing, name: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="replace-email">Email</Label>
+                <Input id="replace-email" type="email" value={replacing.email} maxLength={254} onChange={(e) => setReplacing({ ...replacing, email: e.target.value })} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="replace-reason">Reason <span className="font-normal text-muted-foreground">(optional, kept in the audit trail)</span></Label>
+                <Input id="replace-reason" value={replacing.reason} maxLength={500} onChange={(e) => setReplacing({ ...replacing, reason: e.target.value })} />
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setReplacing(null)}>Cancel</Button>
+            <Button
+              data-testid="confirm-replace"
+              disabled={!replacing || replacing.name.trim().length < 2 || !replacing.email.includes("@") || act.isPending}
+              onClick={() => {
+                if (!replacing || !env) return;
+                act.mutate({ op: "replaceRecipient", id: env.id, data: {
+                  recipientId: replacing.recipient.id, name: replacing.name.trim(), email: replacing.email.trim(), reason: replacing.reason.trim(),
+                } }, { onSuccess: () => setReplacing(null) });
+              }}
+            >
+              Replace
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Visual Document Builder Overlay */}
       {builderOpen && uploadedDoc && (
         <DocumentBuilder
@@ -855,18 +989,21 @@ export function UserDocuments() {
           title={form.title || uploadedDoc.filename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ")}
           message={form.message}
           isSending={send.isPending}
+          routing={routing}
           onClose={(draft) => {
-            const recipients = draft.recipients.map((r) => ({ name: r.name, email: r.email }));
+            const recipients = draft.recipients.map((r) => ({ name: r.name, email: r.email, role: r.role, step: r.step }));
             setForm((prev) => ({ ...prev, title: draft.title.trim() || prev.title, recipients }));
+            setRoutingChoice(draft.routing);
             setBuilderDraft({ draft, recipientsKey: recipientsKey(recipients) });
             setBuilderOpen(false);
             setSendOpen(true);
           }}
-          onSend={(placedFields, builderRecipients, currentTitle) => {
+          onSend={(placedFields, builderRecipients, currentTitle, builderRouting) => {
             send.mutate({
               fields: placedFields,
-              recipients: builderRecipients.map((r) => ({ name: r.name, email: r.email, verification: r.verification })),
+              recipients: builderRecipients.map((r) => ({ name: r.name, email: r.email, verification: r.verification, role: r.role, step: r.step })),
               title: currentTitle,
+              routing: builderRouting,
             });
           }}
         />

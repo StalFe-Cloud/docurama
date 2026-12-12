@@ -18,6 +18,9 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FILENAME_TOKENS, FILENAME_PRESETS, TSA_PRESETS, ESIGN_LEVELS, previewFilename, validateFilenameFormat } from "@/lib/esign";
+import { ListOrdered } from "lucide-react";
+import { MODE_LABELS, ROLE_LABELS, type RoutingPresetView } from "@/components/portal/user/routing-editor";
+import { describeRoute, type RecipientRole, type RoutingMode } from "@/lib/routing";
 
 type EsignData = {
   certificates: {
@@ -42,7 +45,10 @@ type EsignData = {
     sealOnCompletion: boolean; requireReauth: boolean; signatureLevel: string;
     part11Mode: boolean; consentText: string | null; consentVersion: string;
     defaultSignerAuth?: string;
+    defaultRouting?: string; allowDelegation?: boolean;
   };
+  routingPresets?: RoutingPresetView[];
+  canEdit?: boolean;
 };
 
 export function EsignTab() {
@@ -66,8 +72,86 @@ export function EsignTab() {
     <div className="space-y-6">
       <CertificatesCard certs={data.certificates} identity={data.sealIdentity} keyVault={data.keyVault} />
       <TsaCard tsa={data.tsa} />
+      <SigningOrderCard prefs={data.prefs} presets={data.routingPresets ?? []} canEdit={data.canEdit !== false} />
       <PreferencesCard prefs={data.prefs} />
     </div>
+  );
+}
+
+// ── Signing order: workspace default, delegation, presets ──────────────────
+
+function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs"]; presets: RoutingPresetView[]; canEdit: boolean }) {
+  const act = useSettingsAct(["settings-esign"]);
+  const initial = (prefs.defaultRouting ?? "SEQUENTIAL") as RoutingMode;
+  const [mode, setMode] = useState<RoutingMode>(initial);
+  const [delegation, setDelegation] = useState(prefs.allowDelegation === true);
+  const dirty = mode !== initial || delegation !== (prefs.allowDelegation === true);
+  return (
+    <Card data-testid="signing-order-settings">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ListOrdered className="h-4 w-4 text-primary" aria-hidden /> Signing order
+        </CardTitle>
+        <CardDescription>
+          How new documents are routed unless the sender chooses otherwise. Reminders and deadline emails always go to the people whose turn it is.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="default-routing">Default signing order</Label>
+          <select
+            id="default-routing" value={mode} disabled={!canEdit}
+            onChange={(e) => setMode(e.target.value as RoutingMode)}
+            className="h-10 w-full max-w-sm rounded-md border bg-background px-3 text-sm"
+          >
+            {(Object.keys(MODE_LABELS) as RoutingMode[]).map((m) => <option key={m} value={m}>{MODE_LABELS[m].title}</option>)}
+          </select>
+          <p className="text-xs text-muted-foreground">{MODE_LABELS[mode].hint}</p>
+        </div>
+        <ToggleRow
+          checked={delegation} onCheckedChange={setDelegation} disabled={!canEdit}
+          label="Let recipients forward a document to a colleague"
+          desc="A signer or approver can hand their turn to someone else, with a reason. You are told who and why, and it is recorded in the audit trail. Off by default."
+        />
+        {canEdit && (
+          <Button size="sm" disabled={!dirty || act.isPending} onClick={() => act.mutate({ op: "signingOrder.save", data: { defaultRouting: mode, allowDelegation: delegation } })}>
+            <Save className="h-4 w-4" aria-hidden /> Save signing order
+          </Button>
+        )}
+        <div className="space-y-2 border-t pt-4">
+          <p className="text-sm font-medium">Presets</p>
+          <p className="text-xs text-muted-foreground">
+            Saved routes the team applies in the send dialog (Signing order, Apply a preset). Save one from the send dialog once a route is set up.
+          </p>
+          {presets.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No presets yet.</p>
+          ) : (
+            <ul className="space-y-1.5" data-testid="routing-presets">
+              {presets.map((p) => {
+                const people = p.slots.map((s, i) => ({ id: String(i), role: s.role, step: s.step, status: "WAITING", order: i + 1,
+                  name: `${ROLE_LABELS[(s.role === "CC" || s.role === "APPROVER" ? s.role : "SIGNER") as RecipientRole].toLowerCase()} ${i + 1}` }));
+                return (
+                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium">{p.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {MODE_LABELS[(p.routing in MODE_LABELS ? p.routing : "STEPS") as RoutingMode].title} · {p.slots.length} people · {describeRoute(p.routing, people, p.rules as Record<string, "ALL" | "ANY">)}
+                      </span>
+                    </span>
+                    {(canEdit || p.mine) && (
+                      <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Delete preset ${p.name}`}
+                        onClick={() => act.mutate({ op: "routingPreset.delete", id: p.id })}>
+                        <Trash2 className="h-4 w-4" aria-hidden />
+                      </Button>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

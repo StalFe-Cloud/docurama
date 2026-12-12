@@ -892,6 +892,7 @@ function RouteRail({ route }: { route: RouteView }) {
                     <span className="min-w-0 truncate">
                       <span className="font-medium">{p.name}</span>
                       {p.role === "APPROVER" && <span className="ml-1.5 text-xs text-muted-foreground">approver</span>}
+                      {p.me && <span className="ml-1.5 text-xs font-medium text-primary">you</span>}
                     </span>
                     <span className={cn("shrink-0 text-xs font-medium",
                       p.status === "SIGNED" || p.status === "APPROVED" ? "text-emerald-600" : p.me ? "text-primary" : "text-muted-foreground")}>

@@ -164,6 +164,8 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             signingDeadline: e.signingDeadline?.toISOString() ?? null, endedAt: e.endedAt?.toISOString() ?? null,
             filesDeleteAt: e.filesDeleteAt?.toISOString() ?? null, filesDeletedAt: e.filesDeletedAt?.toISOString() ?? null,
             anonymiseAt: e.anonymiseAt?.toISOString() ?? null, anonymisedAt: e.anonymisedAt?.toISOString() ?? null,
+            // Signing order (src/lib/routing.ts).
+            routing: e.routing, stepRules: parseStepRules(e.stepRules),
           },
           tenantName: e.tenant.name,
           // Self-scoped: a signing link is the signer's private credential. It

@@ -43,6 +43,11 @@ const STATUS_STYLES: Record<string, string> = {
   VOIDED: "bg-destructive/10 text-destructive",
   DECLINED: "bg-destructive/10 text-destructive",
   EXPIRED: "bg-muted text-muted-foreground",
+  // recipient (signing order)
+  SIGNED: "bg-success-soft text-success",
+  DELIVERED: "bg-info-soft text-info",
+  WAITING: "bg-muted text-muted-foreground",
+  SKIPPED: "bg-muted text-muted-foreground",
   NOT_SEALED: "bg-warning-soft text-warning",
   NOT_FOUND: "bg-muted text-muted-foreground",
   // tenant / user / sub
@@ -98,6 +103,10 @@ const STATUS_STYLES: Record<string, string> = {
 
 const STATUS_LABELS: Record<string, string> = {
   PARTIALLY_SIGNED: "Partially signed",
+  SIGNED: "Signed",
+  DELIVERED: "Opened",
+  WAITING: "Waiting for their turn",
+  SKIPPED: "Not needed",
   NOT_SEALED: "Not sealed",
   NOT_FOUND: "Not found",
   JOIN_REQUESTED: "Join requested",

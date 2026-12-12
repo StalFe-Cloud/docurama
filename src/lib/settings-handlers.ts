@@ -31,6 +31,7 @@ import { tenantCreationAllowed } from "@/lib/deployment-policy";
 import { readTotpSecret, storeTotpSecret } from "@/lib/totp-secret";
 import { applyToEarlierEnvelopes, recomputeAfterSettingsChange, retentionPrefs } from "@/lib/lifecycle";
 import { DAY_MS, EVIDENCE_YEAR_CHOICES, RANGES, normalisePrefs, signedFilesChoices } from "@/lib/retention";
+import { MAX_STEPS, RouteError, isRoutingMode, parseStepRules, planRoute, type RecipientRole } from "@/lib/routing";
 
 /**
  * Workspace Settings API - GET sections and POST operations behind
@@ -52,6 +53,19 @@ function requireSettingsPermission(me: SessionUser, op: string): Response | null
 }
 
 // ── Lazy per-tenant config rows (created with defaults on first read) ────────
+
+/** A stored preset: the people slots (role and step) and which steps need only one of them. */
+function parsePresetDefinition(raw: string): { slots: { role: string; step: number; label?: string }[]; rules: Record<string, string> } {
+  try {
+    const v = JSON.parse(raw) as { slots?: unknown; rules?: unknown };
+    const slots = Array.isArray(v.slots) ? (v.slots as { role?: unknown; step?: unknown; label?: unknown }[]).map((s) => ({
+      role: String(s.role ?? "SIGNER"), step: Number(s.step ?? 1), ...(typeof s.label === "string" && s.label ? { label: s.label } : {}),
+    })) : [];
+    return { slots, rules: parseStepRules(JSON.stringify(v.rules ?? {})) };
+  } catch {
+    return { slots: [], rules: {} };
+  }
+}
 
 async function ensureEsignPrefs(tenantId: string) {
   return db.esignPreferences.upsert({
@@ -199,10 +213,11 @@ export async function getSettingsSection(
     }
 
     case "settings-esign": {
-      const [certs, tsa, prefs] = await Promise.all([
+      const [certs, tsa, prefs, presets] = await Promise.all([
         db.signingCertificate.findMany({ where: { tenantId }, orderBy: { createdAt: "desc" } }),
         db.tsaConfig.upsert({ where: { tenantId }, update: {}, create: { tenantId } }),
         ensureEsignPrefs(tenantId),
+        db.routingPreset.findMany({ where: { tenantId }, orderBy: { name: "asc" } }),
       ]);
       const now = Date.now();
       return jsonOk({
@@ -240,7 +255,14 @@ export async function getSettingsSection(
           defaultSignerAuth: prefs.defaultSignerAuth,
           consentText: prefs.consentText,
           consentVersion: prefs.consentVersion,
+          defaultRouting: prefs.defaultRouting,
+          allowDelegation: prefs.allowDelegation,
         },
+        routingPresets: presets.map((p) => ({
+          id: p.id, name: p.name, routing: p.routing, ...parsePresetDefinition(p.definition),
+          mine: p.createdById === me.id, createdAt: p.createdAt.toISOString(),
+        })),
+        canEdit: isWorkspaceAdmin(me),
       });
     }
 
@@ -1137,6 +1159,65 @@ export async function postSettingsOp(
     await db.envelope.updateMany({ where: { ...scope, anonymisedAt: null, anonymiseAt: { lt: grace } }, data: { anonymiseAt: grace } });
     await audit({ actor, actorRole: me.role, action: "legal_hold.released", resource: `hold:${id}`, severity: "WARNING", tenantName: me.tenantName, detail: hold.reason });
     return jsonOk({ ok: true, message: "Legal hold released. Deletions that were due resume on the next pass (never sooner than in 2 days)." });
+  }
+
+  // ── Signing order: workspace default, delegation, and routing presets ──
+  if (op === "signingOrder.save") {
+    if (!isRoutingMode(data.defaultRouting)) return jsonError("Choose a default signing order");
+    const allowDelegation = data.allowDelegation === true;
+    await db.esignPreferences.upsert({
+      where: { tenantId },
+      update: { defaultRouting: data.defaultRouting, allowDelegation, updatedAt: new Date() },
+      create: { tenantId, defaultRouting: data.defaultRouting, allowDelegation },
+    });
+    await audit({
+      actor, actorRole: me.role, action: "esign_settings.updated", resource: `tenant:${me.tenantSlug}`, tenantName: me.tenantName,
+      detail: `default signing order ${data.defaultRouting} · delegation ${allowDelegation ? "allowed" : "off"}`,
+    });
+    return jsonOk({ ok: true, message: "Signing order preferences saved" });
+  }
+
+  if (op === "routingPreset.save") {
+    const name = String(data.name ?? "").replace(/\s+/g, " ").trim();
+    if (name.length < 2 || name.length > 80) return jsonError("Give the preset a name (2 to 80 characters)");
+    if (!isRoutingMode(data.routing)) return jsonError("Choose the signing order");
+    const raw = Array.isArray(data.slots) ? data.slots as unknown[] : [];
+    if (raw.length === 0 || raw.length > MAX_STEPS) return jsonError(`A preset has 1 to ${MAX_STEPS} people`);
+    const slots = raw.map((v) => {
+      const item = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+      const role: RecipientRole = item.role === "CC" ? "CC" : item.role === "APPROVER" ? "APPROVER" : "SIGNER";
+      const label = String(item.label ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+      return { role, step: typeof item.step === "number" ? item.step : undefined, ...(label ? { label } : {}) };
+    });
+    let plan;
+    try {
+      plan = planRoute(data.routing, slots, parseStepRules(JSON.stringify(data.rules ?? {})));
+    } catch (error) {
+      if (error instanceof RouteError) return jsonError(error.message);
+      throw error;
+    }
+    const definition = JSON.stringify({ slots: slots.map((s, i) => ({ ...s, step: plan.steps[i] })), rules: plan.rules });
+    const existing = await db.routingPreset.findUnique({ where: { tenantId_name: { tenantId, name } } });
+    if (existing && existing.createdById !== me.id && !isWorkspaceAdmin(me)) {
+      return jsonError("Another person's preset already has this name: choose another", 409);
+    }
+    if (!existing && (await db.routingPreset.count({ where: { tenantId } })) >= 100) return jsonError("A workspace can keep up to 100 presets");
+    await db.routingPreset.upsert({
+      where: { tenantId_name: { tenantId, name } },
+      update: { routing: data.routing, definition },
+      create: { tenantId, name, routing: data.routing, definition, createdById: me.id },
+    });
+    await audit({ actor, actorRole: me.role, action: "routing_preset.saved", resource: `tenant:${me.tenantSlug}`, tenantName: me.tenantName, detail: name });
+    return jsonOk({ ok: true, message: `Preset "${name}" saved` });
+  }
+
+  if (op === "routingPreset.delete") {
+    const preset = await db.routingPreset.findFirst({ where: { id: String(id ?? ""), tenantId } });
+    if (!preset) return jsonError("Preset not found", 404);
+    if (preset.createdById !== me.id && !isWorkspaceAdmin(me)) return jsonError("Only its author or a workspace admin can delete this preset", 403);
+    await db.routingPreset.delete({ where: { id: preset.id } });
+    await audit({ actor, actorRole: me.role, action: "routing_preset.deleted", resource: `tenant:${me.tenantSlug}`, tenantName: me.tenantName, detail: preset.name });
+    return jsonOk({ ok: true, message: `Preset "${preset.name}" deleted` });
   }
 
   if (op === "esign.save") {

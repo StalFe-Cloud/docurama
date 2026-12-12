@@ -13,7 +13,10 @@ export const SETTINGS_POLICY: Readonly<Record<string, Policy>> = Object.freeze({
   "reminders.run":"admin", "envelope.auto-remind":"admin", "sms.save":"admin", "sms.test":"admin",
   "create-key":"admin", "revoke-key":"admin", "webhook.create":"admin", "webhook.delete":"admin",
   "webhook.toggle":"admin", "mcp.save":"admin", "retention.save":"admin", "retention.apply-earlier":"admin",
-  "hold.create":"admin", "hold.release":"admin", "personalization.save":"admin", "personalization.logo":"admin", "cert.create":"certificate", "cert.provision":"certificate",
+  "hold.create":"admin", "hold.release":"admin",
+  // Signing order: the workspace default and delegation are admin choices;
+  // anyone who sends can save a routing preset for the team (and delete their own).
+  "signingOrder.save":"admin", "routingPreset.save":"personal", "routingPreset.delete":"personal", "personalization.save":"admin", "personalization.logo":"admin", "cert.create":"certificate", "cert.provision":"certificate",
   "cert.activate":"certificate", "cert.revoke":"certificate", "cert.delete":"certificate", "cert.import":"admin",
 });
 export function isWorkspaceAdmin(me: SessionUser): boolean {

@@ -24,6 +24,7 @@ import { apiGet } from "@/lib/client";
 import { assignFieldsToSigners } from "@/lib/docintel/assign-signers";
 import { cn } from "@/lib/utils";
 import { bindFieldsToSigners } from "@/lib/placed-fields";
+import { MODE_LABELS, RoutingEditor, type RoutingChoice } from "./routing-editor";
 
 export type FieldKind = "signature" | "initials" | "date" | "text" | "number" | "select" | "radio" | "checkbox";
 
@@ -34,6 +35,8 @@ export interface BuilderRecipient {
   name: string;
   email: string;
   role?: string;
+  /** Signing order step (custom steps only). */
+  step?: number;
   /** Signer verification: EMAIL (private link only) | EMAIL_OTP | SMS_OTP |
    * EMAIL_AND_SMS_OTP. Undefined falls back to the workspace default. */
   verification?: string;
@@ -63,6 +66,24 @@ export interface BuilderDraft {
   fields: PlacedField[];
   recipients: BuilderRecipient[];
   title: string;
+  routing: RoutingChoice;
+}
+
+/** People who get placed fields; approvers and copy recipients do not. */
+const isSignerRole = (r: BuilderRecipient) => r.role !== "CC" && r.role !== "APPROVER";
+type Kept = { r: BuilderRecipient; at: number };
+
+/** Signers (edited here) and the others (kept as they were), back in the sender's order. */
+function combineRecipients(signers: BuilderRecipient[], others: Kept[]): BuilderRecipient[] {
+  const out: BuilderRecipient[] = [];
+  const queue = [...others].sort((a, b) => a.at - b.at);
+  let s = 0;
+  let q = 0;
+  while (s < signers.length || q < queue.length) {
+    if (q < queue.length && (queue[q].at <= out.length || s >= signers.length)) out.push(queue[q++].r);
+    else out.push(signers[s++]);
+  }
+  return out;
 }
 
 export const SIGNER_COLORS = [
@@ -133,6 +154,7 @@ export function DocumentBuilder({
   title,
   message,
   initialFields,
+  routing: initialRouting,
   onClose,
   onSend,
   isSending = false,
@@ -145,10 +167,15 @@ export function DocumentBuilder({
   message: string;
   /** Fields from an earlier session in the builder (kept across Back). */
   initialFields?: PlacedField[];
+  /** The signing order chosen so far (send dialog or workspace default). */
+  routing: RoutingChoice;
   onClose: (draft: BuilderDraft) => void;
-  onSend: (fields: PlacedField[], recipients: BuilderRecipient[], title: string) => void;
+  onSend: (fields: PlacedField[], recipients: BuilderRecipient[], title: string, routing: RoutingChoice) => void;
   isSending?: boolean;
 }) {
+  const [routing, setRouting] = useState<RoutingChoice>(initialRouting);
+  // Approvers and copy recipients get no fields: kept aside, in their places.
+  const [others, setOthers] = useState<Kept[]>(() => (recipients ?? []).flatMap((r, at) => (isSignerRole(r) ? [] : [{ r, at }])));
   // Workspace default verification (Settings → eSignature); per-signer
   // choices in Manage Signers override it.
   const [defaultVerification, setDefaultVerification] = useState("EMAIL");
@@ -157,19 +184,32 @@ export function DocumentBuilder({
       .then((data) => { if (data?.prefs?.defaultSignerAuth) setDefaultVerification(data.prefs.defaultSignerAuth); })
       .catch(() => undefined);
   }, []);
-  const [builderRecipients, setBuilderRecipients] = useState<BuilderRecipient[]>(
-    recipients && recipients.length > 0 ? recipients : [{ name: "", email: "" }]
-  );
+  const [builderRecipients, setBuilderRecipients] = useState<BuilderRecipient[]>(() => {
+    const signersOnly = (recipients ?? []).filter(isSignerRole);
+    return signersOnly.length > 0 ? signersOnly : [{ name: "", email: "" }];
+  });
+  const everyone = combineRecipients(builderRecipients, others);
+  // Steps set in the signing order editor go back to whichever list holds the person.
+  const setEveryone = (next: BuilderRecipient[]) => {
+    const signerSteps: (number | undefined)[] = [];
+    const otherSteps = new Map<number, number | undefined>();
+    everyone.forEach((r, i) => {
+      const o = others.findIndex((x) => x.r === r);
+      if (o >= 0) otherSteps.set(o, next[i]?.step); else signerSteps.push(next[i]?.step);
+    });
+    setBuilderRecipients((prev) => prev.map((r, k) => ({ ...r, step: signerSteps[k] })));
+    setOthers((prev) => prev.map((x, k) => ({ ...x, r: { ...x.r, step: otherSteps.has(k) ? otherSteps.get(k) : x.r.step } })));
+  };
   const defaultTitle = title || documentFilename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ");
   const [docTitle, setDocTitle] = useState(defaultTitle);
   const [recipientsModalOpen, setRecipientsModalOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
 
-  const signers = builderRecipients.filter((r) => r.role !== "CC");
+  const signers = builderRecipients;
   const [activeSignerIdx, setActiveSignerIdx] = useState(0);
   const [activeTool, setActiveTool] = useState<FieldKind>("signature");
   const [fields, setFields] = useState<PlacedField[]>(() =>
-    bindFieldsToSigners(initialFields ?? [], builderRecipients.filter((r) => r.role !== "CC")));
+    bindFieldsToSigners(initialFields ?? [], builderRecipients));
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
   const [analysis, setAnalysis] = useState<DocumentAnalysis | null>(null);
@@ -388,14 +428,14 @@ export function DocumentBuilder({
         {
           action: {
             label: "Send Anyway",
-            onClick: () => onSend(bindFieldsToSigners(fields, signers), builderRecipients, docTitle),
+            onClick: () => onSend(bindFieldsToSigners(fields, signers), everyone, docTitle, routing),
           },
         }
       );
       return;
     }
 
-    onSend(bindFieldsToSigners(fields, signers), builderRecipients, docTitle);
+    onSend(bindFieldsToSigners(fields, signers), everyone, docTitle, routing);
   };
 
   return (
@@ -407,7 +447,7 @@ export function DocumentBuilder({
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => onClose({ fields, recipients: builderRecipients, title: docTitle })}
+            onClick={() => onClose({ fields, recipients: everyone, title: docTitle, routing })}
             className="h-9 shrink-0 gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800"
           >
             <ArrowLeft className="h-4 w-4" /> Back
@@ -522,6 +562,14 @@ export function DocumentBuilder({
             >
               <Users className="h-3 w-3" />
               <span>Signers</span>
+            </Button>
+            <Button
+              variant="ghost" size="sm" data-testid="builder-routing"
+              onClick={() => setRecipientsModalOpen(true)}
+              className="h-7 gap-1 px-2 text-xs text-slate-400 hover:text-white hover:bg-slate-800"
+              title="Signing order"
+            >
+              Order: {MODE_LABELS[routing.mode].title}
             </Button>
           </div>
 
@@ -782,13 +830,13 @@ export function DocumentBuilder({
 
       {/* Manage Signers Modal */}
       <Dialog open={recipientsModalOpen} onOpenChange={setRecipientsModalOpen}>
-        <DialogContent className="sm:max-w-md bg-slate-900 border-slate-800 text-slate-100">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg bg-slate-900 border-slate-800 text-slate-100">
           <DialogHeader>
             <DialogTitle className="text-white flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" /> Manage Signers
             </DialogTitle>
             <DialogDescription className="text-slate-400 text-xs">
-              Assign documents to multiple recipients. Each signer will receive their own secure signing link.
+              Each signer receives their own secure signing link, when it is their turn in the signing order below.
             </DialogDescription>
           </DialogHeader>
 
@@ -887,6 +935,16 @@ export function DocumentBuilder({
                 <Plus className="h-3.5 w-3.5" /> Add another signer
               </Button>
             )}
+
+            {others.length > 0 && (
+              <p className="text-[11px] text-slate-400">
+                Also on this envelope: {others.map(({ r }) => `${r.name || r.email} (${r.role === "CC" ? "gets a copy" : "approves"})`).join(", ")}.
+                Change them in the send dialog.
+              </p>
+            )}
+            <div className="rounded-lg border border-slate-800 p-3">
+              <RoutingEditor tone="dark" recipients={everyone} onRecipients={setEveryone} routing={routing} onRouting={setRouting} />
+            </div>
           </div>
 
           <DialogFooter>
