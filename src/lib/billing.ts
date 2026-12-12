@@ -54,11 +54,13 @@ export function billingGraceDays(): number {
 
 export function billingBlock(
   tenant: { status: string; createdAt: Date; trialEndsAt: Date | null },
-  sub: Pick<Subscription, "status" | "renewalAt"> | null,
+  sub: (Pick<Subscription, "status" | "renewalAt"> & { provider?: string | null }) | null,
   now = new Date(),
 ): BillingBlock | null {
   if (!billingEnforced()) return null;
   if (sub) {
+    // A complimentary plan given for N months (customer invitation) ends like a trial.
+    if (sub.provider === "complimentary" && sub.renewalAt <= now) return "trial_expired";
     if (sub.status === "CANCELED" && sub.renewalAt <= now) return "canceled";
     if (sub.status === "PAST_DUE" && sub.renewalAt.getTime() + billingGraceDays() * 86_400_000 <= now.getTime()) return "past_due";
     return null;

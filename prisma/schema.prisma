@@ -1334,6 +1334,36 @@ model PlatformSetting {
 
 // A saved signing order ("Client, then countersign"): the routing, and per
 // position the role and step, applied to the recipients of a new envelope.
+/// A platform admin invites a customer (Admin > Users > Invite customer; src/lib/customer-invite.ts).
+/// With a plan: the workspace starts on it, free for N months or complimentary.
+/// Without: they choose a plan as at signup, an attached coupon pre-applied.
+model CustomerInvitation {
+  id           String    @id @default(cuid())
+  email        String
+  name         String?
+  company      String?
+  language     String    @default("en") // en | fr: the email and the join page
+  access       String    @default("PLAN") // PLAN (a plan is given) | NONE (they choose and pay)
+  planCode     String?
+  seats        Int?      // seat limit for the given plan (null: the plan's)
+  freeMonths   Int       @default(0) // PLAN access: 1 to 12 free months; 0 with complimentary
+  complimentary Boolean  @default(false) // PLAN access: no end date and never charged
+  promoCodeId  String?   // NONE access: a coupon applied when they join
+  message      String?
+  tokenHash    String    @unique // SHA-256 of the link token; the token itself is only in the email
+  status       String    @default("PENDING") // PENDING | ACCEPTED | REVOKED
+  expiresAt    DateTime
+  resendCount  Int       @default(0)
+  lastSentAt   DateTime?
+  createdById  String?
+  createdAt    DateTime  @default(now())
+  acceptedAt   DateTime?
+  tenantId     String?   // the workspace created on acceptance
+
+  @@index([email])
+  @@index([status, createdAt])
+}
+
 /// Free-month coupon codes (Admin > Billing > Coupons; rules in src/lib/promo.ts).
 model PromoCode {
   id              String    @id @default(cuid())

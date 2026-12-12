@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Ban, ShieldCheck, UserCheck, Plus, Pencil, KeyRound, Eye, EyeOff } from "lucide-react";
 import { apiGet, apiPost, ApiError } from "@/lib/client";
+import { AdminCustomerInvites, type CustomerInviteRow } from "./admin-customer-invites";
 import { Column, ConfirmDialog, DataTable, PageHeader, StatusBadge, fmtRelative } from "@/components/portal/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -39,7 +40,7 @@ export function AdminUsers() {
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["admin", "users", page, search],
-    queryFn: () => apiGet<{ rows: UserRow[]; total: number; perPage: number }>(`/api/admin/users?page=${page}&perPage=10&q=${encodeURIComponent(search)}`),
+    queryFn: () => apiGet<{ rows: UserRow[]; total: number; perPage: number; customerInvitations?: CustomerInviteRow[] }>(`/api/admin/users?page=${page}&perPage=10&q=${encodeURIComponent(search)}`),
   });
 
   const act = useMutation({
@@ -180,6 +181,7 @@ export function AdminUsers() {
           </Button>
         }
       />
+      <AdminCustomerInvites invitations={data?.customerInvitations ?? []} />
       <DataTable<UserRow>
         ariaLabel="User directory"
         columns={columns}

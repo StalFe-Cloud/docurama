@@ -18,6 +18,7 @@ import { createInvitation, requestOrigin, slugifyOrg } from "@/lib/onboarding";
 import { foldForSearch } from "@/lib/search";
 import { PLAN_CATALOG, PLAN_ORDER } from "@/lib/plans";
 import { CODE_RE, MAX_FREE_MONTHS, generateCode, normaliseCode, publicPromo, redemptionsFor } from "@/lib/promo";
+import { InviteError, createCustomerInvitation, draftInvitation, offerLine, resendCustomerInvitation } from "@/lib/customer-invite";
 import { testSmtpConnection, outboxStats, smtpMode } from "@/lib/mail";
 
 export const dynamic = "force-dynamic";
@@ -137,7 +138,20 @@ export async function GET(req: NextRequest, ctx: Ctx) {
               (u.memberships[0]?.tenant.name ?? "").toLowerCase().includes(search))
           : all;
         const rows = filtered.slice((page - 1) * perPage, page * perPage);
+        // Customer invitations (src/lib/customer-invite.ts), newest first.
+        const invitations = await db.customerInvitation.findMany({ orderBy: { createdAt: "desc" }, take: 100 });
+        const promoNames = new Map((await db.promoCode.findMany({
+          where: { id: { in: invitations.flatMap((i) => (i.promoCodeId ? [i.promoCodeId] : [])) } }, select: { id: true, code: true },
+        })).map((p) => [p.id, p.code]));
         return jsonOk({
+          customerInvitations: invitations.map((i) => ({
+            id: i.id, email: i.email, name: i.name, company: i.company, language: i.language, access: i.access,
+            planCode: i.planCode, seats: i.seats, freeMonths: i.freeMonths, complimentary: i.complimentary,
+            couponCode: i.promoCodeId ? promoNames.get(i.promoCodeId) ?? null : null,
+            offer: offerLine({ ...i, language: "en" }), resendCount: i.resendCount,
+            status: i.status === "PENDING" && i.expiresAt <= new Date() ? "EXPIRED" : i.status,
+            expiresAt: i.expiresAt.toISOString(), createdAt: i.createdAt.toISOString(), acceptedAt: i.acceptedAt?.toISOString() ?? null,
+          })),
           total: filtered.length, page, perPage,
           rows: rows.map((u) => ({
             id: u.id, email: u.email, name: `${u.firstName} ${u.lastName}`,
@@ -687,6 +701,33 @@ export async function POST(req: NextRequest, ctx: Ctx) {
 
       // ── Users ──
       case "users": {
+        // ── Customer invitations (src/lib/customer-invite.ts) ──
+        if (op === "customer-invite.create" || op === "customer-invite.resend") {
+          try {
+            const who = { id: admin.id, name: `${admin.firstName} ${admin.lastName}`.trim() || "Docurama" };
+            const out = op === "customer-invite.create"
+              ? await createCustomerInvitation(await draftInvitation(data), who, requestOrigin(req))
+              : await resendCustomerInvitation(String(id ?? ""), who, requestOrigin(req));
+            await recordAudit({
+              actor, actorRole: "PLATFORM_ADMIN", action: op === "customer-invite.create" ? "customer_invitation.created" : "customer_invitation.resent",
+              resource: `customer-invitation:${out.invitation.id}`, severity: "INFO",
+              detail: `${out.invitation.email}: ${offerLine({ ...out.invitation, language: "en" })}`,
+            });
+            return jsonOk({ ok: true, message: `Invitation ${op === "customer-invite.create" ? "sent" : "sent again"} to ${out.invitation.email}`, link: out.link });
+          } catch (error) {
+            if (error instanceof InviteError) return jsonError(error.message, error.status);
+            throw error;
+          }
+        }
+        if (op === "customer-invite.revoke") {
+          const inv = await db.customerInvitation.findUnique({ where: { id: String(id ?? "") } });
+          if (!inv) return jsonError("Invitation not found", 404);
+          if (inv.status !== "PENDING") return jsonError(`This invitation is already ${inv.status.toLowerCase()}`);
+          await db.customerInvitation.update({ where: { id: inv.id }, data: { status: "REVOKED" } });
+          await recordAudit({ actor, actorRole: "PLATFORM_ADMIN", action: "customer_invitation.revoked", resource: `customer-invitation:${inv.id}`, severity: "INFO", detail: inv.email });
+          return jsonOk({ ok: true, message: `Invitation for ${inv.email} revoked: its link no longer works` });
+        }
+
         if (op === "create") {
           const email = String(data.email ?? "").trim().toLowerCase();
           const firstName = String(data.firstName ?? "").trim();
