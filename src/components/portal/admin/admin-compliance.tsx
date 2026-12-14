@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
+import { useI18n } from "@/lib/i18n";
 type ComplianceDocumentItem = {
   id: string;
   key: string;
@@ -54,6 +55,7 @@ type ComplianceData = {
 };
 
 export function AdminCompliance() {
+  const { tr } = useI18n();
   const [tab, setTab] = useState("documents");
   const [selectedDoc, setSelectedDoc] = useState<ComplianceDocumentItem | null>(null);
   const [editDocMode, setEditDocMode] = useState(false);
@@ -129,7 +131,7 @@ export function AdminCompliance() {
   if (isLoading || !data) {
     return (
       <div className="space-y-6" aria-busy>
-        <PageHeader title="Compliance" description="Trust operations centre." />
+        <PageHeader title={tr("Compliance")} description={tr("Trust operations centre.")} />
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}
         </div>
@@ -145,8 +147,8 @@ export function AdminCompliance() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Compliance"
-        description="SOC 2 / ISO 27001 / GDPR control plane: evidence, retention, legal holds, incidents, risks and recovery drills."
+        title={tr("Compliance")}
+        description={tr("SOC 2 / ISO 27001 / GDPR control plane: evidence, retention, legal holds, incidents, risks and recovery drills.")}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -154,20 +156,18 @@ export function AdminCompliance() {
               className="h-11"
               onClick={() => window.open("/api/admin/auditor-bundle", "_blank")}
             >
-              <FileDown className="h-4 w-4" aria-hidden /> Export Auditor Bundle
-            </Button>
+              <FileDown className="h-4 w-4" aria-hidden />{" "}{tr("Export Auditor Bundle")}</Button>
             <Button size="sm" className="h-11" onClick={() => act.mutate({ op: "sweep-retention" })} disabled={act.isPending}>
-              <Trash2 className="h-4 w-4" aria-hidden /> Run retention sweep
-            </Button>
+              <Trash2 className="h-4 w-4" aria-hidden />{" "}{tr("Run retention sweep")}</Button>
           </div>
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Control coverage" value={`${controlCoverage}%`} icon={ShieldCheck} tone={controlCoverage >= 80 ? "success" : "warning"} sub={`${implemented}/${data.controls.length} controls implemented`} />
-        <KpiCard label="Open incidents" value={openIncidents} icon={ShieldAlert} tone={openIncidents > 0 ? "warning" : "success"} sub="Across all severity levels" />
-        <KpiCard label="Open risks" value={openRisks} icon={ClipboardList} sub={`${data.risks.length} in register`} />
-        <KpiCard label="Consent records" value={data.consents.length} icon={UserCheck} sub={`${data.consents.filter((c) => c.status === "GRANTED").length} active consents`} />
+        <KpiCard label={tr("Control coverage")} value={`${controlCoverage}%`} icon={ShieldCheck} tone={controlCoverage >= 80 ? "success" : "warning"} sub={`${implemented}/${data.controls.length} controls implemented`} />
+        <KpiCard label={tr("Open incidents")} value={openIncidents} icon={ShieldAlert} tone={openIncidents > 0 ? "warning" : "success"} sub={tr("Across all severity levels")} />
+        <KpiCard label={tr("Open risks")} value={openRisks} icon={ClipboardList} sub={tr("{length} in register", { length: data.risks.length })} />
+        <KpiCard label={tr("Consent records")} value={data.consents.length} icon={UserCheck} sub={tr("{length} active consents", { length: data.consents.filter((c) => c.status === "GRANTED").length })} />
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
@@ -186,15 +186,13 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-base">ISMS & Compliance Document Catalogue</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  12 internal governance policies, procedures, and registers. Documents flagged public appear on /docs/legal.
-                </p>
+                <CardTitle className="text-base">{tr("ISMS & Compliance Document Catalogue")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("12 internal governance policies, procedures, and registers. Documents flagged public appear on /docs/legal.")}</p>
               </div>
             </CardHeader>
             <CardContent className="p-0">
               {(!data.documents || data.documents.length === 0) ? (
-                <div className="p-8 text-center text-sm text-muted-foreground">No compliance documents found in database.</div>
+                <div className="p-8 text-center text-sm text-muted-foreground">{tr("No compliance documents found in database.")}</div>
               ) : (
                 <ul className="divide-y">
                   {data.documents.map((doc) => (
@@ -206,17 +204,14 @@ export function AdminCompliance() {
                           <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">{doc.category}</span>
                           {doc.isPublic ? (
                             <span className="inline-flex items-center gap-1 text-[11px] text-primary font-medium">
-                              <Globe className="h-3 w-3" /> Public (/docs/legal)
-                            </span>
+                              <Globe className="h-3 w-3" />{" "}{tr("Public (/docs/legal)")}</span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                              <Lock className="h-3 w-3" /> Internal only
-                            </span>
+                              <Lock className="h-3 w-3" />{" "}{tr("Internal only")}</span>
                           )}
                         </div>
                         <p className="text-xs text-muted-foreground line-clamp-1">{doc.summary || doc.title}</p>
-                        <p className="text-[11px] text-muted-foreground">
-                          Owner: {doc.owner} · Controls: {doc.controlRefs || "General"} · Status: {doc.status}
+                        <p className="text-[11px] text-muted-foreground">{tr("Owner:")}{" "}{doc.owner}{" "}{tr("· Controls:")}{" "}{doc.controlRefs || "General"}{" "}{tr("· Status:")}{" "}{doc.status}
                           {doc.approvedAt && ` · Approved ${fmtDate(doc.approvedAt)} by ${doc.approvedBy}`}
                         </p>
                       </div>
@@ -228,8 +223,7 @@ export function AdminCompliance() {
                           className="h-9"
                           onClick={() => setSelectedDoc(doc)}
                         >
-                          <BookOpen className="h-3.5 w-3.5" aria-hidden /> View Policy
-                        </Button>
+                          <BookOpen className="h-3.5 w-3.5" aria-hidden />{" "}{tr("View Policy")}</Button>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -244,9 +238,7 @@ export function AdminCompliance() {
                             size="sm"
                             className="h-9 text-xs text-primary"
                             onClick={() => act.mutate({ op: "doc-approve", id: doc.id })}
-                          >
-                            Approve
-                          </Button>
+                          >{tr("Approve")}</Button>
                         )}
                       </div>
                     </li>
@@ -262,8 +254,8 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <div>
-                <CardTitle className="text-base">Security &amp; Privacy Controls</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Framework controls mapped across SOC 2, ISO 27001, and GDPR.</p>
+                <CardTitle className="text-base">{tr("Security & Privacy Controls")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Framework controls mapped across SOC 2, ISO 27001, and GDPR.")}</p>
               </div>
               <Button
                 size="sm"
@@ -275,8 +267,7 @@ export function AdminCompliance() {
                   });
                 }}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Add Control
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add Control")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -287,8 +278,7 @@ export function AdminCompliance() {
                         <span className="font-mono text-xs text-primary">{c.ref}</span> {c.title}
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {c.framework} · {c.category} · owner {c.owner} · reviewed {fmtDate(c.lastReviewedAt)} · {c.evidenceCount} evidence item(s)
-                      </p>
+                        {c.framework} · {c.category}{" "}{tr("· owner")}{" "}{c.owner}{" "}{tr("· reviewed")}{" "}{fmtDate(c.lastReviewedAt)} · {c.evidenceCount}{" "}{tr("evidence item(s)")}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={c.status} />
@@ -311,15 +301,13 @@ export function AdminCompliance() {
                           });
                         }}
                       >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-                      </Button>
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit")}</Button>
                       <Button
                         variant="outline" size="sm" className="h-10"
                         onClick={() => act.mutate({ op: "control-evidence", id: c.id })}
-                        aria-label={`Attach evidence to ${c.ref}`}
+                        aria-label={tr("Attach evidence to {ref}", { ref: c.ref })}
                       >
-                        <Paperclip className="h-4 w-4" aria-hidden /> Evidence
-                      </Button>
+                        <Paperclip className="h-4 w-4" aria-hidden />{" "}{tr("Evidence")}</Button>
                     </div>
                   </li>
                 ))}
@@ -333,8 +321,8 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <div>
-                <CardTitle className="text-base">Data Retention &amp; Disposal Policies</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Automated document lifecycle rules and purge schedules.</p>
+                <CardTitle className="text-base">{tr("Data Retention & Disposal Policies")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Automated document lifecycle rules and purge schedules.")}</p>
               </div>
               <Button
                 size="sm"
@@ -346,8 +334,7 @@ export function AdminCompliance() {
                   });
                 }}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Add Policy
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add Policy")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               {data.lifecycle && (
@@ -372,13 +359,12 @@ export function AdminCompliance() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{p.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {p.scope} · {p.retentionDays} days · {p.disposition.toLowerCase()} on expiry
-                      </p>
+                        {p.scope} · {p.retentionDays}{" "}{tr("days ·")}{" "}{p.disposition.toLowerCase()}{" "}{tr("on expiry")}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={p.status} />
                       {p.scope.startsWith("lifecycle:") ? (
-                        <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary" title="Enforced by the worker; workspaces set values in Settings, Data & retention">Enforced</span>
+                        <span className="rounded-md bg-primary/10 px-2 py-1 text-xs font-medium text-primary" title={tr("Enforced by the worker; workspaces set values in Settings, Data & retention")}>{tr("Enforced")}</span>
                       ) : (
                       <Button
                         variant="ghost"
@@ -398,10 +384,9 @@ export function AdminCompliance() {
                           });
                         }}
                       >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-                      </Button>
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit")}</Button>
                       )}
-                      <span className="text-xs text-muted-foreground">last sweep {fmtRelative(p.lastSweepAt)}</span>
+                      <span className="text-xs text-muted-foreground">{tr("last sweep")}{" "}{fmtRelative(p.lastSweepAt)}</span>
                     </div>
                   </li>
                 ))}
@@ -420,16 +405,14 @@ export function AdminCompliance() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{c.subjectEmail}</p>
                       <p className="text-xs text-muted-foreground">
-                        {c.purpose} · via {c.source} · granted {fmtDate(c.grantedAt)}
+                        {c.purpose}{" "}{tr("· via")}{" "}{c.source}{" "}{tr("· granted")}{" "}{fmtDate(c.grantedAt)}
                         {c.withdrawnAt ? ` · withdrawn ${fmtDate(c.withdrawnAt)}` : ""}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={c.status} />
                       {c.status === "GRANTED" && (
-                        <Button variant="outline" size="sm" className="h-11" onClick={() => act.mutate({ op: "revoke-consent", id: c.id })}>
-                          Withdraw
-                        </Button>
+                        <Button variant="outline" size="sm" className="h-11" onClick={() => act.mutate({ op: "revoke-consent", id: c.id })}>{tr("Withdraw")}</Button>
                       )}
                     </div>
                   </li>
@@ -444,8 +427,8 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <div>
-                <CardTitle className="text-base">Security &amp; Operational Incidents</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Triage, severity classification, and resolution logs.</p>
+                <CardTitle className="text-base">{tr("Security & Operational Incidents")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Triage, severity classification, and resolution logs.")}</p>
               </div>
               <Button
                 size="sm"
@@ -457,8 +440,7 @@ export function AdminCompliance() {
                   });
                 }}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Log Incident
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Log Incident")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -467,7 +449,7 @@ export function AdminCompliance() {
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-medium">{i.title}</p>
-                        <p className="mt-0.5 text-xs text-muted-foreground">Detected {fmtDate(i.detectedAt, true)} · assignee {i.assignee}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">{tr("Detected")}{" "}{fmtDate(i.detectedAt, true)}{" "}{tr("· assignee")}{" "}{i.assignee}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <StatusBadge status={i.severity} />
@@ -490,20 +472,17 @@ export function AdminCompliance() {
                             });
                           }}
                         >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-                        </Button>
+                          <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit")}</Button>
                       </div>
                     </div>
                     <p className="text-xs text-muted-foreground">{i.description}</p>
                     {i.status === "OPEN" && (
                       <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "incident-contain", id: i.id })}>
-                        <ShieldAlert className="h-4 w-4" aria-hidden /> Contain
-                      </Button>
+                        <ShieldAlert className="h-4 w-4" aria-hidden />{" "}{tr("Contain")}</Button>
                     )}
                     {i.status === "CONTAINED" && (
                       <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "incident-resolve", id: i.id })}>
-                        <Check className="h-4 w-4" aria-hidden /> Resolve
-                      </Button>
+                        <Check className="h-4 w-4" aria-hidden />{" "}{tr("Resolve")}</Button>
                     )}
                   </li>
                 ))}
@@ -517,16 +496,15 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-base">Access & Privilege Reviews</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Quarterly reviews of admin, developer, and infrastructure access.</p>
+                <CardTitle className="text-base">{tr("Access & Privilege Reviews")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Quarterly reviews of admin, developer, and infrastructure access.")}</p>
               </div>
               <Button
                 size="sm"
                 className="h-9 gap-1.5"
                 onClick={() => setReviewDialog({ open: true, form: { quarter: "2026-Q3", reviewer: "Security Lead", scope: "All production access" } })}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Schedule Review
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Schedule Review")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -535,16 +513,14 @@ export function AdminCompliance() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{r.quarter} - {r.reviewer}</p>
                       <p className="text-xs text-muted-foreground">
-                        {r.scope} · {r.findings} finding(s)
-                        {r.completedAt ? ` · completed ${fmtDate(r.completedAt)}` : ""}
+                        {r.scope} · {r.findings}{" "}{tr("finding(s)")}{r.completedAt ? ` · completed ${fmtDate(r.completedAt)}` : ""}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={r.status} />
                       {r.status === "PENDING" && (
                         <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "complete-review", id: r.id })}>
-                          <FileCheck className="h-4 w-4" aria-hidden /> Complete
-                        </Button>
+                          <FileCheck className="h-4 w-4" aria-hidden />{" "}{tr("Complete")}</Button>
                       )}
                     </div>
                   </li>
@@ -559,8 +535,8 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <div>
-                <CardTitle className="text-base">Risk Register &amp; Mitigations</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Threat assessments, residual risk scoring, and treatment plans.</p>
+                <CardTitle className="text-base">{tr("Risk Register & Mitigations")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Threat assessments, residual risk scoring, and treatment plans.")}</p>
               </div>
               <Button
                 size="sm"
@@ -572,8 +548,7 @@ export function AdminCompliance() {
                   });
                 }}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Add Risk
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add Risk")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -583,12 +558,12 @@ export function AdminCompliance() {
                       <div className="min-w-0">
                         <p className="text-sm font-medium">{r.title}</p>
                         <p className="mt-0.5 text-xs text-muted-foreground">
-                          {r.category} · likelihood {r.likelihood.toLowerCase()} · impact {r.impact.toLowerCase()} · owner {r.owner}
+                          {r.category}{" "}{tr("· likelihood")}{" "}{r.likelihood.toLowerCase()}{" "}{tr("· impact")}{" "}{r.impact.toLowerCase()}{" "}{tr("· owner")}{" "}{r.owner}
                         </p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className="sr-only">Risk score {r.score} out of 25</span>
+                          <span className="sr-only">{tr("Risk score")}{" "}{r.score}{" "}{tr("out of 25")}</span>
                           <span className={r.score >= 12 ? "text-destructive" : r.score >= 6 ? "text-warning" : "text-success"}>
                             <Progress value={(r.score / 25) * 100} className="h-1.5 w-20 [&>div]:bg-current" aria-hidden />
                           </span>
@@ -615,19 +590,15 @@ export function AdminCompliance() {
                             });
                           }}
                         >
-                          <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-                        </Button>
+                          <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit")}</Button>
                       </div>
                     </div>
                     {r.mitigation && <p className="text-xs text-muted-foreground">{r.mitigation}</p>}
                     {r.status === "OPEN" && (
                       <div className="flex gap-2">
                         <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "mitigate-risk", id: r.id })}>
-                          <Wrench className="h-4 w-4" aria-hidden /> Mark mitigated
-                        </Button>
-                        <Button size="sm" variant="ghost" className="h-11" onClick={() => act.mutate({ op: "accept-risk", id: r.id })}>
-                          Accept residual risk
-                        </Button>
+                          <Wrench className="h-4 w-4" aria-hidden />{" "}{tr("Mark mitigated")}</Button>
+                        <Button size="sm" variant="ghost" className="h-11" onClick={() => act.mutate({ op: "accept-risk", id: r.id })}>{tr("Accept residual risk")}</Button>
                       </div>
                     )}
                   </li>
@@ -642,16 +613,15 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-base">Change Management & Control</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Formal RFC / standard and emergency change approvals.</p>
+                <CardTitle className="text-base">{tr("Change Management & Control")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Formal RFC / standard and emergency change approvals.")}</p>
               </div>
               <Button
                 size="sm"
                 className="h-9 gap-1.5"
                 onClick={() => setChangeDialog({ open: true, form: { title: "", type: "STANDARD", description: "", requestedBy: "Security Lead" } })}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Request Change
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Request Change")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -666,8 +636,7 @@ export function AdminCompliance() {
                         <p className="mt-0.5 text-xs text-muted-foreground">
                           {c.description}
                         </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          Requested by {c.requestedBy}
+                        <p className="mt-1 text-xs text-muted-foreground">{tr("Requested by")}{" "}{c.requestedBy}
                           {c.decidedBy ? ` · decided by ${c.decidedBy} ${fmtDate(c.decisionAt)}` : ""}
                         </p>
                       </div>
@@ -676,17 +645,14 @@ export function AdminCompliance() {
                     {c.status === "PENDING" && (
                       <div className="flex gap-2">
                         <Button size="sm" className="h-11" onClick={() => act.mutate({ op: "decision-change", id: c.id, data: { approve: true } })}>
-                          <Check className="h-4 w-4" aria-hidden /> Approve
-                        </Button>
+                          <Check className="h-4 w-4" aria-hidden />{" "}{tr("Approve")}</Button>
                         <Button size="sm" variant="outline" className="h-11 text-destructive hover:text-destructive" onClick={() => act.mutate({ op: "decision-change", id: c.id, data: { approve: false, note: "Rejected from admin console" } })}>
-                          <X className="h-4 w-4" aria-hidden /> Reject
-                        </Button>
+                          <X className="h-4 w-4" aria-hidden />{" "}{tr("Reject")}</Button>
                       </div>
                     )}
                     {c.status === "APPROVED" && (
                       <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "implement-change", id: c.id })}>
-                        <Play className="h-4 w-4" aria-hidden /> Mark implemented
-                      </Button>
+                        <Play className="h-4 w-4" aria-hidden />{" "}{tr("Mark implemented")}</Button>
                     )}
                   </li>
                 ))}
@@ -700,16 +666,15 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-base">Critical Third-Party Vendors</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Vendor risk assessment and DPA status.</p>
+                <CardTitle className="text-base">{tr("Critical Third-Party Vendors")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Vendor risk assessment and DPA status.")}</p>
               </div>
               <Button
                 size="sm"
                 className="h-9 gap-1.5"
                 onClick={() => setVendorDialog({ open: true, form: { name: "", service: "", riskLevel: "LOW", dpdSigned: false, status: "APPROVED" } })}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Add Vendor
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add Vendor")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -718,7 +683,7 @@ export function AdminCompliance() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium">{v.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {v.service} · risk {v.riskLevel.toLowerCase()} · last audit {fmtDate(v.lastAuditAt)}
+                        {v.service}{" "}{tr("· risk")}{" "}{v.riskLevel.toLowerCase()}{" "}{tr("· last audit")}{" "}{fmtDate(v.lastAuditAt)}
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -742,8 +707,7 @@ export function AdminCompliance() {
                           },
                         })}
                       >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-                      </Button>
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit")}</Button>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -771,8 +735,7 @@ export function AdminCompliance() {
                       <p className="flex items-center gap-2 text-sm font-medium">
                         <Database className="h-4 w-4 text-muted-foreground" aria-hidden /> {d.scope}
                       </p>
-                      <p className="text-xs text-muted-foreground">
-                        Executed {fmtDate(d.executedAt)} · RTO target {d.rtoTarget}
+                      <p className="text-xs text-muted-foreground">{tr("Executed")}{" "}{fmtDate(d.executedAt)}{" "}{tr("· RTO target")}{" "}{d.rtoTarget}
                         {d.rtoActual ? ` · actual ${d.rtoActual}` : ""}
                       </p>
                       {d.notes && <p className="mt-0.5 text-xs text-muted-foreground">{d.notes}</p>}
@@ -780,8 +743,7 @@ export function AdminCompliance() {
                     <div className="flex shrink-0 items-center gap-2">
                       <StatusBadge status={d.result} />
                       <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "run-drill", id: d.id })}>
-                        <RotateCcw className="h-4 w-4" aria-hidden /> Re-run
-                      </Button>
+                        <RotateCcw className="h-4 w-4" aria-hidden />{" "}{tr("Re-run")}</Button>
                     </div>
                   </li>
                 ))}
@@ -795,16 +757,15 @@ export function AdminCompliance() {
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
               <div>
-                <CardTitle className="text-base">GDPR Article 28 Subprocessors</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">Authorized subprocessors handling customer personal data.</p>
+                <CardTitle className="text-base">{tr("GDPR Article 28 Subprocessors")}</CardTitle>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Authorized subprocessors handling customer personal data.")}</p>
               </div>
               <Button
                 size="sm"
                 className="h-9 gap-1.5"
                 onClick={() => setSubprocessorDialog({ open: true, form: { name: "", purpose: "", location: "EU", transferMechanism: "SCC", dpaSigned: true } })}
               >
-                <Plus className="h-4 w-4" aria-hidden /> Add Subprocessor
-              </Button>
+                <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add Subprocessor")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               <ul className="divide-y">
@@ -814,7 +775,7 @@ export function AdminCompliance() {
                       <p className="flex items-center gap-2 text-sm font-medium">
                         <Server className="h-4 w-4 text-muted-foreground" aria-hidden /> {s.name}
                       </p>
-                      <p className="text-xs text-muted-foreground">{s.purpose} · {s.location} · transfer: {s.transferMechanism}</p>
+                      <p className="text-xs text-muted-foreground">{s.purpose} · {s.location}{" "}{tr("· transfer:")}{" "}{s.transferMechanism}</p>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       <span className={s.dpaSigned ? "text-xs text-success" : "text-xs text-destructive"}>
@@ -836,8 +797,7 @@ export function AdminCompliance() {
                           },
                         })}
                       >
-                        <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit
-                      </Button>
+                        <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit")}</Button>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -890,8 +850,7 @@ export function AdminCompliance() {
                   </Button>
                 </div>
                 <DialogTitle className="text-xl mt-1">{selectedDoc.title}</DialogTitle>
-                <DialogDescription>
-                  Owner: {selectedDoc.owner} · Controls: {selectedDoc.controlRefs || "General"}
+                <DialogDescription>{tr("Owner:")}{" "}{selectedDoc.owner}{" "}{tr("· Controls:")}{" "}{selectedDoc.controlRefs || "General"}
                   {selectedDoc.approvedAt && ` · Approved by ${selectedDoc.approvedBy} on ${fmtDate(selectedDoc.approvedAt)}`}
                 </DialogDescription>
               </DialogHeader>
@@ -900,7 +859,7 @@ export function AdminCompliance() {
                 <div className="space-y-3.5 py-1">
                   <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="ed-title">Document Title</Label>
+                      <Label htmlFor="ed-title">{tr("Document Title")}</Label>
                       <Input
                         id="ed-title"
                         value={docForm.title}
@@ -909,7 +868,7 @@ export function AdminCompliance() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="ed-ver">Version</Label>
+                      <Label htmlFor="ed-ver">{tr("Version")}</Label>
                       <Input
                         id="ed-ver"
                         value={docForm.version}
@@ -921,7 +880,7 @@ export function AdminCompliance() {
 
                   <div className="grid grid-cols-3 gap-3">
                     <div className="space-y-1.5">
-                      <Label htmlFor="ed-owner">Owner</Label>
+                      <Label htmlFor="ed-owner">{tr("Owner")}</Label>
                       <Input
                         id="ed-owner"
                         value={docForm.owner}
@@ -930,7 +889,7 @@ export function AdminCompliance() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="ed-cat">Category</Label>
+                      <Label htmlFor="ed-cat">{tr("Category")}</Label>
                       <Input
                         id="ed-cat"
                         value={docForm.category}
@@ -939,7 +898,7 @@ export function AdminCompliance() {
                       />
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="ed-ctrl">Control Refs</Label>
+                      <Label htmlFor="ed-ctrl">{tr("Control Refs")}</Label>
                       <Input
                         id="ed-ctrl"
                         value={docForm.controlRefs}
@@ -950,18 +909,18 @@ export function AdminCompliance() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="ed-note">Change Note / Revision Summary</Label>
+                    <Label htmlFor="ed-note">{tr("Change Note / Revision Summary")}</Label>
                     <Input
                       id="ed-note"
                       value={docForm.changeNote}
                       onChange={(e) => setDocForm({ ...docForm, changeNote: e.target.value })}
-                      placeholder="e.g. Annual policy review and ISO 27001 control updates"
+                      placeholder={tr("e.g. Annual policy review and ISO 27001 control updates")}
                       className="h-10"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="ed-body">Document Markdown Content</Label>
+                    <Label htmlFor="ed-body">{tr("Document Markdown Content")}</Label>
                     <textarea
                       id="ed-body"
                       value={docForm.bodyMarkdown}
@@ -972,7 +931,7 @@ export function AdminCompliance() {
                   </div>
 
                   <div className="flex justify-end gap-2 pt-2 border-t">
-                    <Button variant="outline" onClick={() => setEditDocMode(false)}>Cancel</Button>
+                    <Button variant="outline" onClick={() => setEditDocMode(false)}>{tr("Cancel")}</Button>
                     <Button
                       onClick={() => {
                         act.mutate({ op: "doc-save", id: selectedDoc.id, data: docForm });
@@ -981,8 +940,7 @@ export function AdminCompliance() {
                       }}
                       disabled={act.isPending || !docForm.title.trim() || !docForm.bodyMarkdown.trim()}
                     >
-                      <Save className="h-4 w-4 mr-1.5" /> Save Document
-                    </Button>
+                      <Save className="h-4 w-4 mr-1.5" />{" "}{tr("Save Document")}</Button>
                   </div>
                 </div>
               ) : (
@@ -993,7 +951,7 @@ export function AdminCompliance() {
 
                   {selectedDoc.versions && selectedDoc.versions.length > 0 && (
                     <div className="space-y-1.5 border-t pt-3">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Version History</h4>
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{tr("Version History")}</h4>
                       <ul className="text-xs space-y-1 text-muted-foreground">
                         {selectedDoc.versions.map((v) => (
                           <li key={v.id} className="flex items-center justify-between">
@@ -1016,11 +974,11 @@ export function AdminCompliance() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{controlDialog.id ? "Edit Control" : "Add Security Control"}</DialogTitle>
-            <DialogDescription>Configure compliance control framework reference and implementation status.</DialogDescription>
+            <DialogDescription>{tr("Configure compliance control framework reference and implementation status.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="ctl-ref">Control Reference ID</Label>
+              <Label htmlFor="ctl-ref">{tr("Control Reference ID")}</Label>
               <Input
                 id="ctl-ref"
                 value={controlDialog.form.ref}
@@ -1031,18 +989,18 @@ export function AdminCompliance() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ctl-title">Title</Label>
+              <Label htmlFor="ctl-title">{tr("Title")}</Label>
               <Input
                 id="ctl-title"
                 value={controlDialog.form.title}
                 onChange={(e) => setControlDialog({ ...controlDialog, form: { ...controlDialog.form, title: e.target.value } })}
-                placeholder="User Registration and Access Management"
+                placeholder={tr("User Registration and Access Management")}
                 className="h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ctl-fw">Framework</Label>
+                <Label htmlFor="ctl-fw">{tr("Framework")}</Label>
                 <select
                   id="ctl-fw"
                   value={controlDialog.form.framework}
@@ -1056,7 +1014,7 @@ export function AdminCompliance() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ctl-cat">Category</Label>
+                <Label htmlFor="ctl-cat">{tr("Category")}</Label>
                 <Input
                   id="ctl-cat"
                   value={controlDialog.form.category}
@@ -1067,7 +1025,7 @@ export function AdminCompliance() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ctl-st">Status</Label>
+                <Label htmlFor="ctl-st">{tr("Status")}</Label>
                 <select
                   id="ctl-st"
                   value={controlDialog.form.status}
@@ -1081,7 +1039,7 @@ export function AdminCompliance() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ctl-owner">Owner</Label>
+                <Label htmlFor="ctl-owner">{tr("Owner")}</Label>
                 <Input
                   id="ctl-owner"
                   value={controlDialog.form.owner}
@@ -1092,16 +1050,14 @@ export function AdminCompliance() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setControlDialog({ ...controlDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setControlDialog({ ...controlDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "control-save", id: controlDialog.id, data: controlDialog.form });
                 setControlDialog({ ...controlDialog, open: false });
               }}
               disabled={act.isPending || !controlDialog.form.title.trim()}
-            >
-              Save Control
-            </Button>
+            >{tr("Save Control")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1111,22 +1067,22 @@ export function AdminCompliance() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{policyDialog.id ? "Edit Retention Policy" : "Add Retention Policy"}</DialogTitle>
-            <DialogDescription>Define automated lifecycle and data destruction rules.</DialogDescription>
+            <DialogDescription>{tr("Define automated lifecycle and data destruction rules.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="pol-name">Policy Name</Label>
+              <Label htmlFor="pol-name">{tr("Policy Name")}</Label>
               <Input
                 id="pol-name"
                 value={policyDialog.form.name}
                 onChange={(e) => setPolicyDialog({ ...policyDialog, form: { ...policyDialog.form, name: e.target.value } })}
-                placeholder="Signed Envelope Retention"
+                placeholder={tr("Signed Envelope Retention")}
                 className="h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="pol-scope">Scope</Label>
+                <Label htmlFor="pol-scope">{tr("Scope")}</Label>
                 <Input
                   id="pol-scope"
                   value={policyDialog.form.scope}
@@ -1136,7 +1092,7 @@ export function AdminCompliance() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="pol-days">Retention Days</Label>
+                <Label htmlFor="pol-days">{tr("Retention Days")}</Label>
                 <Input
                   id="pol-days"
                   type="number"
@@ -1148,7 +1104,7 @@ export function AdminCompliance() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="pol-disp">Disposition</Label>
+                <Label htmlFor="pol-disp">{tr("Disposition")}</Label>
                 <select
                   id="pol-disp"
                   value={policyDialog.form.disposition}
@@ -1161,7 +1117,7 @@ export function AdminCompliance() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="pol-st">Status</Label>
+                <Label htmlFor="pol-st">{tr("Status")}</Label>
                 <select
                   id="pol-st"
                   value={policyDialog.form.status}
@@ -1175,16 +1131,14 @@ export function AdminCompliance() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPolicyDialog({ ...policyDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setPolicyDialog({ ...policyDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "policy-save", id: policyDialog.id, data: policyDialog.form });
                 setPolicyDialog({ ...policyDialog, open: false });
               }}
               disabled={act.isPending || !policyDialog.form.name.trim()}
-            >
-              Save Policy
-            </Button>
+            >{tr("Save Policy")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1194,22 +1148,22 @@ export function AdminCompliance() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{incidentDialog.id ? "Edit Incident" : "Log Security Incident"}</DialogTitle>
-            <DialogDescription>Record and update incident classification and response state.</DialogDescription>
+            <DialogDescription>{tr("Record and update incident classification and response state.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="inc-title">Title</Label>
+              <Label htmlFor="inc-title">{tr("Title")}</Label>
               <Input
                 id="inc-title"
                 value={incidentDialog.form.title}
                 onChange={(e) => setIncidentDialog({ ...incidentDialog, form: { ...incidentDialog.form, title: e.target.value } })}
-                placeholder="Failed webhook replay threshold exceeded"
+                placeholder={tr("Failed webhook replay threshold exceeded")}
                 className="h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="inc-sev">Severity</Label>
+                <Label htmlFor="inc-sev">{tr("Severity")}</Label>
                 <select
                   id="inc-sev"
                   value={incidentDialog.form.severity}
@@ -1223,7 +1177,7 @@ export function AdminCompliance() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="inc-st">Status</Label>
+                <Label htmlFor="inc-st">{tr("Status")}</Label>
                 <select
                   id="inc-st"
                   value={incidentDialog.form.status}
@@ -1237,7 +1191,7 @@ export function AdminCompliance() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="inc-assignee">Assignee</Label>
+              <Label htmlFor="inc-assignee">{tr("Assignee")}</Label>
               <Input
                 id="inc-assignee"
                 value={incidentDialog.form.assignee}
@@ -1246,7 +1200,7 @@ export function AdminCompliance() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="inc-desc">Description</Label>
+              <Label htmlFor="inc-desc">{tr("Description")}</Label>
               <textarea
                 id="inc-desc"
                 value={incidentDialog.form.description}
@@ -1257,16 +1211,14 @@ export function AdminCompliance() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setIncidentDialog({ ...incidentDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setIncidentDialog({ ...incidentDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "incident-save", id: incidentDialog.id, data: incidentDialog.form });
                 setIncidentDialog({ ...incidentDialog, open: false });
               }}
               disabled={act.isPending || !incidentDialog.form.title.trim()}
-            >
-              Save Incident
-            </Button>
+            >{tr("Save Incident")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1276,22 +1228,22 @@ export function AdminCompliance() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{riskDialog.id ? "Edit Risk Assessment" : "Add Risk Assessment"}</DialogTitle>
-            <DialogDescription>Track likelihood, impact, and mitigation controls in the risk register.</DialogDescription>
+            <DialogDescription>{tr("Track likelihood, impact, and mitigation controls in the risk register.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="rk-title">Risk Title</Label>
+              <Label htmlFor="rk-title">{tr("Risk Title")}</Label>
               <Input
                 id="rk-title"
                 value={riskDialog.form.title}
                 onChange={(e) => setRiskDialog({ ...riskDialog, form: { ...riskDialog.form, title: e.target.value } })}
-                placeholder="Third-party timestamp authority downtime"
+                placeholder={tr("Third-party timestamp authority downtime")}
                 className="h-10"
               />
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div className="space-y-1.5">
-                <Label htmlFor="rk-cat">Category</Label>
+                <Label htmlFor="rk-cat">{tr("Category")}</Label>
                 <Input
                   id="rk-cat"
                   value={riskDialog.form.category}
@@ -1300,7 +1252,7 @@ export function AdminCompliance() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="rk-lh">Likelihood</Label>
+                <Label htmlFor="rk-lh">{tr("Likelihood")}</Label>
                 <select
                   id="rk-lh"
                   value={riskDialog.form.likelihood}
@@ -1314,7 +1266,7 @@ export function AdminCompliance() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="rk-imp">Impact</Label>
+                <Label htmlFor="rk-imp">{tr("Impact")}</Label>
                 <select
                   id="rk-imp"
                   value={riskDialog.form.impact}
@@ -1330,7 +1282,7 @@ export function AdminCompliance() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="rk-st">Status</Label>
+                <Label htmlFor="rk-st">{tr("Status")}</Label>
                 <select
                   id="rk-st"
                   value={riskDialog.form.status}
@@ -1343,7 +1295,7 @@ export function AdminCompliance() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="rk-owner">Owner</Label>
+                <Label htmlFor="rk-owner">{tr("Owner")}</Label>
                 <Input
                   id="rk-owner"
                   value={riskDialog.form.owner}
@@ -1353,28 +1305,26 @@ export function AdminCompliance() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="rk-mit">Mitigation Plan</Label>
+              <Label htmlFor="rk-mit">{tr("Mitigation Plan")}</Label>
               <textarea
                 id="rk-mit"
                 value={riskDialog.form.mitigation}
                 onChange={(e) => setRiskDialog({ ...riskDialog, form: { ...riskDialog.form, mitigation: e.target.value } })}
                 rows={2}
-                placeholder="Automated fallback to local timestamping and B-B signature level"
+                placeholder={tr("Automated fallback to local timestamping and B-B signature level")}
                 className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRiskDialog({ ...riskDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setRiskDialog({ ...riskDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "risk-save", id: riskDialog.id, data: riskDialog.form });
                 setRiskDialog({ ...riskDialog, open: false });
               }}
               disabled={act.isPending || !riskDialog.form.title.trim()}
-            >
-              Save Risk
-            </Button>
+            >{tr("Save Risk")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1384,32 +1334,32 @@ export function AdminCompliance() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{vendorDialog.id ? "Edit Vendor Assessment" : "Add Third-Party Vendor"}</DialogTitle>
-            <DialogDescription>Track critical supply chain vendor risk and Data Processing Agreements (DPA).</DialogDescription>
+            <DialogDescription>{tr("Track critical supply chain vendor risk and Data Processing Agreements (DPA).")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="vnd-name">Vendor Legal Name</Label>
+              <Label htmlFor="vnd-name">{tr("Vendor Legal Name")}</Label>
               <Input
                 id="vnd-name"
                 value={vendorDialog.form.name}
                 onChange={(e) => setVendorDialog({ ...vendorDialog, form: { ...vendorDialog.form, name: e.target.value } })}
-                placeholder="e.g. Hetzner Online GmbH"
+                placeholder={tr("e.g. Hetzner Online GmbH")}
                 className="h-10"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="vnd-svc">Service Provided</Label>
+              <Label htmlFor="vnd-svc">{tr("Service Provided")}</Label>
               <Input
                 id="vnd-svc"
                 value={vendorDialog.form.service}
                 onChange={(e) => setVendorDialog({ ...vendorDialog, form: { ...vendorDialog.form, service: e.target.value } })}
-                placeholder="Primary infrastructure (eu-west-1)"
+                placeholder={tr("Primary infrastructure (eu-west-1)")}
                 className="h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="vnd-risk">Risk Level</Label>
+                <Label htmlFor="vnd-risk">{tr("Risk Level")}</Label>
                 <select
                   id="vnd-risk"
                   value={vendorDialog.form.riskLevel}
@@ -1422,7 +1372,7 @@ export function AdminCompliance() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="vnd-st">Status</Label>
+                <Label htmlFor="vnd-st">{tr("Status")}</Label>
                 <select
                   id="vnd-st"
                   value={vendorDialog.form.status}
@@ -1442,11 +1392,11 @@ export function AdminCompliance() {
                 onChange={(e) => setVendorDialog({ ...vendorDialog, form: { ...vendorDialog.form, dpdSigned: e.target.checked } })}
                 className="h-4 w-4 rounded border-input accent-primary"
               />
-              <span>DPA (Data Processing Agreement) signed &amp; executed</span>
+              <span>{tr("DPA (Data Processing Agreement) signed & executed")}</span>
             </label>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setVendorDialog({ ...vendorDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setVendorDialog({ ...vendorDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "vendor-save", id: vendorDialog.id, data: vendorDialog.form });
@@ -1465,52 +1415,52 @@ export function AdminCompliance() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{subprocessorDialog.id ? "Edit Subprocessor" : "Add Subprocessor (GDPR Art. 28)"}</DialogTitle>
-            <DialogDescription>Maintain the public subprocessor register required under GDPR/SOC 2.</DialogDescription>
+            <DialogDescription>{tr("Maintain the public subprocessor register required under GDPR/SOC 2.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="sub-name">Entity Name</Label>
+              <Label htmlFor="sub-name">{tr("Entity Name")}</Label>
               <Input
                 id="sub-name"
                 value={subprocessorDialog.form.name}
                 onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, name: e.target.value } })}
-                placeholder="e.g. DigiCert Inc."
+                placeholder={tr("e.g. DigiCert Inc.")}
                 className="h-10"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="sub-purp">Processing Purpose</Label>
+              <Label htmlFor="sub-purp">{tr("Processing Purpose")}</Label>
               <Input
                 id="sub-purp"
                 value={subprocessorDialog.form.purpose}
                 onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, purpose: e.target.value } })}
-                placeholder="RFC 3161 trusted timestamps"
+                placeholder={tr("RFC 3161 trusted timestamps")}
                 className="h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="sub-loc">Data Location</Label>
+                <Label htmlFor="sub-loc">{tr("Data Location")}</Label>
                 <Input
                   id="sub-loc"
                   value={subprocessorDialog.form.location}
                   onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, location: e.target.value } })}
-                  placeholder="EU (Germany, France)"
+                  placeholder={tr("EU (Germany, France)")}
                   className="h-10"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="sub-tr">Transfer Mechanism</Label>
+                <Label htmlFor="sub-tr">{tr("Transfer Mechanism")}</Label>
                 <select
                   id="sub-tr"
                   value={subprocessorDialog.form.transferMechanism}
                   onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, transferMechanism: e.target.value } })}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
-                  <option value="EU_ADEQUACY">EU Adequacy Decision</option>
-                  <option value="SCC">Standard Contractual Clauses (SCC)</option>
-                  <option value="BCR">Binding Corporate Rules (BCR)</option>
-                  <option value="LOCAL_EU">Local EU Processing</option>
+                  <option value="EU_ADEQUACY">{tr("EU Adequacy Decision")}</option>
+                  <option value="SCC">{tr("Standard Contractual Clauses (SCC)")}</option>
+                  <option value="BCR">{tr("Binding Corporate Rules (BCR)")}</option>
+                  <option value="LOCAL_EU">{tr("Local EU Processing")}</option>
                 </select>
               </div>
             </div>
@@ -1521,11 +1471,11 @@ export function AdminCompliance() {
                 onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, dpaSigned: e.target.checked } })}
                 className="h-4 w-4 rounded border-input accent-primary"
               />
-              <span>DPA with Standard Contractual Clauses executed</span>
+              <span>{tr("DPA with Standard Contractual Clauses executed")}</span>
             </label>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSubprocessorDialog({ ...subprocessorDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setSubprocessorDialog({ ...subprocessorDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "subprocessor-save", id: subprocessorDialog.id, data: subprocessorDialog.form });
@@ -1543,35 +1493,35 @@ export function AdminCompliance() {
       <Dialog open={changeDialog.open} onOpenChange={(v) => !v && setChangeDialog({ ...changeDialog, open: false })}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Request Change / RFC</DialogTitle>
-            <DialogDescription>Submit a formal change control request for peer or admin review.</DialogDescription>
+            <DialogTitle>{tr("Request Change / RFC")}</DialogTitle>
+            <DialogDescription>{tr("Submit a formal change control request for peer or admin review.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="chg-title">Change Title</Label>
+              <Label htmlFor="chg-title">{tr("Change Title")}</Label>
               <Input
                 id="chg-title"
                 value={changeDialog.form.title}
                 onChange={(e) => setChangeDialog({ ...changeDialog, form: { ...changeDialog.form, title: e.target.value } })}
-                placeholder="e.g. Upgrade PostgreSQL engine to 16.2"
+                placeholder={tr("e.g. Upgrade PostgreSQL engine to 16.2")}
                 className="h-10"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="chg-type">Change Type</Label>
+                <Label htmlFor="chg-type">{tr("Change Type")}</Label>
                 <select
                   id="chg-type"
                   value={changeDialog.form.type}
                   onChange={(e) => setChangeDialog({ ...changeDialog, form: { ...changeDialog.form, type: e.target.value } })}
                   className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                 >
-                  <option value="STANDARD">STANDARD (Scheduled)</option>
-                  <option value="EMERGENCY">EMERGENCY (Hotfix)</option>
+                  <option value="STANDARD">{tr("STANDARD (Scheduled)")}</option>
+                  <option value="EMERGENCY">{tr("EMERGENCY (Hotfix)")}</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="chg-req">Requested By</Label>
+                <Label htmlFor="chg-req">{tr("Requested By")}</Label>
                 <Input
                   id="chg-req"
                   value={changeDialog.form.requestedBy}
@@ -1581,28 +1531,26 @@ export function AdminCompliance() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="chg-desc">Change Description &amp; Rollback Plan</Label>
+              <Label htmlFor="chg-desc">{tr("Change Description & Rollback Plan")}</Label>
               <textarea
                 id="chg-desc"
                 rows={3}
                 value={changeDialog.form.description}
                 onChange={(e) => setChangeDialog({ ...changeDialog, form: { ...changeDialog.form, description: e.target.value } })}
-                placeholder="Technical scope, testing results, and step-by-step rollback procedures."
+                placeholder={tr("Technical scope, testing results, and step-by-step rollback procedures.")}
                 className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setChangeDialog({ ...changeDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setChangeDialog({ ...changeDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "change-create", data: changeDialog.form });
                 setChangeDialog({ ...changeDialog, open: false });
               }}
               disabled={act.isPending || !changeDialog.form.title.trim() || !changeDialog.form.description.trim()}
-            >
-              Submit Change
-            </Button>
+            >{tr("Submit Change")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1611,13 +1559,13 @@ export function AdminCompliance() {
       <Dialog open={reviewDialog.open} onOpenChange={(v) => !v && setReviewDialog({ ...reviewDialog, open: false })}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Schedule Access Review</DialogTitle>
-            <DialogDescription>Initiate a formal quarterly audit of user privileges and admin roles.</DialogDescription>
+            <DialogTitle>{tr("Schedule Access Review")}</DialogTitle>
+            <DialogDescription>{tr("Initiate a formal quarterly audit of user privileges and admin roles.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="rev-q">Quarter</Label>
+                <Label htmlFor="rev-q">{tr("Quarter")}</Label>
                 <Input
                   id="rev-q"
                   value={reviewDialog.form.quarter}
@@ -1627,7 +1575,7 @@ export function AdminCompliance() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="rev-rev">Lead Reviewer</Label>
+                <Label htmlFor="rev-rev">{tr("Lead Reviewer")}</Label>
                 <Input
                   id="rev-rev"
                   value={reviewDialog.form.reviewer}
@@ -1637,28 +1585,26 @@ export function AdminCompliance() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="rev-scope">Audit Scope</Label>
+              <Label htmlFor="rev-scope">{tr("Audit Scope")}</Label>
               <textarea
                 id="rev-scope"
                 rows={2}
                 value={reviewDialog.form.scope}
                 onChange={(e) => setReviewDialog({ ...reviewDialog, form: { ...reviewDialog.form, scope: e.target.value } })}
-                placeholder="All platform administrators, database access keys, and production SSH bastions."
+                placeholder={tr("All platform administrators, database access keys, and production SSH bastions.")}
                 className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReviewDialog({ ...reviewDialog, open: false })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setReviewDialog({ ...reviewDialog, open: false })}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "review-create", data: reviewDialog.form });
                 setReviewDialog({ ...reviewDialog, open: false });
               }}
               disabled={act.isPending || !reviewDialog.form.quarter.trim() || !reviewDialog.form.reviewer.trim()}
-            >
-              Schedule Review
-            </Button>
+            >{tr("Schedule Review")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

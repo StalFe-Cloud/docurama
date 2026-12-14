@@ -12,6 +12,7 @@ import { Progress } from "@/components/ui/progress";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { useI18n } from "@/lib/i18n";
 type Recipient = { id: string; name: string; email: string; role: string; status: string; order: number; authMethod: string; signedAt: string | null };
 type EnvelopeRow = {
   id: string; publicCode: string; title: string; status: string; tenantName: string;
@@ -23,6 +24,7 @@ type EnvelopeRow = {
 const STATUS_TABS = ["ALL", "SENT", "PARTIALLY_SIGNED", "COMPLETED", "VOIDED", "DECLINED", "EXPIRED"];
 
 export function AdminEnvelopes() {
+  const { tr } = useI18n();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -45,7 +47,7 @@ export function AdminEnvelopes() {
 
   const columns: Column<EnvelopeRow>[] = [
     {
-      key: "title", header: "Envelope",
+      key: "title", header: tr("Envelope"),
       render: (e) => (
         <div className="min-w-0">
           <p className="truncate font-medium">{e.title}</p>
@@ -53,22 +55,22 @@ export function AdminEnvelopes() {
         </div>
       ),
     },
-    { key: "tenant", header: "Tenant", render: (e) => <span className="text-sm">{e.tenantName}</span> },
+    { key: "tenant", header: tr("Tenant"), render: (e) => <span className="text-sm">{e.tenantName}</span> },
     {
-      key: "signers", header: "Signers",
+      key: "signers", header: tr("Signers"),
       render: (e) => {
         const signers = e.recipients.filter((r) => r.role !== "CC");
         const signed = signers.filter((r) => r.status === "SIGNED").length;
         return (
           <div className="w-32 space-y-1">
-            <p className="text-xs tabular-nums text-muted-foreground">{signed}/{signers.length} signed</p>
-            <Progress value={signers.length ? (signed / signers.length) * 100 : 0} aria-label={`${signed} of ${signers.length} signers have signed`} />
+            <p className="text-xs tabular-nums text-muted-foreground">{signed}/{signers.length}{" "}{tr("signed")}</p>
+            <Progress value={signers.length ? (signed / signers.length) * 100 : 0} aria-label={tr("{signed} of {length} signers have signed", { signed, length: signers.length })} />
           </div>
         );
       },
     },
     {
-      key: "status", header: "Status",
+      key: "status", header: tr("Status"),
       render: (e) => (
         <div className="flex flex-col items-start gap-1">
           <StatusBadge status={e.status} />
@@ -76,27 +78,27 @@ export function AdminEnvelopes() {
         </div>
       ),
     },
-    { key: "created", header: "Sent", render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtRelative(e.createdAt)}</span> },
+    { key: "created", header: tr("Sent"), render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtRelative(e.createdAt)}</span> },
     {
-      key: "digest", header: "SHA-256 evidence",
+      key: "digest", header: tr("SHA-256 evidence"),
       render: (e) => e.sha256
         ? <CopyableCode value={e.sha256} max={14} />
-        : <span className="text-xs text-muted-foreground">not sealed</span>,
+        : <span className="text-xs text-muted-foreground">{tr("not sealed")}</span>,
     },
     {
-      key: "actions", header: <span className="sr-only">Actions</span>, className: "w-20",
+      key: "actions", header: <span className="sr-only">{tr("Actions")}</span>, className: "w-20",
       render: (e) => (
         <div className="flex justify-end">
           {["SENT", "PARTIALLY_SIGNED", "DRAFT"].includes(e.status) && (
             <ConfirmDialog
               trigger={
-                <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label={`Void ${e.title}`} title="Void envelope">
+                <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label={tr("Void {title}", { title: e.title })} title={tr("Void envelope")}>
                   <Ban className="h-4 w-4" aria-hidden />
                 </Button>
               }
-              title="Void this envelope?"
-              description={`${e.title} - signers receive a void notification and the audit trail records the void with your reason.`}
-              confirmLabel="Void envelope"
+              title={tr("Void this envelope?")}
+              description={tr("{title} - signers receive a void notification and the audit trail records the void with your reason.", { title: e.title })}
+              confirmLabel={tr("Void envelope")}
               requireReason
               onConfirm={(reason) => voidIt.mutateAsync({ id: e.id, reason })}
             />
@@ -109,8 +111,8 @@ export function AdminEnvelopes() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Envelopes"
-        description="Every signing transaction across the platform, with signer progress and cryptographic evidence digests."
+        title={tr("Envelopes")}
+        description={tr("Every signing transaction across the platform, with signer progress and cryptographic evidence digests.")}
       />
 
       <Tabs value={status} onValueChange={(v) => { setStatus(v); setPage(1); }}>
@@ -124,7 +126,7 @@ export function AdminEnvelopes() {
       </Tabs>
 
       <DataTable<EnvelopeRow>
-        ariaLabel="Envelope monitor"
+        ariaLabel={tr("Envelope monitor")}
         columns={columns}
         rows={data?.rows ?? []}
         total={data?.total}
@@ -134,23 +136,20 @@ export function AdminEnvelopes() {
         error={error ? (error as Error).message : null}
         onPageChange={setPage}
         onSearch={(q) => { setSearch(q); setPage(1); }}
-        searchPlaceholder="Search by title or verification code…"
+        searchPlaceholder={tr("Search by title or verification code…")}
         onRetry={() => refetch()}
         emptyTitle={status === "ALL" ? "No envelopes yet" : `No ${StatusLabel(status).toLowerCase()} envelopes`}
         emptyDescription={status === "ALL" ? undefined : "Try a different status filter or clear the search."}
         emptyAction={
           status !== "ALL" ? (
             <Button variant="outline" size="sm" className="h-11" onClick={() => setStatus("ALL")}>
-              <Clock className="h-4 w-4" aria-hidden /> Clear filter
-            </Button>
+              <Clock className="h-4 w-4" aria-hidden />{" "}{tr("Clear filter")}</Button>
           ) : undefined
         }
       />
 
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        <FileSignature className="h-3.5 w-3.5" aria-hidden />
-        Recipient signing tokens are never serialized to other parties - only names, statuses and timestamps.
-      </p>
+        <FileSignature className="h-3.5 w-3.5" aria-hidden />{tr("Recipient signing tokens are never serialized to other parties - only names, statuses and timestamps.")}</p>
     </div>
   );
 }

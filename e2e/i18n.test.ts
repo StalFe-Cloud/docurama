@@ -33,6 +33,8 @@ export function sourceTexts(): Map<string, string> {
   const found = new Map<string, string>();
   const patterns = [
     new RegExp(String.raw`\btr\(\s*` + STR, "g"),
+    new RegExp(String.raw`\bmsg\(\s*` + STR, "g"),
+    new RegExp(String.raw`\bT\(\s*` + STR, "g"),
     new RegExp(String.raw`\btranslate\(\s*[\w.]+\s*,\s*` + STR, "g"),
     new RegExp(String.raw`\btrPlural\(\s*(?:[\w.]+\s*,\s*)?[^,()]+,\s*` + STR + String.raw`\s*,\s*` + STR, "g"),
   ];

@@ -30,6 +30,7 @@ import { cn } from "@/lib/utils";
 import { TURNSTILE_ENABLED, TurnstileField } from "@/components/ui/turnstile-field";
 import { Gift } from "lucide-react";
 
+import { useI18n, T } from "@/lib/i18n";
 /** A ?code= coupon as the signup page shows it (GET /api/billing/promo). */
 type PromoInfo = { code: string; label: string; freeMonths: number; cardRequired: boolean; planNames: string } | { error: string; code: string };
 
@@ -60,21 +61,21 @@ type InviteInfo = {
 type StepKey = "account" | "verify" | "org" | "signature" | "invites" | "security" | "done";
 
 const SIGNATURE_FONTS = [
-  { key: "signature-font-caveat", label: "Caveat" },
-  { key: "signature-font-dancing", label: "Dancing Script" },
-  { key: "signature-font-greatvibes", label: "Great Vibes" },
+  { key: "signature-font-caveat", get label() { return T("Caveat"); } },
+  { key: "signature-font-dancing", get label() { return T("Dancing Script"); } },
+  { key: "signature-font-greatvibes", get label() { return T("Great Vibes"); } },
 ];
 
 const INDUSTRIES = ["Logistics & Transport", "Legal & Notary", "Finance & Insurance", "Healthcare & Life Sciences", "Real Estate", "Technology & SaaS", "Manufacturing", "Retail & E-commerce", "Education", "Public Sector", "Other"];
 const SIZES = ["1-10", "11-50", "51-200", "201-1000", "1000+"];
 
 const stepMeta: Record<Exclude<StepKey, "done">, { label: string; hint: string; icon: typeof Mail }> = {
-  account: { label: "Create your account", hint: "Name, email and password", icon: UserPlus },
-  verify: { label: "Confirm your email", hint: "Activate signing & API access", icon: Mail },
-  org: { label: "Your organization", hint: "Name your workspace", icon: Building2 },
-  signature: { label: "Your signature", hint: "Draw, type or upload a stamp", icon: PenTool },
-  invites: { label: "Invite your team", hint: "Send invitations now or later", icon: Users },
-  security: { label: "Secure your account", hint: "Two-factor authentication", icon: ShieldCheck },
+  account: { get label() { return T("Create your account"); }, get hint() { return T("Name, email and password"); }, icon: UserPlus },
+  verify: { get label() { return T("Confirm your email"); }, get hint() { return T("Activate signing & API access"); }, icon: Mail },
+  org: { get label() { return T("Your organization"); }, get hint() { return T("Name your workspace"); }, icon: Building2 },
+  signature: { get label() { return T("Your signature"); }, get hint() { return T("Draw, type or upload a stamp"); }, icon: PenTool },
+  invites: { get label() { return T("Invite your team"); }, get hint() { return T("Send invitations now or later"); }, icon: Users },
+  security: { get label() { return T("Secure your account"); }, get hint() { return T("Two-factor authentication"); }, icon: ShieldCheck },
 };
 
 // ─── Wizard shell ─────────────────────────────────────────────────────────────
@@ -89,6 +90,7 @@ export function WelcomeWizard() {
 }
 
 function Wizard() {
+  const { tr } = useI18n();
   const qc = useQueryClient();
   const [manualStep, setManualStep] = useState<StepKey | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -150,7 +152,7 @@ function Wizard() {
           setNotice(res.ok ? "Email address verified - thank you!" : body.error ?? "That verification link is no longer valid");
           qc.invalidateQueries({ queryKey: ["onboarding"] });
         })
-        .catch(() => setNotice("Verification failed - please try again"));
+        .catch(() => setNotice(tr("Verification failed - please try again")));
       window.history.replaceState({}, "", "/welcome");
     }
   }, [qc]);
@@ -182,16 +184,16 @@ function Wizard() {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-muted" role="status">
         <BrandLogo size="md" className="animate-pulse" />
-        <p className="text-sm text-muted-foreground">Preparing your workspace…</p>
+        <p className="text-sm text-muted-foreground">{tr("Preparing your workspace…")}</p>
       </div>
     );
   }
   if (stateQ.isError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-muted px-6 text-center">
-        <p className="text-sm font-semibold">Cannot reach Docurama</p>
+        <p className="text-sm font-semibold">{tr("Cannot reach Docurama")}</p>
         <p className="max-w-sm text-sm text-muted-foreground">{(stateQ.error as Error).message}</p>
-        <Button onClick={() => stateQ.refetch()}>Try again</Button>
+        <Button onClick={() => stateQ.refetch()}>{tr("Try again")}</Button>
       </div>
     );
   }
@@ -209,14 +211,11 @@ function Wizard() {
             {authed && state?.user ? (
               <>
                 <span className="hidden text-muted-foreground sm:inline">{state.user.email}</span>
-                <Button variant="outline" size="sm" onClick={() => { window.location.assign("/"); }}>
-                  Open workspace <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                <Button variant="outline" size="sm" onClick={() => { window.location.assign("/"); }}>{tr("Open workspace")}{" "}<ArrowRight className="h-3.5 w-3.5" aria-hidden />
                 </Button>
               </>
             ) : (
-              <Button variant="outline" size="sm" onClick={() => { window.location.assign("/login"); }}>
-                I already have an account
-              </Button>
+              <Button variant="outline" size="sm" onClick={() => { window.location.assign("/login"); }}>{tr("I already have an account")}</Button>
             )}
           </div>
         </div>
@@ -224,7 +223,7 @@ function Wizard() {
 
       <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:py-12">
         <div className="mb-6 max-w-2xl">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Welcome to Docurama</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tr("Welcome to Docurama")}</h1>
           <p className="mt-1.5 text-sm text-muted-foreground sm:text-base">
             {authed
               ? "A few quick steps and your workspace is ready to send, sign and seal documents."
@@ -239,12 +238,11 @@ function Wizard() {
             <div className="mt-3 rounded-lg border bg-card px-3 py-2.5 text-sm">
               {inviteInfo.status === "PENDING" ? (
                 <>
-                  <span className="font-medium">{inviteInfo.invitedBy}</span> invited{" "}
-                  <span className="font-medium">{inviteInfo.email}</span> to join{" "}
-                  <span className="font-medium">{inviteInfo.org.name}</span> on Docurama.
-                </>
+                  <span className="font-medium">{inviteInfo.invitedBy}</span>{" "}{tr("invited")}{" "}
+                  <span className="font-medium">{inviteInfo.email}</span>{" "}{tr("to join")}{" "}
+                  <span className="font-medium">{inviteInfo.org.name}</span>{" "}{tr("on Docurama.")}</>
               ) : (
-                <>This invitation is {inviteInfo.status.toLowerCase()} - you can still create an account and ask to be invited again.</>
+                <>{tr("This invitation is")}{" "}{inviteInfo.status.toLowerCase()}{" "}{tr("- you can still create an account and ask to be invited again.")}</>
               )}
             </div>
           )}
@@ -252,7 +250,7 @@ function Wizard() {
 
         <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
           {/* Step rail */}
-          <nav aria-label="Onboarding steps" className="space-y-4">
+          <nav aria-label={tr("Onboarding steps")} className="space-y-4">
             <Card>
               <CardContent className="p-2">
                 <ol className="space-y-1">
@@ -301,7 +299,7 @@ function Wizard() {
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-primary bg-primary text-primary-foreground text-xs">
                           <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
                         </span>
-                        <span className="text-sm font-medium">You&apos;re all set</span>
+                        <span className="text-sm font-medium">{tr("You're all set")}</span>
                       </button>
                     </li>
                   )}
@@ -310,7 +308,7 @@ function Wizard() {
             </Card>
             <div className="px-1">
               <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
-                <span>Progress</span>
+                <span>{tr("Progress")}</span>
                 <span className="tabular-nums">{progress}%</span>
               </div>
               <div className="h-1.5 overflow-hidden rounded-full bg-muted-foreground/15" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
@@ -344,9 +342,7 @@ function Wizard() {
       </main>
 
       <footer className="border-t bg-background py-6">
-        <p className="mx-auto max-w-6xl px-4 text-xs text-muted-foreground sm:px-6">
-          VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France · EU data residency ·
-          Questions during setup? <a className="underline underline-offset-2" href="mailto:support@docurama.eu">support@docurama.eu</a>
+        <p className="mx-auto max-w-6xl px-4 text-xs text-muted-foreground sm:px-6">{tr("VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France · EU data residency · Questions during setup?")}{" "}<a className="underline underline-offset-2" href="mailto:support@docurama.eu">support@docurama.eu</a>
         </p>
       </footer>
     </div>
@@ -385,6 +381,7 @@ function StepPanel({ title, description, children }: { title: string; descriptio
 // ─── Step 1: account (unauthenticated only) ───────────────────────────────────
 
 function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invite: InviteInfo | null; inviteTokenRef: React.RefObject<string | null>; planRef: React.RefObject<string | null>; promo: PromoInfo | null; onDone: () => void }) {
+  const { tr } = useI18n();
   const qc = useQueryClient();
   const viaInvite = invite?.status === "PENDING";
   const [form, setForm] = useState({
@@ -501,16 +498,14 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invit
     >
       {promo && !viaInvite && !corporateDomain?.autoJoin && (
         "error" in promo ? (
-          <p className="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="status" data-testid="promo-error">
-            Code <span className="font-mono">{promo.code}</span>: {promo.error}. You can still sign up without it.
-          </p>
+          <p className="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="status" data-testid="promo-error">{tr("Code")}{" "}<span className="font-mono">{promo.code}</span>: {promo.error}{tr(". You can still sign up without it.")}</p>
         ) : (
           <p className="mb-4 flex items-start gap-2 rounded-lg border border-primary/40 bg-primary-soft/40 px-3 py-2 text-sm" role="status" data-testid="promo-banner">
             <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
             <span>
-              <span className="font-medium">{promo.label}</span>: {promo.freeMonths} free month{promo.freeMonths > 1 ? "s" : ""} on {promo.planNames}
+              <span className="font-medium">{promo.label}</span>: {promo.freeMonths}{" "}{tr("free month")}{promo.freeMonths > 1 ? "s" : ""} on {promo.planNames}
               {promo.cardRequired ? " · add your card at checkout, nothing is charged until the free period ends" : " · no card needed"}
-              {" "}(code <span className="font-mono">{promo.code}</span>).
+              {" "}{tr("(code")}{" "}<span className="font-mono">{promo.code}</span>).
             </span>
           </p>
         )
@@ -518,7 +513,7 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invit
       <form onSubmit={submit} className="space-y-4" noValidate>
         {/* Honeypot: invisible to humans, irresistible to bots. */}
         <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
-          <label htmlFor="su-website">Website</label>
+          <label htmlFor="su-website">{tr("Website")}</label>
           <input
             id="su-website" name="website" type="text" tabIndex={-1} autoComplete="off"
             value={honeypot} onChange={(e) => setHoneypot(e.target.value)}
@@ -526,53 +521,50 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invit
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="su-first">First name</Label>
+            <Label htmlFor="su-first">{tr("First name")}</Label>
             <Input id="su-first" autoComplete="given-name" required maxLength={40} value={form.firstName}
-              onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder="Alexandra" className="h-11" />
+              onChange={(e) => setForm({ ...form, firstName: e.target.value })} placeholder={tr("Alexandra")} className="h-11" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="su-last">Last name</Label>
+            <Label htmlFor="su-last">{tr("Last name")}</Label>
             <Input id="su-last" autoComplete="family-name" required maxLength={40} value={form.lastName}
-              onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder="Fischer" className="h-11" />
+              onChange={(e) => setForm({ ...form, lastName: e.target.value })} placeholder={tr("Fischer")} className="h-11" />
           </div>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="su-email">Work email</Label>
+          <Label htmlFor="su-email">{tr("Work email")}</Label>
           <Input id="su-email" type="email" autoComplete="email" required value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             readOnly={viaInvite} aria-readonly={viaInvite}
             placeholder="you@company.com" className="h-11" />
-          {viaInvite && <p className="text-xs text-muted-foreground">Locked to the invited address - this invitation belongs to {invite?.email}.</p>}
+          {viaInvite && <p className="text-xs text-muted-foreground">{tr("Locked to the invited address - this invitation belongs to")}{" "}{invite?.email}.</p>}
         </div>
 
         {corporateDomain?.autoJoin && (
           <div className="flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-sm">
             <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
             <div className="space-y-0.5">
-              <p className="font-medium text-emerald-950 dark:text-emerald-100">
-                Approved company workspace: {corporateDomain.tenantName}
+              <p className="font-medium text-emerald-950 dark:text-emerald-100">{tr("Approved company workspace:")}{" "}{corporateDomain.tenantName}
               </p>
-              <p className="text-xs text-emerald-800 dark:text-emerald-300">
-                Your email domain (@{corporateDomain.domain}) is registered. After you verify your email, you can join the company workspace without an individual subscription.
-              </p>
+              <p className="text-xs text-emerald-800 dark:text-emerald-300">{tr("Your email domain (@")}{corporateDomain.domain}{tr(") is registered. After you verify your email, you can join the company workspace without an individual subscription.")}</p>
             </div>
           </div>
         )}
 
         <div className="space-y-1.5">
-          <Label htmlFor="su-password">Password</Label>
+          <Label htmlFor="su-password">{tr("Password")}</Label>
           <Input id="su-password" type="password" autoComplete="new-password" required value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder="At least 10 characters"
+            onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={tr("At least 10 characters")}
             className="h-11" minLength={10} />
-          <p className="text-xs text-muted-foreground">Minimum 10 characters with at least one letter and one number.</p>
+          <p className="text-xs text-muted-foreground">{tr("Minimum 10 characters with at least one letter and one number.")}</p>
         </div>
         {!viaInvite && !corporateDomain?.autoJoin && (
           <div className="space-y-1.5">
-            <Label htmlFor="su-org">Organization name</Label>
+            <Label htmlFor="su-org">{tr("Organization name")}</Label>
             <Input id="su-org" required maxLength={80} value={form.organization}
               onChange={(e) => setForm({ ...form, organization: e.target.value })}
               placeholder="StålFe" className="h-11" />
-            <p className="text-xs text-muted-foreground">Your workspace - teammates join it by invitation.</p>
+            <p className="text-xs text-muted-foreground">{tr("Your workspace - teammates join it by invitation.")}</p>
           </div>
         )}
         <label className="flex items-start gap-2.5 rounded-lg border bg-muted/50 p-3 text-sm">
@@ -583,18 +575,14 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invit
             onChange={(e) => setForm({ ...form, consent: e.target.checked })}
             className="mt-0.5 h-4 w-4 accent-[#0f7a5a]"
           />
-          <span className="text-muted-foreground">
-            I agree to the Docurama{" "}
-            <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">Terms of Service</a>{" "}
-            and{" "}
-            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">Privacy Policy</a>,
-            and I consent to the processing of my account data as described there (GDPR Art. 6(1)(b)).
-          </span>
+          <span className="text-muted-foreground">{tr("I agree to the Docurama")}{" "}
+            <a href="/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">{tr("Terms of Service")}</a>{" "}{tr("and")}{" "}
+            <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-foreground">{tr("Privacy Policy")}</a>{tr(", and I consent to the processing of my account data as described there (GDPR Art. 6(1)(b)).")}</span>
         </label>
         <TurnstileField onToken={setTurnstileToken} resetKey={verificationReset} />
         <Button type="submit" className="w-full" disabled={signup.isPending || (TURNSTILE_ENABLED && !turnstileToken)}>
           {signup.isPending ? (
-            <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Creating your account…</>
+            <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{" "}{tr("Creating your account…")}</>
           ) : (
             <><UserPlus className="h-4 w-4" aria-hidden /> {viaInvite ? "Create account & join" : "Create account"}</>
           )}
@@ -610,6 +598,7 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invit
 // ─── Step 2: verify email ─────────────────────────────────────────────────────
 
 function VerifyStep({ state, onDone }: { state: OnboardingData; onDone: () => void }) {
+  const { tr } = useI18n();
   const [cooldown, setCooldown] = useState(0);
 
   useEffect(() => {
@@ -635,30 +624,30 @@ function VerifyStep({ state, onDone }: { state: OnboardingData; onDone: () => vo
 
   if (state.emailVerified) {
     return (
-      <StepPanel title="Email confirmed" description="Your address is verified - signing, certificates and API access are active.">
+      <StepPanel title={tr("Email confirmed")} description={tr("Your address is verified - signing, certificates and API access are active.")}>
         <div className="flex items-center gap-3 rounded-lg border border-primary/40 bg-primary-soft/50 p-4">
           <MailCheck className="h-5 w-5 shrink-0 text-primary" aria-hidden />
           <div className="text-sm">
             <p className="font-medium text-primary-deep">{state.user?.email}</p>
-            <p className="text-muted-foreground">Verified - recorded in your audit trail.</p>
+            <p className="text-muted-foreground">{tr("Verified - recorded in your audit trail.")}</p>
           </div>
         </div>
-        <Button onClick={onDone}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+        <Button onClick={onDone}>{tr("Continue")}{" "}<ArrowRight className="h-4 w-4" aria-hidden /></Button>
       </StepPanel>
     );
   }
 
   return (
     <StepPanel
-      title="Confirm your email address"
-      description="We sent a verification link to your inbox from Docurama Sign <notifications@docurama.eu>. Confirming your email activates signing, certificates and API keys."
+      title={tr("Confirm your email address")}
+      description={tr("We sent a verification link to your inbox from Docurama Sign <notifications@docurama.eu>. Confirming your email activates signing, certificates and API keys.")}
     >
     <div className="space-y-4">
         <div className="flex items-center gap-3 rounded-lg border bg-muted/50 p-4 text-sm">
           <Mail className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
           <div>
             <p className="font-medium">{state.user?.email}</p>
-            <p className="text-muted-foreground">Check your inbox (and spam folder) - the link expires in 24 hours.</p>
+            <p className="text-muted-foreground">{tr("Check your inbox (and spam folder) - the link expires in 24 hours.")}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-3">
@@ -667,13 +656,8 @@ function VerifyStep({ state, onDone }: { state: OnboardingData; onDone: () => vo
             {cooldown > 0 ? `Resend in ${cooldown}s` : "Resend email"}
           </Button>
         </div>
-        <p className="rounded-lg border border-dashed bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">
-          If the verification email does not arrive after you resend it, contact your workspace administrator.
-          Workspace access requires confirmation through the link sent to your email address.
-        </p>
-        <Button variant="ghost" size="sm" onClick={onDone} className="text-muted-foreground">
-          I&apos;ll do this later - continue setup
-        </Button>
+        <p className="rounded-lg border border-dashed bg-muted/40 p-3 text-xs leading-relaxed text-muted-foreground">{tr("If the verification email does not arrive after you resend it, contact your workspace administrator. Workspace access requires confirmation through the link sent to your email address.")}</p>
+        <Button variant="ghost" size="sm" onClick={onDone} className="text-muted-foreground">{tr("I'll do this later - continue setup")}</Button>
       </div>
     </StepPanel>
   );
@@ -682,6 +666,7 @@ function VerifyStep({ state, onDone }: { state: OnboardingData; onDone: () => vo
 // ─── Step 3: organization ─────────────────────────────────────────────────────
 
 function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void }) {
+  const { tr } = useI18n();
   const act = useOnboardingAct();
   const [form, setForm] = useState({
     name: state.org?.name ?? "",
@@ -692,29 +677,29 @@ function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void 
 
   return (
     <StepPanel
-      title="Your organization"
-      description="This name appears on envelopes, signing invitations and completion certificates. You can change it later in Settings → Account."
+      title={tr("Your organization")}
+      description={tr("This name appears on envelopes, signing invitations and completion certificates. You can change it later in Settings → Account.")}
     >
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="org-name">Organization name</Label>
+          <Label htmlFor="org-name">{tr("Organization name")}</Label>
           <Input id="org-name" required maxLength={80} value={form.name} className="h-11"
             onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="StålFe" />
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label>Industry (optional)</Label>
+            <Label>{tr("Industry (optional)")}</Label>
             <Select value={form.industry || undefined} onValueChange={(v) => setForm({ ...form, industry: v })}>
-              <SelectTrigger className="h-11"><SelectValue placeholder="Select an industry" /></SelectTrigger>
+              <SelectTrigger className="h-11"><SelectValue placeholder={tr("Select an industry")} /></SelectTrigger>
               <SelectContent>
                 {INDUSTRIES.map((i) => <SelectItem key={i} value={i}>{i}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>Company size (optional)</Label>
+            <Label>{tr("Company size (optional)")}</Label>
             <Select value={form.companySize || undefined} onValueChange={(v) => setForm({ ...form, companySize: v })}>
-              <SelectTrigger className="h-11"><SelectValue placeholder="Employees" /></SelectTrigger>
+              <SelectTrigger className="h-11"><SelectValue placeholder={tr("Employees")} /></SelectTrigger>
               <SelectContent>
                 {SIZES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
@@ -728,14 +713,12 @@ function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void 
             {saved ? "Save changes" : "Save & continue"}
           </Button>
           {saved && (
-            <Button variant="ghost" onClick={onDone}>
-              Continue <ArrowRight className="h-4 w-4" aria-hidden />
+            <Button variant="ghost" onClick={onDone}>{tr("Continue")}{" "}<ArrowRight className="h-4 w-4" aria-hidden />
             </Button>
           )}
         </div>
         {state.org && (
-          <p className="text-xs text-muted-foreground">
-            Workspace slug <span className="font-mono">{state.org.slug}</span> · plan{" "}
+          <p className="text-xs text-muted-foreground">{tr("Workspace slug")}{" "}<span className="font-mono">{state.org.slug}</span>{" "}{tr("· plan")}{" "}
             {planDef(state.org.planCode).name}{planHasFreeTrial(state.org.planCode) ? " (free trial)" : ""} · {state.org.enforceTwoFactor ? "2FA required by policy" : "2FA optional"}
           </p>
         )}
@@ -747,6 +730,7 @@ function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void 
 // ─── Step 4: signature ────────────────────────────────────────────────────────
 
 function SignatureStep({ state, onDone }: { state: OnboardingData; onDone: () => void }) {
+  const { tr } = useI18n();
   const qc = useQueryClient();
   const [kind, setKind] = useState<"signature" | "initial">("signature");
   const [method, setMethod] = useState<"draw" | "type" | "upload">("draw");
@@ -794,7 +778,7 @@ function SignatureStep({ state, onDone }: { state: OnboardingData; onDone: () =>
   const onUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 300_000) { toast.error("Image too large - keep it under 300 KB"); return; }
+    if (file.size > 300_000) { toast.error(tr("Image too large - keep it under 300 KB")); return; }
     const reader = new FileReader();
     reader.onload = () => setUploadData(String(reader.result));
     reader.readAsDataURL(file);
@@ -831,8 +815,8 @@ function SignatureStep({ state, onDone }: { state: OnboardingData; onDone: () =>
 
   return (
     <StepPanel
-      title="Your signature & initials"
-      description="The stamp that is affixed when you sign. Your signature is applied to signature fields; initials stamp every page of long documents. Both can be managed later in Settings → Profile."
+      title={tr("Your signature & initials")}
+      description={tr("The stamp that is affixed when you sign. Your signature is applied to signature fields; initials stamp every page of long documents. Both can be managed later in Settings → Profile.")}
     >
       <div className="space-y-5">
         <div className="flex flex-wrap gap-2">
@@ -857,8 +841,8 @@ function SignatureStep({ state, onDone }: { state: OnboardingData; onDone: () =>
           <div className="space-y-2">
             <canvas ref={canvasRef} width={560} height={200} onPointerDown={start} onPointerMove={move}
               onPointerUp={end} onPointerLeave={end}
-              className="h-44 w-full touch-none rounded-lg border bg-white" aria-label={`Draw your ${kind} here`} />
-            <Button variant="outline" size="sm" onClick={clear}><Eraser className="h-3.5 w-3.5" aria-hidden /> Clear</Button>
+              className="h-44 w-full touch-none rounded-lg border bg-white" aria-label={tr("Draw your {kind} here", { kind })} />
+            <Button variant="outline" size="sm" onClick={clear}><Eraser className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Clear")}</Button>
           </div>
         )}
 
@@ -885,38 +869,34 @@ function SignatureStep({ state, onDone }: { state: OnboardingData; onDone: () =>
           <div className="space-y-2">
             <label className="flex h-36 cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed bg-muted/40 text-sm text-muted-foreground transition-colors hover:border-primary/50">
               {uploadData ? (
-                <img src={uploadData} alt="Uploaded stamp preview" className="max-h-28 object-contain" />
+                <img src={uploadData} alt={tr("Uploaded stamp preview")} className="max-h-28 object-contain" />
               ) : (
                 <>
-                  <PenTool className="h-5 w-5" aria-hidden />
-                  Click to upload a PNG or JPG (max 300 KB)
-                </>
+                  <PenTool className="h-5 w-5" aria-hidden />{tr("Click to upload a PNG or JPG (max 300 KB)")}</>
               )}
               <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={onUpload} />
             </label>
-            {uploadData && <Button variant="outline" size="sm" onClick={() => setUploadData(null)}>Remove image</Button>}
+            {uploadData && <Button variant="outline" size="sm" onClick={() => setUploadData(null)}>{tr("Remove image")}</Button>}
           </div>
         )}
 
         <div className="flex flex-wrap items-center gap-3">
           <Button onClick={() => save.mutate()} disabled={save.isPending || !hasValue}>
-            {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <PenTool className="h-4 w-4" aria-hidden />}
-            Save {kind === "signature" ? "signature" : "initials"}
+            {save.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <PenTool className="h-4 w-4" aria-hidden />}{tr("Save")}{" "}{kind === "signature" ? "signature" : "initials"}
           </Button>
           {state.steps.signature && (
-            <Button variant="ghost" onClick={onDone}>
-              Continue <ArrowRight className="h-4 w-4" aria-hidden />
+            <Button variant="ghost" onClick={onDone}>{tr("Continue")}{" "}<ArrowRight className="h-4 w-4" aria-hidden />
             </Button>
           )}
         </div>
 
         {(savedStamps.length > 0 || state.steps.signature) && (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 p-3">
-            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Saved stamps</span>
+            <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Saved stamps")}</span>
             {savedStamps.map((s, i) => (
               <span key={i} className="flex h-10 min-w-20 items-center justify-center rounded border bg-white px-3">
                 {s.preview.startsWith("data:") ? (
-                  <img src={s.preview} alt={`${s.kind} stamp`} className="max-h-8 object-contain" />
+                  <img src={s.preview} alt={tr("{kind} stamp", { kind: s.kind })} className="max-h-8 object-contain" />
                 ) : (
                   <span className="text-lg leading-none" style={{ fontFamily: "Caveat, cursive" }}>{s.preview}</span>
                 )}
@@ -933,6 +913,7 @@ function SignatureStep({ state, onDone }: { state: OnboardingData; onDone: () =>
 // ─── Step 5: invites ──────────────────────────────────────────────────────────
 
 function InvitesStep({ state, onDone }: { state: OnboardingData; onDone: () => void }) {
+  const { tr } = useI18n();
   const act = useOnboardingAct();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("MEMBER");
@@ -942,8 +923,8 @@ function InvitesStep({ state, onDone }: { state: OnboardingData; onDone: () => v
 
   return (
     <StepPanel
-      title="Invite your team"
-      description="Teammates receive an invitation email from notifications@docurama.eu with a secure link - they create their own password, so you never handle credentials."
+      title={tr("Invite your team")}
+      description={tr("Teammates receive an invitation email from notifications@docurama.eu with a secure link - they create their own password, so you never handle credentials.")}
     >
       <div className="space-y-4">
         {/* Seat occupancy: invites target the plan's remaining seats. */}
@@ -955,11 +936,11 @@ function InvitesStep({ state, onDone }: { state: OnboardingData; onDone: () => v
                 : `All ${seats.limit} ${plan.name} seats are taken`}
             </p>
             <span className="text-xs tabular-nums text-muted-foreground">
-              {seats.members} member{seats.members === 1 ? "" : "s"}
+              {seats.members}{" "}{tr("member")}{seats.members === 1 ? "" : "s"}
               {seats.pendingInvites > 0 && ` · ${seats.pendingInvites} pending`}
             </span>
           </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={seats.used} aria-valuemin={0} aria-valuemax={seats.limit} aria-label={`${seats.used} of ${seats.limit} seats used`}>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={seats.used} aria-valuemin={0} aria-valuemax={seats.limit} aria-label={tr("{used} of {limit} seats used", { used: seats.used, limit: seats.limit })}>
             <div className={cn("h-full rounded-full transition-all", full ? "bg-destructive" : "bg-primary")} style={{ width: `${seats.limit ? Math.min(100, Math.round((seats.used / seats.limit) * 100)) : 0}%` }} />
           </div>
           <p className="mt-2 text-xs text-muted-foreground">
@@ -973,26 +954,24 @@ function InvitesStep({ state, onDone }: { state: OnboardingData; onDone: () => v
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-1.5">
-            <Label htmlFor="inv-email">Email address</Label>
+            <Label htmlFor="inv-email">{tr("Email address")}</Label>
             <Input id="inv-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
               placeholder="colleague@company.com" className="h-11" disabled={full} />
           </div>
           <div className="w-full space-y-1.5 sm:w-48">
-            <Label>Role</Label>
+            <Label>{tr("Role")}</Label>
             <Select value={role} onValueChange={setRole} disabled={full}>
               <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="MEMBER">Member</SelectItem>
-                <SelectItem value="ADMIN">Workspace admin</SelectItem>
+                <SelectItem value="MEMBER">{tr("Member")}</SelectItem>
+                <SelectItem value="ADMIN">{tr("Workspace admin")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <Button className="h-11" disabled={!email.includes("@") || act.isPending || full}
             title={full ? "All seats are in use" : undefined}
             onClick={() => { act.mutate({ op: "invite.send", data: { email, role } }); setEmail(""); }}>
-            {act.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <UserPlus className="h-4 w-4" aria-hidden />}
-            Invite
-          </Button>
+            {act.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <UserPlus className="h-4 w-4" aria-hidden />}{tr("Invite")}</Button>
         </div>
 
         {state.inviteList.length > 0 && (
@@ -1002,32 +981,23 @@ function InvitesStep({ state, onDone }: { state: OnboardingData; onDone: () => v
                 <div className="min-w-0">
                   <p className="truncate font-medium">{inv.email}</p>
                   <p className="text-xs text-muted-foreground">
-                    {inv.role === "ADMIN" ? "Workspace admin" : "Member"} · invitation pending
-                  </p>
+                    {inv.role === "ADMIN" ? "Workspace admin" : "Member"}{" "}{tr("· invitation pending")}</p>
                 </div>
                 <Button variant="ghost" size="sm" className="text-muted-foreground"
-                  onClick={() => act.mutate({ op: "invite.revoke", id: inv.id })}>
-                  Revoke
-                </Button>
+                  onClick={() => act.mutate({ op: "invite.revoke", id: inv.id })}>{tr("Revoke")}</Button>
               </li>
             ))}
           </ul>
         )}
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="outline" onClick={() => act.mutate({ op: "invite.skip" })} disabled={act.isPending}>
-            Skip for now
-          </Button>
+          <Button variant="outline" onClick={() => act.mutate({ op: "invite.skip" })} disabled={act.isPending}>{tr("Skip for now")}</Button>
           {state.steps.invites && (
-            <Button onClick={onDone}>
-              Continue <ArrowRight className="h-4 w-4" aria-hidden />
+            <Button onClick={onDone}>{tr("Continue")}{" "}<ArrowRight className="h-4 w-4" aria-hidden />
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          You can invite and manage teammates anytime in Settings → Users - including revoking invitations and
-          enforcing two-factor authentication for the whole organization.
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("You can invite and manage teammates anytime in Settings → Users - including revoking invitations and enforcing two-factor authentication for the whole organization.")}</p>
       </div>
     </StepPanel>
   );
@@ -1038,6 +1008,7 @@ function InvitesStep({ state, onDone }: { state: OnboardingData; onDone: () => v
 type TotpStart = { ok?: boolean; secret?: string; uri?: string; qrSvg?: string };
 
 function SecurityStep({ state, onDone }: { state: OnboardingData; onDone: () => void }) {
+  const { tr } = useI18n();
   const qc = useQueryClient();
   const [enrol, setEnrol] = useState<TotpStart | null>(null);
   const [code, setCode] = useState("");
@@ -1072,7 +1043,7 @@ function SecurityStep({ state, onDone }: { state: OnboardingData; onDone: () => 
 
   return (
     <StepPanel
-      title="Secure your account"
+      title={tr("Secure your account")}
       description={
         state.org?.enforceTwoFactor
           ? "Your organization requires two-factor authentication - enroll an authenticator app to finish setup."
@@ -1087,9 +1058,7 @@ function SecurityStep({ state, onDone }: { state: OnboardingData; onDone: () => 
               Set up 2FA
             </Button>
             {!state.org?.enforceTwoFactor && (
-              <Button variant="outline" onClick={() => skip.mutate()} disabled={skip.isPending}>
-                Skip for now
-              </Button>
+              <Button variant="outline" onClick={() => skip.mutate()} disabled={skip.isPending}>{tr("Skip for now")}</Button>
             )}
           </div>
         )}
@@ -1101,21 +1070,19 @@ function SecurityStep({ state, onDone }: { state: OnboardingData; onDone: () => 
                 // Server-generated QR SVG (safe - no external assets)
                 dangerouslySetInnerHTML={{ __html: enrol.qrSvg ?? "" }} />
               <div className="space-y-2 text-sm">
-                <p className="font-medium">Scan with your authenticator app</p>
-                <p className="text-muted-foreground">Or enter this secret manually:</p>
+                <p className="font-medium">{tr("Scan with your authenticator app")}</p>
+                <p className="text-muted-foreground">{tr("Or enter this secret manually:")}</p>
                 <code className="block break-all rounded bg-muted px-2 py-1.5 font-mono text-xs">{enrol.secret}</code>
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ob-code">Enter the 6-digit code</Label>
+              <Label htmlFor="ob-code">{tr("Enter the 6-digit code")}</Label>
               <div className="flex gap-2">
                 <Input id="ob-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus
                   value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
                   className="h-11 w-36 text-center font-mono text-lg tracking-[0.3em]" placeholder="123456" />
                 <Button className="h-11" disabled={code.length !== 6 || enable.isPending} onClick={() => enable.mutate()}>
-                  {enable.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}
-                  Verify & enable
-                </Button>
+                  {enable.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ShieldCheck className="h-4 w-4" aria-hidden />}{tr("Verify & enable")}</Button>
               </div>
             </div>
           </div>
@@ -1123,20 +1090,17 @@ function SecurityStep({ state, onDone }: { state: OnboardingData; onDone: () => 
 
         {recoveryCodes && (
           <div className="space-y-3">
-            <p className="text-sm font-medium text-primary-deep">Two-factor enabled - save your recovery codes</p>
-            <p className="text-sm text-muted-foreground">
-              Each code works exactly once if you lose your authenticator. They are shown only this once.
-            </p>
+            <p className="text-sm font-medium text-primary-deep">{tr("Two-factor enabled - save your recovery codes")}</p>
+            <p className="text-sm text-muted-foreground">{tr("Each code works exactly once if you lose your authenticator. They are shown only this once.")}</p>
             <div className="grid gap-1.5 rounded-lg border bg-muted/50 p-4 sm:grid-cols-2">
               {recoveryCodes.map((c) => (
                 <code key={c} className="font-mono text-sm">{c}</code>
               ))}
             </div>
             <div className="flex flex-wrap gap-3">
-              <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(recoveryCodes.join("\n")); toast.success("Recovery codes copied"); }}>
-                <Copy className="h-4 w-4" aria-hidden /> Copy codes
-              </Button>
-              <Button onClick={onDone}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+              <Button variant="outline" onClick={() => { navigator.clipboard?.writeText(recoveryCodes.join("\n")); toast.success(tr("Recovery codes copied")); }}>
+                <Copy className="h-4 w-4" aria-hidden />{" "}{tr("Copy codes")}</Button>
+              <Button onClick={onDone}>{tr("Continue")}{" "}<ArrowRight className="h-4 w-4" aria-hidden /></Button>
             </div>
           </div>
         )}
@@ -1152,7 +1116,7 @@ function SecurityStep({ state, onDone }: { state: OnboardingData; onDone: () => 
           </div>
         )}
         {state.steps.security && !recoveryCodes && (
-          <Button onClick={onDone}>Continue <ArrowRight className="h-4 w-4" aria-hidden /></Button>
+          <Button onClick={onDone}>{tr("Continue")}{" "}<ArrowRight className="h-4 w-4" aria-hidden /></Button>
         )}
       </div>
     </StepPanel>
@@ -1162,6 +1126,7 @@ function SecurityStep({ state, onDone }: { state: OnboardingData; onDone: () => 
 // ─── Done ─────────────────────────────────────────────────────────────────────
 
 function DoneStep({ state }: { state: OnboardingData }) {
+  const { tr } = useI18n();
   const qc = useQueryClient();
   const finish = useMutation({
     mutationFn: () => apiPost<{ message?: string }>("/api/onboarding", { op: "complete" }),
@@ -1179,10 +1144,10 @@ function DoneStep({ state }: { state: OnboardingData }) {
   const awaitingPayment = billingQ.data?.billingBlock?.reason === "payment_required";
 
   const checklist = [
-    { label: "Account created", done: true },
-    { label: "Email verified", done: state.emailVerified },
+    { label: tr("Account created"), done: true },
+    { label: tr("Email verified"), done: state.emailVerified },
     { label: `Organization - ${state.org?.name ?? ""}`, done: state.steps.org },
-    { label: "Signature & initials ready", done: state.steps.signature },
+    { label: tr("Signature & initials ready"), done: state.steps.signature },
     { label: state.flags.skippedInvite ? "Team invites - skipped" : `${state.pendingInvites} teammate${state.pendingInvites === 1 ? "" : "s"} invited`, done: state.steps.invites },
     { label: state.flags.skippedSecurity ? "Two-factor - skipped (enable anytime)" : "Two-factor authentication", done: state.steps.security },
   ];
@@ -1195,7 +1160,7 @@ function DoneStep({ state }: { state: OnboardingData }) {
   return (
     <StepPanel
       title={state.completed ? "You're all set" : "Finish setup"}
-      description="Here's your workspace summary. You can revisit any of this later - everything lives in Settings."
+      description={tr("Here's your workspace summary. You can revisit any of this later - everything lives in Settings.")}
     >
       <div className="space-y-5">
         <ul className="space-y-2.5">
@@ -1214,34 +1179,33 @@ function DoneStep({ state }: { state: OnboardingData }) {
         {/* Plan guide: what this plan is for, guided first moves, demos. */}
         <div className="rounded-xl border bg-muted/40 p-5">
           <p className="flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-primary" aria-hidden /> {guide.headline}
+            <Sparkles className="h-4 w-4 text-primary" aria-hidden /> {T(guide.headline)}
           </p>
           <p className="mt-1.5 text-xs text-muted-foreground">
             {plan.name} · {plan.seatLabel} · {planEnvelopeLabel(plan)}
             {plan.code === "SOLO" || plan.code === "STARTER" ? " · 35 sending days a month (weekends on us)" : ""}
-            {" "}· unused envelopes roll over on renewal
-          </p>
+            {" "}{tr("· unused envelopes roll over on renewal")}</p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Guided first steps</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tr("Guided first steps")}</p>
               <ol className="mt-2 space-y-2">
                 {guide.steps.map((s, i) => (
                   <li key={s.label} className="flex items-start gap-2 text-sm leading-relaxed">
                     <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">{i + 1}</span>
-                    <a className="underline-offset-2 hover:underline" href={s.href}>{s.label}</a>
+                    <a className="underline-offset-2 hover:underline" href={s.href}>{T(s.label)}</a>
                   </li>
                 ))}
               </ol>
             </div>
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">See it in action</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tr("See it in action")}</p>
               <ul className="mt-2 space-y-2.5">
                 {guide.demos.map((d) => (
                   <li key={d.label} className="text-sm leading-relaxed">
                     <a className="flex items-start gap-2 font-medium underline-offset-2 hover:underline" href={d.href}>
-                      <PlayCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /> {d.label}
+                      <PlayCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /> {T(d.label)}
                     </a>
-                    <p className="ml-6 text-xs text-muted-foreground">{d.desc}</p>
+                    <p className="ml-6 text-xs text-muted-foreground">{T(d.desc)}</p>
                   </li>
                 ))}
               </ul>
@@ -1258,33 +1222,23 @@ function DoneStep({ state }: { state: OnboardingData }) {
 
         {awaitingPayment && (
           <div className="rounded-xl border border-primary/40 bg-primary-soft/40 p-4 text-sm">
-            <p className="font-semibold">Activate your {plan.name} plan</p>
+            <p className="font-semibold">{tr("Activate your")}{" "}{plan.name}{" "}{tr("plan")}</p>
             <p className="mt-1 text-muted-foreground">
-              {plan.name} has no free trial: choose a billing term and pay by card or SEPA to start sending envelopes.
-              Monthly billing has no engagement — cancel anytime.
-            </p>
+              {plan.name}{" "}{tr("has no free trial: choose a billing term and pay by card or SEPA to start sending envelopes. Monthly billing has no engagement — cancel anytime.")}</p>
             <Button className="mt-3" size="sm" onClick={() => { window.location.assign("/settings/billing"); }}>
-              <ArrowRight className="h-4 w-4" aria-hidden /> Choose a term and pay
-            </Button>
+              <ArrowRight className="h-4 w-4" aria-hidden />{" "}{tr("Choose a term and pay")}</Button>
           </div>
         )}
 
         <div className="flex flex-wrap gap-3">
           {!state.completed && (
             <Button onClick={() => finish.mutate()} disabled={finish.isPending || !state.emailVerified || !state.steps.org}>
-              {finish.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}
-              Finish setup
-            </Button>
+              {finish.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <CheckCircle2 className="h-4 w-4" aria-hidden />}{tr("Finish setup")}</Button>
           )}
           <Button variant={state.completed ? "default" : "outline"} onClick={() => { window.location.assign("/"); }}>
-            <ArrowRight className="h-4 w-4" aria-hidden /> Open my workspace
-          </Button>
+            <ArrowRight className="h-4 w-4" aria-hidden />{" "}{tr("Open my workspace")}</Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Next steps worth knowing: connect your sending domain (Settings → Account) so invitations come from
-          your own address, provision a signing certificate (Settings → eSign), and create an API key
-          (Settings → API) if you plan to integrate.
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("Next steps worth knowing: connect your sending domain (Settings → Account) so invitations come from your own address, provision a signing certificate (Settings → eSign), and create an API key (Settings → API) if you plan to integrate.")}</p>
       </div>
     </StepPanel>
   );

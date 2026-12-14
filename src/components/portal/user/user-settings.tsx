@@ -16,16 +16,17 @@ import { BillingTab } from "@/components/portal/user/settings/settings-billing";
 import { SsoTab } from "@/components/portal/user/settings/settings-sso";
 import { RetentionTab } from "@/components/portal/user/settings/settings-retention";
 
+import { useI18n, T } from "@/lib/i18n";
 export const SETTINGS_TABS = [
-  { key: "account", label: "Account" },
-  { key: "profile", label: "Profile" },
-  { key: "users", label: "Users" },
-  { key: "billing", label: "Billing" },
+  { key: "account", get label() { return T("Account"); } },
+  { key: "profile", get label() { return T("Profile"); } },
+  { key: "users", get label() { return T("Users"); } },
+  { key: "billing", get label() { return T("Billing"); } },
   { key: "sso", label: "SSO" },
-  { key: "esign", label: "eSign" },
-  { key: "retention", label: "Data & retention" },
-  { key: "notifications", label: "Notifications" },
-  { key: "personalization", label: "Personalization" },
+  { key: "esign", get label() { return T("eSign"); } },
+  { key: "retention", get label() { return T("Data & retention"); } },
+  { key: "notifications", get label() { return T("Notifications"); } },
+  { key: "personalization", get label() { return T("Personalization"); } },
   { key: "sms", label: "SMS" },
   { key: "api", label: "API" },
   { key: "mcp", label: "MCP" },
@@ -34,6 +35,7 @@ export const SETTINGS_TABS = [
 export type SettingsTabKey = (typeof SETTINGS_TABS)[number]["key"];
 
 export function UserSettings({ tab, onTabChange }: { tab: SettingsTabKey; onTabChange: (t: SettingsTabKey) => void }) {
+  const { tr } = useI18n();
   const { isError, error, refetch } = useQuery({
     queryKey: ["workspace", "settings"],
     queryFn: () => apiGet<unknown>("/api/workspace/settings"),
@@ -43,13 +45,13 @@ export function UserSettings({ tab, onTabChange }: { tab: SettingsTabKey; onTabC
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Settings"
-        description="Account & security, profile & signatures, users, digital signatures (eSign), notifications, SMS delivery, API and MCP - every change is persisted and audit-logged."
+        title={tr("Settings")}
+        description={tr("Account & security, profile & signatures, users, digital signatures (eSign), notifications, SMS delivery, API and MCP - every change is persisted and audit-logged.")}
       />
 
       {/* Tab bar - each tab is a real URL (/settings/{tab}) so it can be
           deep-linked, bookmarked and restored with the back button. */}
-      <nav aria-label="Settings sections" className="docurama-scroll -mx-1 flex gap-1 overflow-x-auto pb-1">
+      <nav aria-label={tr("Settings sections")} className="docurama-scroll -mx-1 flex gap-1 overflow-x-auto pb-1">
         {SETTINGS_TABS.map((t) => (
           <button
             key={t.key}

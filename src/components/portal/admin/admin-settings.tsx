@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
+import { useI18n, T } from "@/lib/i18n";
 type PlatformSettings = {
   smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword?: string; smtpPasswordSet?: boolean; smtpFrom: string; smtpTls: boolean;
   tsaUrl: string; tsaReachable: boolean; certFingerprint: string; certExpiryAt: string;
@@ -30,12 +31,12 @@ type SealingOverview = {
 
 type FeatureFlags = { smsDelivery: boolean; bulkSend: boolean; webhooks: boolean; passkeys: boolean; aiFieldDetect: boolean; euResidencyOnly: boolean };
 const FLAG_META: { key: keyof FeatureFlags; label: string; desc: string }[] = [
-  { key: "smsDelivery", label: "SMS delivery", desc: "SMS OTP for signer authentication (EU regions)" },
-  { key: "bulkSend", label: "Bulk send", desc: "Send one envelope to up to 100 recipients" },
-  { key: "webhooks", label: "Webhooks", desc: "Outbound event delivery to tenant endpoints" },
-  { key: "passkeys", label: "Passkey sign-in", desc: "FIDO2 passkeys for workspace members" },
-  { key: "aiFieldDetect", label: "AI field detection", desc: "Automatic signature field detection in Builder" },
-  { key: "euResidencyOnly", label: "EU residency only", desc: "Reject tenants with non-EU billing countries" },
+  { key: "smsDelivery", get label() { return T("SMS delivery"); }, get desc() { return T("SMS OTP for signer authentication (EU regions)"); } },
+  { key: "bulkSend", get label() { return T("Bulk send"); }, get desc() { return T("Send one envelope to up to 100 recipients"); } },
+  { key: "webhooks", get label() { return T("Webhooks"); }, get desc() { return T("Outbound event delivery to tenant endpoints"); } },
+  { key: "passkeys", get label() { return T("Passkey sign-in"); }, get desc() { return T("FIDO2 passkeys for workspace members"); } },
+  { key: "aiFieldDetect", get label() { return T("AI field detection"); }, get desc() { return T("Automatic signature field detection in Builder"); } },
+  { key: "euResidencyOnly", get label() { return T("EU residency only"); }, get desc() { return T("Reject tenants with non-EU billing countries"); } },
 ];
 
 type Act = ReturnType<typeof useAct>;
@@ -55,6 +56,7 @@ function useAct() {
 
 /** Form body - mounted once data is available so every field starts from saved server state. */
 function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; sealing: SealingOverview; act: Act }) {
+  const { tr } = useI18n();
   const [smtp, setSmtp] = useState({
     smtpHost: settings.smtpHost, smtpPort: settings.smtpPort,
     smtpUser: settings.smtpUser, smtpPassword: "", smtpFrom: settings.smtpFrom, smtpTls: settings.smtpTls,
@@ -76,28 +78,25 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Mail className="h-4 w-4 text-muted-foreground" aria-hidden /> Email delivery (SMTP)
-          </CardTitle>
-          <CardDescription>
-            Used for signing invitations, reminders and completion notices. Audit events record the real delivery outcome.
-          </CardDescription>
+            <Mail className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Email delivery (SMTP)")}</CardTitle>
+          <CardDescription>{tr("Used for signing invitations, reminders and completion notices. Audit events record the real delivery outcome.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="smtp-host">Host</Label>
+              <Label htmlFor="smtp-host">{tr("Host")}</Label>
               <Input id="smtp-host" value={smtp.smtpHost} onChange={(e) => setSmtp({ ...smtp, smtpHost: e.target.value })} className="h-11" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="smtp-port">Port</Label>
+              <Label htmlFor="smtp-port">{tr("Port")}</Label>
               <Input id="smtp-port" type="number" value={smtp.smtpPort} onChange={(e) => setSmtp({ ...smtp, smtpPort: Number(e.target.value) })} className="h-11" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="smtp-user">Username</Label>
+              <Label htmlFor="smtp-user">{tr("Username")}</Label>
               <Input id="smtp-user" value={smtp.smtpUser} onChange={(e) => setSmtp({ ...smtp, smtpUser: e.target.value })} className="h-11" autoComplete="off" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="smtp-pass">Password / App Key</Label>
+              <Label htmlFor="smtp-pass">{tr("Password / App Key")}</Label>
               <div className="relative">
                 <Input
                   id="smtp-pass"
@@ -119,27 +118,23 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
               </div>
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="smtp-from">Sender identity</Label>
+              <Label htmlFor="smtp-from">{tr("Sender identity")}</Label>
               <Input id="smtp-from" value={smtp.smtpFrom} onChange={(e) => setSmtp({ ...smtp, smtpFrom: e.target.value })} className="h-11" />
-              <p className="text-xs text-muted-foreground">
-                Recommended: <span className="font-mono">Docurama Sign &lt;notifications@docurama.eu&gt;</span> - provisioned under Email &amp; DNS.
-              </p>
+              <p className="text-xs text-muted-foreground">{tr("Recommended:")}{" "}<span className="font-mono">{tr("Docurama Sign <notifications@docurama.eu>")}</span>{" "}{tr("- provisioned under Email & DNS.")}</p>
             </div>
           </div>
           <label className="flex min-h-11 items-center justify-between gap-4 rounded-lg border p-3">
             <span className="text-sm">
               Use TLS
-              <span className="block text-xs text-muted-foreground">STARTTLS on submission</span>
+              <span className="block text-xs text-muted-foreground">{tr("STARTTLS on submission")}</span>
             </span>
-            <Switch checked={smtp.smtpTls} onCheckedChange={(v) => setSmtp({ ...smtp, smtpTls: v })} aria-label="Use TLS for SMTP" />
+            <Switch checked={smtp.smtpTls} onCheckedChange={(v) => setSmtp({ ...smtp, smtpTls: v })} aria-label={tr("Use TLS for SMTP")} />
           </label>
           <div className="flex flex-wrap gap-2">
             <Button className="h-11" onClick={() => act.mutate({ op: "save-smtp", data: smtp })} disabled={act.isPending}>
-              <Save className="h-4 w-4" aria-hidden /> Save SMTP
-            </Button>
+              <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save SMTP")}</Button>
             <Button variant="outline" className="h-11" onClick={() => act.mutate({ op: "test-smtp" })} disabled={act.isPending}>
-              <Send className="h-4 w-4" aria-hidden /> Test connection &amp; send probe
-            </Button>
+              <Send className="h-4 w-4" aria-hidden />{" "}{tr("Test connection & send probe")}</Button>
           </div>
         </CardContent>
       </Card>
@@ -148,18 +143,15 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Timer className="h-4 w-4 text-muted-foreground" aria-hidden /> Signing infrastructure
-          </CardTitle>
-          <CardDescription>Timestamp authority for every seal, and how workspaces sign their sealed PDFs.</CardDescription>
+            <Timer className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Signing infrastructure")}</CardTitle>
+          <CardDescription>{tr("Timestamp authority for every seal, and how workspaces sign their sealed PDFs.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           <div className="space-y-1.5">
-            <Label htmlFor="tsa-url">RFC 3161 timestamp authority URL</Label>
+            <Label htmlFor="tsa-url">{tr("RFC 3161 timestamp authority URL")}</Label>
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input id="tsa-url" value={tsaUrl} onChange={(e) => setTsaUrl(e.target.value)} className="h-11" />
-              <Button className="h-11 shrink-0" onClick={() => act.mutate({ op: "save-tsa", data: { tsaUrl } })} disabled={act.isPending}>
-                Save TSA
-              </Button>
+              <Button className="h-11 shrink-0" onClick={() => act.mutate({ op: "save-tsa", data: { tsaUrl } })} disabled={act.isPending}>{tr("Save TSA")}</Button>
             </div>
             <p className="text-xs text-muted-foreground">
               {settings.tsaReachable
@@ -171,23 +163,19 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
           <Separator />
 
           <div className="space-y-3" data-testid="admin-sealing">
-            <p className="text-sm font-medium">Sealed PDFs (PAdES)</p>
-            <p className="text-xs text-muted-foreground">
-              Each workspace signs its sealed PDFs with its own seal identity, assigned automatically: its active sealing
-              certificate (issued in Settings, or a CA-issued .p12 it imported), otherwise its evidence key. There is no
-              shared platform key to rotate here.
-            </p>
+            <p className="text-sm font-medium">{tr("Sealed PDFs (PAdES)")}</p>
+            <p className="text-xs text-muted-foreground">{tr("Each workspace signs its sealed PDFs with its own seal identity, assigned automatically: its active sealing certificate (issued in Settings, or a CA-issued .p12 it imported), otherwise its evidence key. There is no shared platform key to rotate here.")}</p>
             <dl className="grid gap-3 text-sm sm:grid-cols-3">
               <div className="rounded-lg border p-3">
-                <dt className="text-xs text-muted-foreground">Workspaces with their own seal certificate</dt>
+                <dt className="text-xs text-muted-foreground">{tr("Workspaces with their own seal certificate")}</dt>
                 <dd className="mt-1 font-medium">{sealing.withCertificate} of {sealing.workspaces}{sealing.imported ? ` (${sealing.imported} imported)` : ""}</dd>
               </div>
               <div className="rounded-lg border p-3">
-                <dt className="text-xs text-muted-foreground">Sealed PDFs, last 30 days</dt>
+                <dt className="text-xs text-muted-foreground">{tr("Sealed PDFs, last 30 days")}</dt>
                 <dd className="mt-1 font-medium">{sealing.signedPdfs30d} · {sealing.padesBT30d} at PAdES B-LTA</dd>
               </div>
               <div className="rounded-lg border p-3">
-                <dt className="text-xs text-muted-foreground">Seal keys at rest</dt>
+                <dt className="text-xs text-muted-foreground">{tr("Seal keys at rest")}</dt>
                 <dd className={cn("mt-1 font-medium", !sealing.keyVault && "text-warning")}>
                   {sealing.keyVault ? "Encrypted (AES-256-GCM)" : "Not encrypted: set DOCURAMA_KEY_ENCRYPTION_KEY"}
                 </dd>
@@ -195,7 +183,7 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
             </dl>
             {sealing.expiringSoon.length > 0 && (
               <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs">
-                <p className="font-medium">Seal certificates expiring within 30 days</p>
+                <p className="font-medium">{tr("Seal certificates expiring within 30 days")}</p>
                 <ul className="mt-1 space-y-0.5">
                   {sealing.expiringSoon.map((c) => (
                     <li key={`${c.tenant}-${c.commonName}`}>{c.tenant}: {c.commonName}, {new Date(c.notAfter).toLocaleDateString("en-GB")}</li>
@@ -211,13 +199,12 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Flag className="h-4 w-4 text-muted-foreground" aria-hidden /> Feature flags &amp; trials
-          </CardTitle>
-          <CardDescription>Toggle platform capabilities per deployment. Changes apply to every tenant.</CardDescription>
+            <Flag className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Feature flags & trials")}</CardTitle>
+          <CardDescription>{tr("Toggle platform capabilities per deployment. Changes apply to every tenant.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="trial-days">Default trial length (days)</Label>
+            <Label htmlFor="trial-days">{tr("Default trial length (days)")}</Label>
             <Input
               id="trial-days" type="number" min={1} max={90} value={trialDays}
               onChange={(e) => setTrialDays(Number(e.target.value))} className="h-11 max-w-40"
@@ -234,26 +221,23 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
                   <Switch
                     checked={flags[f.key] ?? false}
                     onCheckedChange={(v) => setFlags({ ...flags, [f.key]: v })}
-                    aria-label={`${f.label} feature flag`}
+                    aria-label={tr("{label} feature flag", { label: f.label })}
                   />
                 </label>
               </li>
             ))}
           </ul>
           <label className="flex min-h-12 items-center justify-between gap-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
-            <span className="text-sm">
-              Maintenance mode
-              <span className="block text-xs font-normal text-muted-foreground">Show a maintenance banner on all tenant portals; signing is paused.</span>
+            <span className="text-sm">{tr("Maintenance mode")}<span className="block text-xs font-normal text-muted-foreground">{tr("Show a maintenance banner on all tenant portals; signing is paused.")}</span>
             </span>
-            <Switch checked={maintenance} onCheckedChange={setMaintenance} aria-label="Maintenance mode" />
+            <Switch checked={maintenance} onCheckedChange={setMaintenance} aria-label={tr("Maintenance mode")} />
           </label>
           <Button
             className="h-11"
             onClick={() => act.mutate({ op: "save-flags", data: { trialLengthDays: trialDays, maintenanceMode: maintenance, featureFlags: JSON.stringify(flags) } })}
             disabled={act.isPending}
           >
-            <Save className="h-4 w-4" aria-hidden /> Save configuration
-          </Button>
+            <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save configuration")}</Button>
         </CardContent>
       </Card>
 
@@ -261,20 +245,18 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Lock className="h-4 w-4 text-muted-foreground" aria-hidden /> Audit chain
-          </CardTitle>
-          <CardDescription>Append-only hash chain over the platform audit log. Sealing commits a new block.</CardDescription>
+            <Lock className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Audit chain")}</CardTitle>
+          <CardDescription>{tr("Append-only hash chain over the platform audit log. Sealing commits a new block.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            Current block height <span className="font-semibold text-foreground tabular-nums">{settings.auditChainBlockHeight}</span>
-            {" "}· last sealed {new Date(settings.auditChainSealedAt).toLocaleString("en-GB")}
+          <p className="text-sm text-muted-foreground">{tr("Current block height")}{" "}<span className="font-semibold text-foreground tabular-nums">{settings.auditChainBlockHeight}</span>
+            {" "}{tr("· last sealed")}{" "}{new Date(settings.auditChainSealedAt).toLocaleString("en-GB")}
           </p>
           <ConfirmDialog
-            trigger={<Button size="sm" className="h-11"><Lock className="h-4 w-4" aria-hidden /> Seal audit chain</Button>}
-            title="Seal the audit chain?"
-            description="A new block is committed covering all events since the last seal. This is a one-way operation recorded on-chain."
-            confirmLabel="Seal chain"
+            trigger={<Button size="sm" className="h-11"><Lock className="h-4 w-4" aria-hidden />{" "}{tr("Seal audit chain")}</Button>}
+            title={tr("Seal the audit chain?")}
+            description={tr("A new block is committed covering all events since the last seal. This is a one-way operation recorded on-chain.")}
+            confirmLabel={tr("Seal chain")}
             destructive={false}
             onConfirm={() => act.mutateAsync({ op: "seal-audit" })}
           />
@@ -285,6 +267,7 @@ function SettingsBody({ settings, sealing, act }: { settings: PlatformSettings; 
 }
 
 export function AdminSettings() {
+  const { tr } = useI18n();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["admin", "settings"],
     queryFn: () => apiGet<{ settings: PlatformSettings; sealing: SealingOverview }>("/api/admin/settings"),
@@ -293,14 +276,14 @@ export function AdminSettings() {
 
   if (error) return <ErrorState message={(error as Error).message} onRetry={() => refetch()} />;
   if (isLoading || !data) {
-    return <div className="space-y-6" aria-busy><PageHeader title="Platform settings" /><div className="h-64 animate-pulse rounded-xl bg-muted" /></div>;
+    return <div className="space-y-6" aria-busy><PageHeader title={tr("Platform settings")} /><div className="h-64 animate-pulse rounded-xl bg-muted" /></div>;
   }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Platform settings"
-        description="Global configuration for delivery, timestamping, sealing and feature availability."
+        title={tr("Platform settings")}
+        description={tr("Global configuration for delivery, timestamping, sealing and feature availability.")}
       />
       <SettingsBody settings={data.settings} sealing={data.sealing} act={act} />
     </div>

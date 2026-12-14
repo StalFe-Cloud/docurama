@@ -13,7 +13,9 @@ import { BrandLogo, BRAND_LEGAL_NAME, BRAND_ADDRESS } from "@/components/brand/l
 import { MarketingHomeLink } from "@/components/brand/home-link";
 import { setSessionToken } from "@/lib/client";
 
+import { useI18n } from "@/lib/i18n";
 function ResetPasswordForm() {
+  const { tr } = useI18n();
   const searchParams = useSearchParams();
   const router = useRouter();
   const [token, setToken] = useState("");
@@ -27,7 +29,7 @@ function ResetPasswordForm() {
     const t = searchParams.get("token") || "";
     setToken(t);
     if (!t) {
-      setError("No reset token provided. Please use the link from your email.");
+      setError(tr("No reset token provided. Please use the link from your email."));
     }
   }, [searchParams]);
 
@@ -62,7 +64,7 @@ function ResetPasswordForm() {
       }
 
       setSuccess(true);
-      toast.success("Password reset successfully!");
+      toast.success(tr("Password reset successfully!"));
       setTimeout(() => {
         // Two-factor accounts are not signed in by a reset; send them to sign-in.
         window.location.assign(body.requiresLogin ? "/login" : "/");
@@ -84,26 +86,17 @@ function ResetPasswordForm() {
           <MarketingHomeLink><BrandLogo invert tagline size="md" /></MarketingHomeLink>
         </div>
         <div className="relative max-w-md space-y-5">
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight">
-            Account security under European standards.
-          </h1>
-          <p className="text-sm leading-relaxed text-white/70">
-            Passwords are salted, hashed with cryptographic best practices, and stored solely within the European Union.
-          </p>
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight">{tr("Account security under European standards.")}</h1>
+          <p className="text-sm leading-relaxed text-white/70">{tr("Passwords are salted, hashed with cryptographic best practices, and stored solely within the European Union.")}</p>
           <ul className="space-y-2.5 text-sm text-white/80">
             <li className="flex items-start gap-2.5">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-              Single-use expiring reset tokens with automated session invalidation
-            </li>
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />{tr("Single-use expiring reset tokens with automated session invalidation")}</li>
             <li className="flex items-start gap-2.5">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
-              GDPR Article 32 state-of-the-art authentication protections
-            </li>
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />{tr("GDPR Article 32 state-of-the-art authentication protections")}</li>
           </ul>
         </div>
         <p className="relative text-xs text-white/40">
-          © 2026 {BRAND_LEGAL_NAME} · {BRAND_ADDRESS} · EU data residency
-        </p>
+          © 2026 {BRAND_LEGAL_NAME} · {BRAND_ADDRESS}{" "}{tr("· EU data residency")}</p>
       </div>
 
       {/* Form panel */}
@@ -113,10 +106,8 @@ function ResetPasswordForm() {
             <div className="mb-6 flex justify-center lg:justify-start">
               <MarketingHomeLink><BrandLogo tagline size="md" className="lg:hidden" /></MarketingHomeLink>
             </div>
-            <h2 className="text-2xl font-semibold tracking-tight">Set a new password</h2>
-            <p className="text-sm text-muted-foreground">
-              Choose a strong password with at least 10 characters.
-            </p>
+            <h2 className="text-2xl font-semibold tracking-tight">{tr("Set a new password")}</h2>
+            <p className="text-sm text-muted-foreground">{tr("Choose a strong password with at least 10 characters.")}</p>
           </div>
 
           {success ? (
@@ -125,19 +116,15 @@ function ResetPasswordForm() {
                 <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-600">
                   <Check className="h-6 w-6" />
                 </div>
-                <h3 className="text-lg font-medium text-foreground">Password updated</h3>
-                <p className="text-sm text-muted-foreground">
-                  Your password has been changed. Signing you in to your portal…
-                </p>
-                <Button className="w-full" onClick={() => window.location.assign("/")}>
-                  Go to Workspace
-                </Button>
+                <h3 className="text-lg font-medium text-foreground">{tr("Password updated")}</h3>
+                <p className="text-sm text-muted-foreground">{tr("Your password has been changed. Signing you in to your portal…")}</p>
+                <Button className="w-full" onClick={() => window.location.assign("/")}>{tr("Go to Workspace")}</Button>
               </CardContent>
             </Card>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="rp-password">New password</Label>
+                <Label htmlFor="rp-password">{tr("New password")}</Label>
                 <Input
                   id="rp-password"
                   type="password"
@@ -152,7 +139,7 @@ function ResetPasswordForm() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="rp-confirm">Confirm new password</Label>
+                <Label htmlFor="rp-confirm">{tr("Confirm new password")}</Label>
                 <Input
                   id="rp-confirm"
                   type="password"
@@ -168,24 +155,16 @@ function ResetPasswordForm() {
 
               {/* Password criteria checklist */}
               <div className="rounded-lg border bg-card p-3.5 space-y-2 text-xs">
-                <p className="font-medium text-muted-foreground">Password requirements:</p>
+                <p className="font-medium text-muted-foreground">{tr("Password requirements:")}</p>
                 <ul className="space-y-1 text-muted-foreground">
                   <li className={`flex items-center gap-2 ${hasLength ? "text-emerald-600 font-medium" : ""}`}>
-                    <Check className={`h-3.5 w-3.5 ${hasLength ? "opacity-100" : "opacity-30"}`} />
-                    At least 10 characters
-                  </li>
+                    <Check className={`h-3.5 w-3.5 ${hasLength ? "opacity-100" : "opacity-30"}`} />{tr("At least 10 characters")}</li>
                   <li className={`flex items-center gap-2 ${hasLetter ? "text-emerald-600 font-medium" : ""}`}>
-                    <Check className={`h-3.5 w-3.5 ${hasLetter ? "opacity-100" : "opacity-30"}`} />
-                    At least one letter
-                  </li>
+                    <Check className={`h-3.5 w-3.5 ${hasLetter ? "opacity-100" : "opacity-30"}`} />{tr("At least one letter")}</li>
                   <li className={`flex items-center gap-2 ${hasNumber ? "text-emerald-600 font-medium" : ""}`}>
-                    <Check className={`h-3.5 w-3.5 ${hasNumber ? "opacity-100" : "opacity-30"}`} />
-                    At least one number
-                  </li>
+                    <Check className={`h-3.5 w-3.5 ${hasNumber ? "opacity-100" : "opacity-30"}`} />{tr("At least one number")}</li>
                   <li className={`flex items-center gap-2 ${passwordsMatch ? "text-emerald-600 font-medium" : ""}`}>
-                    <Check className={`h-3.5 w-3.5 ${passwordsMatch ? "opacity-100" : "opacity-30"}`} />
-                    Passwords match
-                  </li>
+                    <Check className={`h-3.5 w-3.5 ${passwordsMatch ? "opacity-100" : "opacity-30"}`} />{tr("Passwords match")}</li>
                 </ul>
               </div>
 
@@ -202,12 +181,10 @@ function ResetPasswordForm() {
               >
                 {loading ? (
                   <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Updating password…
-                  </>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}{tr("Updating password…")}</>
                 ) : (
                   <>
-                    <KeyRound className="mr-2 h-4 w-4" /> Reset password and sign in
-                  </>
+                    <KeyRound className="mr-2 h-4 w-4" />{" "}{tr("Reset password and sign in")}</>
                 )}
               </Button>
 
@@ -216,8 +193,7 @@ function ResetPasswordForm() {
                   href="/login"
                   className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground hover:underline"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" /> Back to sign in
-                </Link>
+                  <ArrowLeft className="h-3.5 w-3.5" />{" "}{tr("Back to sign in")}</Link>
               </div>
             </form>
           )}

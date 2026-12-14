@@ -17,15 +17,16 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+import { useI18n, T } from "@/lib/i18n";
 type ProfileData = {
   profile: { firstName: string; lastName: string; email: string; totpEnabled: boolean; signatureName: string; signatureStyle: string; passwordChangedAt: string | null };
   signatures: { id: string; kind: string; method: string; value: string; font: string | null; isDefault: boolean; createdAt: string }[];
 };
 
 const SIGNATURE_FONTS = [
-  { key: "signature-font-caveat", label: "Caveat" },
-  { key: "signature-font-dancing", label: "Dancing Script" },
-  { key: "signature-font-greatvibes", label: "Great Vibes" },
+  { key: "signature-font-caveat", get label() { return T("Caveat"); } },
+  { key: "signature-font-dancing", get label() { return T("Dancing Script"); } },
+  { key: "signature-font-greatvibes", get label() { return T("Great Vibes"); } },
 ];
 
 export function ProfileTab() {
@@ -57,38 +58,36 @@ export function ProfileTab() {
 // ── Basic profile ────────────────────────────────────────────────────────────
 
 function ProfileFormCard({ profile }: { profile: ProfileData["profile"] }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings"]);
   const [form, setForm] = useState({ firstName: profile.firstName, lastName: profile.lastName });
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <UserIcon className="h-4 w-4 text-muted-foreground" aria-hidden /> Your profile
-        </CardTitle>
-        <CardDescription>
-          Name, email and password state. Both name fields are persisted - and shown again on your next visit.
-        </CardDescription>
+          <UserIcon className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Your profile")}</CardTitle>
+        <CardDescription>{tr("Name, email and password state. Both name fields are persisted - and shown again on your next visit.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="p-first">First name</Label>
+            <Label htmlFor="p-first">{tr("First name")}</Label>
             <Input id="p-first" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} className="h-11" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="p-last">Last name</Label>
+            <Label htmlFor="p-last">{tr("Last name")}</Label>
             <Input id="p-last" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} className="h-11" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="p-email">Email</Label>
+            <Label htmlFor="p-email">{tr("Email")}</Label>
             <Input id="p-email" value={profile.email} disabled className="h-11" />
-            <p className="text-xs text-muted-foreground">Contact Docurama support to change your sign-in email.</p>
+            <p className="text-xs text-muted-foreground">{tr("Contact Docurama support to change your sign-in email.")}</p>
           </div>
           <div className="space-y-1.5">
-            <Label>Password</Label>
+            <Label>{tr("Password")}</Label>
             <p className="flex h-11 items-center text-sm text-muted-foreground">
               {profile.passwordChangedAt ? `Changed ${fmtDate(profile.passwordChangedAt)}` : "Never changed"}
-              <span className="ml-2 text-xs">- change it in Settings → Account</span>
+              <span className="ml-2 text-xs">{tr("- change it in Settings → Account")}</span>
             </p>
           </div>
         </div>
@@ -97,8 +96,7 @@ function ProfileFormCard({ profile }: { profile: ProfileData["profile"] }) {
           disabled={!form.firstName.trim() || !form.lastName.trim() || act.isPending}
           onClick={() => act.mutate({ op: "save-profile", data: form })}
         >
-          <Save className="h-4 w-4" aria-hidden /> Save profile
-        </Button>
+          <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save profile")}</Button>
       </CardContent>
     </Card>
   );
@@ -107,6 +105,7 @@ function ProfileFormCard({ profile }: { profile: ProfileData["profile"] }) {
 // ── Pre-saved signature & initials ───────────────────────────────────────────
 
 function SavedSignaturesCard({ signatures, profile }: { signatures: ProfileData["signatures"]; profile: ProfileData["profile"] }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings"]);
   const [dialog, setDialog] = useState(false);
 
@@ -118,15 +117,11 @@ function SavedSignaturesCard({ signatures, profile }: { signatures: ProfileData[
       <CardHeader className="flex-row items-center justify-between">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <PenTool className="h-4 w-4 text-muted-foreground" aria-hidden /> Pre-saved signature &amp; initials
-          </CardTitle>
-          <CardDescription>
-            Draw, type or upload the stamps applied when you sign. The default is affixed automatically; initials stamp every page of long documents.
-          </CardDescription>
+            <PenTool className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Pre-saved signature & initials")}</CardTitle>
+          <CardDescription>{tr("Draw, type or upload the stamps applied when you sign. The default is affixed automatically; initials stamp every page of long documents.")}</CardDescription>
         </div>
         <Button size="sm" className="h-10" onClick={() => setDialog(true)}>
-          <Plus className="h-4 w-4" aria-hidden /> New stamp
-        </Button>
+          <Plus className="h-4 w-4" aria-hidden />{" "}{tr("New stamp")}</Button>
       </CardHeader>
       <CardContent className="space-y-5">
         {(["signature", "initial"] as const).map((kind) => {
@@ -137,9 +132,7 @@ function SavedSignaturesCard({ signatures, profile }: { signatures: ProfileData[
                 {kind === "signature" ? "Signatures" : "Initials"} ({list.length})
               </p>
               {list.length === 0 ? (
-                <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                  No saved {kind === "signature" ? "signature" : "initials"} yet.
-                </p>
+                <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{tr("No saved")}{" "}{kind === "signature" ? "signature" : "initials"}{" "}{tr("yet.")}</p>
               ) : (
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {list.map((s) => (
@@ -148,25 +141,25 @@ function SavedSignaturesCard({ signatures, profile }: { signatures: ProfileData[
                         {s.method === "type" ? (
                           <span className={cn("text-3xl leading-none", s.font ?? "signature-font-caveat")}>{s.value}</span>
                         ) : (
-                          <img src={s.value} alt={`Saved ${s.kind}`} className="max-h-14 max-w-full object-contain" />
+                          <img src={s.value} alt={tr("Saved {kind}", { kind: s.kind })} className="max-h-14 max-w-full object-contain" />
                         )}
                       </div>
                       <div className="mt-2 flex items-center justify-between">
                         <div className="text-xs text-muted-foreground">
                           {s.method === "draw" ? "Drawn" : s.method === "type" ? "Typed" : "Uploaded"}
-                          {s.isDefault && <span className="ml-1.5 font-medium text-primary">· default</span>}
+                          {s.isDefault && <span className="ml-1.5 font-medium text-primary">{tr("· default")}</span>}
                         </div>
                         <div className="flex items-center gap-0.5">
                           {!s.isDefault && (
-                            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Set as default" title="Set as default" onClick={() => act.mutate({ op: "signature.default", id: s.id })}>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={tr("Set as default")} title={tr("Set as default")} onClick={() => act.mutate({ op: "signature.default", id: s.id })}>
                               <Star className="h-3.5 w-3.5" aria-hidden />
                             </Button>
                           )}
                           <ConfirmDialog
-                            trigger={<Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label="Delete stamp"><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>}
-                            title="Delete this stamp?"
-                            description="Documents already signed with it are unaffected - the audit trail keeps the original image."
-                            confirmLabel="Delete"
+                            trigger={<Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" aria-label={tr("Delete stamp")}><Trash2 className="h-3.5 w-3.5" aria-hidden /></Button>}
+                            title={tr("Delete this stamp?")}
+                            description={tr("Documents already signed with it are unaffected - the audit trail keeps the original image.")}
+                            confirmLabel={tr("Delete")}
                             onConfirm={() => act.mutateAsync({ op: "signature.delete", id: s.id })}
                           />
                         </div>
@@ -178,9 +171,7 @@ function SavedSignaturesCard({ signatures, profile }: { signatures: ProfileData[
             </div>
           );
         })}
-        <p className="text-xs text-muted-foreground">
-          Signing name: <span className="font-medium text-foreground">{profile.signatureName}</span> - rendered with the same bundled font used at seal time.
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("Signing name:")}{" "}<span className="font-medium text-foreground">{profile.signatureName}</span>{" "}{tr("- rendered with the same bundled font used at seal time.")}</p>
       </CardContent>
 
       <SignatureDialog open={dialog} onOpenChange={setDialog} act={act} defaultName={profile.signatureName} />
@@ -197,6 +188,7 @@ function SignatureDialog({
   act: ReturnType<typeof useSettingsAct>;
   defaultName: string;
 }) {
+  const { tr } = useI18n();
   const [kind, setKind] = useState<"signature" | "initial">("signature");
   const [method, setMethod] = useState<"draw" | "type" | "upload">("draw");
   const [typed, setTyped] = useState(defaultName);
@@ -249,30 +241,30 @@ function SignatureDialog({
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) { clear(); setUploadData(null); setHasDrawn(false); } }}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>New {kind === "signature" ? "signature" : "initials"} stamp</DialogTitle>
-          <DialogDescription>Draw with your mouse or finger, type your name in a handwriting font, or upload an image.</DialogDescription>
+          <DialogTitle>New {kind === "signature" ? "signature" : "initials"}{" "}{tr("stamp")}</DialogTitle>
+          <DialogDescription>{tr("Draw with your mouse or finger, type your name in a handwriting font, or upload an image.")}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Stamp type</Label>
+              <Label>{tr("Stamp type")}</Label>
               <Select value={kind} onValueChange={(v) => setKind(v as "signature" | "initial")}>
                 <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="signature">Signature</SelectItem>
-                  <SelectItem value="initial">Initials</SelectItem>
+                  <SelectItem value="signature">{tr("Signature")}</SelectItem>
+                  <SelectItem value="initial">{tr("Initials")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label>Method</Label>
+              <Label>{tr("Method")}</Label>
               <Select value={method} onValueChange={(v) => setMethod(v as "draw" | "type" | "upload")}>
                 <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="draw">Draw</SelectItem>
-                  <SelectItem value="type">Type</SelectItem>
-                  <SelectItem value="upload">Upload</SelectItem>
+                  <SelectItem value="draw">{tr("Draw")}</SelectItem>
+                  <SelectItem value="type">{tr("Type")}</SelectItem>
+                  <SelectItem value="upload">{tr("Upload")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -289,18 +281,17 @@ function SignatureDialog({
                 onPointerUp={end}
                 onPointerLeave={end}
                 className="h-40 w-full touch-none rounded-lg border bg-white"
-                aria-label="Signature drawing area"
+                aria-label={tr("Signature drawing area")}
               />
               <Button variant="outline" size="sm" className="h-9" onClick={clear}>
-                <Eraser className="h-3.5 w-3.5" aria-hidden /> Clear
-              </Button>
+                <Eraser className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Clear")}</Button>
             </div>
           )}
 
           {method === "type" && (
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="typed-sig">Text</Label>
+                <Label htmlFor="typed-sig">{tr("Text")}</Label>
                 <Input id="typed-sig" value={typed} onChange={(e) => setTyped(e.target.value)} className="h-11" maxLength={60} />
               </div>
               <div className="grid gap-2 sm:grid-cols-3">
@@ -325,7 +316,7 @@ function SignatureDialog({
 
           {method === "upload" && (
             <div className="space-y-2">
-              <Label htmlFor="sig-upload">PNG, JPG or SVG - max ~300 KB</Label>
+              <Label htmlFor="sig-upload">{tr("PNG, JPG or SVG - max ~300 KB")}</Label>
               <Input
                 id="sig-upload" type="file" accept="image/png,image/jpeg,image/svg+xml"
                 onChange={(e) => {
@@ -339,14 +330,14 @@ function SignatureDialog({
                 className="h-11"
               />
               {uploadData && (
-                <img src={uploadData} alt="Uploaded stamp preview" className="max-h-24 rounded-lg border bg-white p-2" />
+                <img src={uploadData} alt={tr("Uploaded stamp preview")} className="max-h-24 rounded-lg border bg-white p-2" />
               )}
             </div>
           )}
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
           <Button
             disabled={!hasValue || act.isPending}
             onClick={async () => {
@@ -363,9 +354,7 @@ function SignatureDialog({
               clear();
               setUploadData(null);
             }}
-          >
-            Save stamp
-          </Button>
+          >{tr("Save stamp")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -375,6 +364,7 @@ function SignatureDialog({
 // ── Two-factor authentication (TOTP) ─────────────────────────────────────────
 
 function TwoFactorCard({ enabled }: { enabled: boolean }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings", "settings-account"]);
   const [enrol, setEnrol] = useState<{ open: boolean; qrSvg?: string; secret?: string; uri?: string; code: string }>({ open: false, code: "" });
   const [recovery, setRecovery] = useState<string[] | null>(null);
@@ -393,11 +383,8 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <KeyRound className="h-4 w-4 text-muted-foreground" aria-hidden /> Two-factor authentication (TOTP)
-        </CardTitle>
-        <CardDescription>
-          RFC 6238 authenticator apps (Google Authenticator, 1Password, Authy…). Codes are required at every sign-in; ten one-time recovery codes are issued at enrolment.
-        </CardDescription>
+          <KeyRound className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Two-factor authentication (TOTP)")}</CardTitle>
+        <CardDescription>{tr("RFC 6238 authenticator apps (Google Authenticator, 1Password, Authy…). Codes are required at every sign-in; ten one-time recovery codes are issued at enrolment.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4">
@@ -408,18 +395,13 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
             </p>
           </div>
           {enabled ? (
-            <Button variant="outline" className="h-11" onClick={() => setDisable({ open: true, password: "", code: "" })}>
-              Disable 2FA
-            </Button>
+            <Button variant="outline" className="h-11" onClick={() => setDisable({ open: true, password: "", code: "" })}>{tr("Disable 2FA")}</Button>
           ) : (
             <Button className="h-11" onClick={startEnrolment}>
-              <ShieldCheck className="h-4 w-4" aria-hidden /> Enable 2FA
-            </Button>
+              <ShieldCheck className="h-4 w-4" aria-hidden />{" "}{tr("Enable 2FA")}</Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">
-          Workspace owners can require 2FA for every member from Settings → Account → Access security.
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("Workspace owners can require 2FA for every member from Settings → Account → Access security.")}</p>
       </CardContent>
 
       {/* Enrolment: QR → verify → recovery codes (shown once) */}
@@ -442,12 +424,8 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
                 <Button
                   variant="outline" className="h-10 flex-1"
                   onClick={() => navigator.clipboard?.writeText(recovery.join("\n")).catch(() => undefined)}
-                >
-                  Copy all codes
-                </Button>
-                <Button className="h-10 flex-1" onClick={() => { setEnrol((s) => ({ ...s, open: false })); setRecovery(null); }}>
-                  I saved them - done
-                </Button>
+                >{tr("Copy all codes")}</Button>
+                <Button className="h-10 flex-1" onClick={() => { setEnrol((s) => ({ ...s, open: false })); setRecovery(null); }}>{tr("I saved them - done")}</Button>
               </div>
             </div>
           ) : (
@@ -461,7 +439,7 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
               )}
               {enrol.secret && <CopyableCode value={enrol.secret} max={40} />}
               <div className="space-y-1.5">
-                <Label htmlFor="totp-code">Verification code</Label>
+                <Label htmlFor="totp-code">{tr("Verification code")}</Label>
                 <Input
                   id="totp-code" inputMode="numeric" maxLength={6} value={enrol.code}
                   onChange={(e) => setEnrol((s) => ({ ...s, code: e.target.value }))}
@@ -479,9 +457,7 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
                     setRecovery(codes as string[]);
                   }
                 }}
-              >
-                Verify and enable
-              </Button>
+              >{tr("Verify and enable")}</Button>
             </div>
           )}
         </DialogContent>
@@ -491,16 +467,16 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
       <Dialog open={disable.open} onOpenChange={(v) => setDisable((s) => ({ ...s, open: v }))}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Disable two-factor authentication</DialogTitle>
-            <DialogDescription>Confirm with your password and a current verification code.</DialogDescription>
+            <DialogTitle>{tr("Disable two-factor authentication")}</DialogTitle>
+            <DialogDescription>{tr("Confirm with your password and a current verification code.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="d-pw">Password</Label>
+              <Label htmlFor="d-pw">{tr("Password")}</Label>
               <Input id="d-pw" type="password" value={disable.password} onChange={(e) => setDisable({ ...disable, password: e.target.value })} className="h-11" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="d-code">Verification code</Label>
+              <Label htmlFor="d-code">{tr("Verification code")}</Label>
               <Input
                 id="d-code" inputMode="numeric" maxLength={6} value={disable.code}
                 onChange={(e) => setDisable({ ...disable, code: e.target.value })}
@@ -509,7 +485,7 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDisable({ open: false, password: "", code: "" })}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDisable({ open: false, password: "", code: "" })}>{tr("Cancel")}</Button>
             <Button
               variant="destructive"
               disabled={disable.code.length !== 6 || !disable.password || act.isPending}
@@ -517,9 +493,7 @@ function TwoFactorCard({ enabled }: { enabled: boolean }) {
                 await act.mutateAsync({ op: "2fa.disable", data: { password: disable.password, code: disable.code } }).catch(() => undefined);
                 setDisable({ open: false, password: "", code: "" });
               }}
-            >
-              Disable 2FA
-            </Button>
+            >{tr("Disable 2FA")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

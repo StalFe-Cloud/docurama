@@ -19,6 +19,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ApiError, apiGet, apiJsonPost } from "@/lib/client";
 import { ConfirmDialog, ErrorState, StatusBadge } from "@/components/portal/shared";
 
+import { useI18n } from "@/lib/i18n";
 type Connection = {
   id: string; protocol: "OIDC" | "SAML"; label: string; emailDomain: string;
   issuerUrl: string | null; clientId: string | null;
@@ -37,6 +38,7 @@ const EMPTY_FORM: FormState = {
 };
 
 export function SsoTab() {
+  const { tr } = useI18n();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<Connection | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -91,7 +93,7 @@ export function SsoTab() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-40 items-center justify-center" role="status" aria-label="Loading SSO">
+      <div className="flex min-h-40 items-center justify-center" role="status" aria-label={tr("Loading SSO")}>
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -109,27 +111,18 @@ export function SsoTab() {
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <p className="flex items-center gap-2 text-sm font-semibold">
-                <ShieldCheck className="h-4 w-4 text-primary" aria-hidden />
-                Single sign-on for your domain
-              </p>
-              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                Bind your company email domain to an identity provider. Members sign in with their existing
-                corporate credentials; new matching accounts are provisioned automatically on first login.
-                Password sign-in keeps working as a fallback for admins.
-              </p>
+                <ShieldCheck className="h-4 w-4 text-primary" aria-hidden />{tr("Single sign-on for your domain")}</p>
+              <p className="mt-1 max-w-2xl text-sm text-muted-foreground">{tr("Bind your company email domain to an identity provider. Members sign in with their existing corporate credentials; new matching accounts are provisioned automatically on first login. Password sign-in keeps working as a fallback for admins.")}</p>
             </div>
             <Button onClick={openCreate}>
-              <Plus className="h-4 w-4" aria-hidden /> Add connection
-            </Button>
+              <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add connection")}</Button>
           </div>
 
           {data.connections.length === 0 ? (
             <div className="mt-6 rounded-xl border border-dashed p-6 text-center">
               <Building2 className="mx-auto h-8 w-8 text-muted-foreground" aria-hidden />
-              <p className="mt-3 text-sm font-medium">No SSO connections yet</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Add an OIDC (Microsoft Entra ID, Google Workspace, Okta, Keycloak) or SAML connection for your domain.
-              </p>
+              <p className="mt-3 text-sm font-medium">{tr("No SSO connections yet")}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{tr("Add an OIDC (Microsoft Entra ID, Google Workspace, Okta, Keycloak) or SAML connection for your domain.")}</p>
             </div>
           ) : (
             <ul className="mt-6 space-y-3">
@@ -140,7 +133,7 @@ export function SsoTab() {
                       <p className="font-medium">{c.label}</p>
                       <StatusBadge status={c.protocol} />
                       <StatusBadge status={c.status} />
-                      {c.platformWide && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">platform-wide</span>}
+                      {c.platformWide && <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">{tr("platform-wide")}</span>}
                     </div>
                     <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
                       <Globe2 className="h-3.5 w-3.5" aria-hidden />
@@ -151,9 +144,8 @@ export function SsoTab() {
                     </p>
                   </div>
                   <div className="flex gap-1">
-                    <Button variant="outline" size="sm" className="h-11" onClick={() => openEdit(c)} aria-label={`Edit ${c.label}`}>
-                      <PencilLine className="h-4 w-4" aria-hidden /> Edit
-                    </Button>
+                    <Button variant="outline" size="sm" className="h-11" onClick={() => openEdit(c)} aria-label={tr("Edit {label}", { label: c.label })}>
+                      <PencilLine className="h-4 w-4" aria-hidden />{" "}{tr("Edit")}</Button>
                     <Button
                       variant="outline" size="sm" className="h-11"
                       onClick={() => act.mutate({ op: "toggle", id: c.id })}
@@ -163,13 +155,13 @@ export function SsoTab() {
                     </Button>
                     <ConfirmDialog
                       trigger={
-                        <Button variant="ghost" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={`Delete ${c.label}`}>
+                        <Button variant="ghost" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={tr("Delete {label}", { label: c.label })}>
                           <Trash2 className="h-4 w-4" aria-hidden />
                         </Button>
                       }
-                      title={`Delete ${c.label}?`}
-                      description="Users on this domain fall back to password sign-in immediately. SSO-provisioned accounts keep their data."
-                      confirmLabel="Delete connection"
+                      title={tr("Delete {label}?", { label: c.label })}
+                      description={tr("Users on this domain fall back to password sign-in immediately. SSO-provisioned accounts keep their data.")}
+                      confirmLabel={tr("Delete connection")}
                       onConfirm={() => act.mutateAsync({ op: "delete", id: c.id })}
                     />
                   </div>
@@ -186,7 +178,7 @@ export function SsoTab() {
             <p className="text-sm font-semibold">{editing ? `Edit ${editing.label}` : "New SSO connection"}</p>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
-                <Label htmlFor="sso-protocol">Protocol</Label>
+                <Label htmlFor="sso-protocol">{tr("Protocol")}</Label>
                 <Select
                   value={form.protocol}
                   onValueChange={(v) => setForm({ ...form, protocol: v as "OIDC" | "SAML" })}
@@ -195,32 +187,32 @@ export function SsoTab() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="OIDC">OIDC (Entra ID, Google, Okta, Keycloak)</SelectItem>
+                    <SelectItem value="OIDC">{tr("OIDC (Entra ID, Google, Okta, Keycloak)")}</SelectItem>
                     <SelectItem value="SAML">SAML 2.0</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <div>
-                <Label htmlFor="sso-label">Display label</Label>
+                <Label htmlFor="sso-label">{tr("Display label")}</Label>
                 <Input
                   id="sso-label" className="mt-1.5" value={form.label} maxLength={60}
                   onChange={(e) => setForm({ ...form, label: e.target.value })}
-                  placeholder="Microsoft Entra ID"
+                  placeholder={tr("Microsoft Entra ID")}
                 />
               </div>
               <div>
-                <Label htmlFor="sso-domain">Email domain</Label>
+                <Label htmlFor="sso-domain">{tr("Email domain")}</Label>
                 <Input
                   id="sso-domain" className="mt-1.5" value={form.emailDomain}
                   onChange={(e) => setForm({ ...form, emailDomain: e.target.value.toLowerCase() })}
-                  placeholder="company.com"
+                  placeholder={tr("company.com")}
                 />
-                <p className="mt-1 text-xs text-muted-foreground">Every user with this email domain signs in through this connection.</p>
+                <p className="mt-1 text-xs text-muted-foreground">{tr("Every user with this email domain signs in through this connection.")}</p>
               </div>
               {form.protocol === "OIDC" ? (
                 <>
                   <div>
-                    <Label htmlFor="sso-issuer">Issuer URL</Label>
+                    <Label htmlFor="sso-issuer">{tr("Issuer URL")}</Label>
                     <Input
                       id="sso-issuer" className="mt-1.5" value={form.issuerUrl}
                       onChange={(e) => setForm({ ...form, issuerUrl: e.target.value })}
@@ -228,7 +220,7 @@ export function SsoTab() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="sso-client-id">Client ID</Label>
+                    <Label htmlFor="sso-client-id">{tr("Client ID")}</Label>
                     <Input
                       id="sso-client-id" className="mt-1.5" value={form.clientId}
                       onChange={(e) => setForm({ ...form, clientId: e.target.value })}
@@ -236,7 +228,7 @@ export function SsoTab() {
                     />
                   </div>
                   <div className="sm:col-span-2">
-                    <Label htmlFor="sso-client-secret">Client secret {editing?.clientSecretConfigured && "(blank keeps the stored one)"}</Label>
+                    <Label htmlFor="sso-client-secret">{tr("Client secret")}{" "}{editing?.clientSecretConfigured && "(blank keeps the stored one)"}</Label>
                     <Input
                       id="sso-client-secret" type="password" className="mt-1.5" value={form.clientSecret}
                       onChange={(e) => setForm({ ...form, clientSecret: e.target.value })}
@@ -249,23 +241,20 @@ export function SsoTab() {
                       onClick={() => act.mutate({ op: "test", data: { issuerUrl: form.issuerUrl } })}
                       disabled={act.isPending || !form.issuerUrl}
                     >
-                      <KeyRound className="h-4 w-4" aria-hidden /> Test discovery
-                    </Button>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Register this redirect URI at your provider: <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{origin}/api/auth/sso/callback/oidc</code>
+                      <KeyRound className="h-4 w-4" aria-hidden />{" "}{tr("Test discovery")}</Button>
+                    <p className="mt-2 text-xs text-muted-foreground">{tr("Register this redirect URI at your provider:")}{" "}<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px]">{origin}/api/auth/sso/callback/oidc</code>
                     </p>
                   </div>
                 </>
               ) : (
                 <div className="sm:col-span-2">
-                  <Label htmlFor="sso-metadata">IdP metadata XML</Label>
+                  <Label htmlFor="sso-metadata">{tr("IdP metadata XML")}</Label>
                   <Textarea
                     id="sso-metadata" className="mt-1.5 min-h-32 font-mono text-xs" value={form.idpMetadataXml}
                     onChange={(e) => setForm({ ...form, idpMetadataXml: e.target.value })}
-                    placeholder="<md:EntityDescriptor …>…</md:EntityDescriptor>"
+                    placeholder={tr("<md:EntityDescriptor …>…</md:EntityDescriptor>")}
                   />
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Your SP metadata (to register at the IdP):{" "}
+                  <p className="mt-1 text-xs text-muted-foreground">{tr("Your SP metadata (to register at the IdP):")}{" "}
                     <a className="underline underline-offset-2" href="/api/auth/sso/metadata/saml" target="_blank" rel="noreferrer">
                       /api/auth/sso/metadata/saml
                     </a>{" "}
@@ -279,9 +268,7 @@ export function SsoTab() {
                 {act.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {editing ? "Save changes" : "Create connection"}
               </Button>
-              <Button variant="outline" onClick={() => { setShowForm(false); setEditing(null); }}>
-                Cancel
-              </Button>
+              <Button variant="outline" onClick={() => { setShowForm(false); setEditing(null); }}>{tr("Cancel")}</Button>
             </div>
           </CardContent>
         </Card>

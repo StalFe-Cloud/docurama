@@ -18,6 +18,7 @@ import {
 } from "@/lib/email-templates";
 import { useSettingsAct, ToggleRow } from "./settings-shared";
 
+import { useI18n } from "@/lib/i18n";
 type Data = {
   workspaceName: string;
   logoUrl: string | null;
@@ -53,13 +54,14 @@ export function PersonalizationTab() {
 }
 
 function LogoCard({ data }: { data: Data }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-personalization"]);
   const input = useRef<HTMLInputElement>(null);
 
   const upload = (file: File | undefined) => {
     if (!file) return;
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { toast.error("Use a PNG, JPEG or WebP image"); return; }
-    if (file.size > 256 * 1024) { toast.error("The logo must be under 256 KB"); return; }
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) { toast.error(tr("Use a PNG, JPEG or WebP image")); return; }
+    if (file.size > 256 * 1024) { toast.error(tr("The logo must be under 256 KB")); return; }
     const reader = new FileReader();
     reader.onload = () => act.mutate({ op: "personalization.logo", data: { image: String(reader.result) } });
     reader.readAsDataURL(file);
@@ -69,20 +71,16 @@ function LogoCard({ data }: { data: Data }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <ImageUp className="h-4 w-4 text-muted-foreground" aria-hidden /> Company logo
-        </CardTitle>
-        <CardDescription>
-          Shown on your signing pages and at the top of every email your recipients get. PNG, JPEG or WebP, under 256 KB;
-          a wide logo about 400 × 100 pixels looks best.
-        </CardDescription>
+          <ImageUp className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Company logo")}</CardTitle>
+        <CardDescription>{tr("Shown on your signing pages and at the top of every email your recipients get. PNG, JPEG or WebP, under 256 KB; a wide logo about 400 × 100 pixels looks best.")}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-4">
         <div className="flex h-20 w-56 items-center justify-center rounded-lg border bg-background p-3">
           {data.logoUrl
-            ? <img src={data.logoUrl} alt={`${data.workspaceName} logo`} className="max-h-14 max-w-full object-contain" />
-            : <span className="text-sm text-muted-foreground">No logo yet</span>}
+            ? <img src={data.logoUrl} alt={tr("{workspaceName} logo", { workspaceName: data.workspaceName })} className="max-h-14 max-w-full object-contain" />
+            : <span className="text-sm text-muted-foreground">{tr("No logo yet")}</span>}
         </div>
-        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label="Logo file"
+        <input ref={input} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label={tr("Logo file")}
           onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
         <div className="flex gap-2">
           <Button className="h-11" disabled={act.isPending} onClick={() => input.current?.click()}>
@@ -90,8 +88,7 @@ function LogoCard({ data }: { data: Data }) {
           </Button>
           {data.logoUrl && (
             <Button variant="outline" className="h-11" disabled={act.isPending} onClick={() => act.mutate({ op: "personalization.logo", data: { image: null } })}>
-              <Trash2 className="h-4 w-4" aria-hidden /> Remove
-            </Button>
+              <Trash2 className="h-4 w-4" aria-hidden />{" "}{tr("Remove")}</Button>
           )}
         </div>
       </CardContent>
@@ -109,6 +106,7 @@ const SAMPLE = {
 };
 
 function WordingCards({ data }: { data: Data }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-personalization"]);
   const [templates, setTemplates] = useState<Record<EditableEmail, { subject: string; body: string }>>(() =>
     Object.fromEntries(EDITABLE_EMAILS.map((k) => [k, {
@@ -126,12 +124,8 @@ function WordingCards({ data }: { data: Data }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Mail className="h-4 w-4 text-muted-foreground" aria-hidden /> Email templates
-          </CardTitle>
-          <CardDescription>
-            Plain text with placeholders in double braces. The signing or download link is always included, as a button,
-            even if you leave {"{{link}}"} out.
-          </CardDescription>
+            <Mail className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Email templates")}</CardTitle>
+          <CardDescription>{tr("Plain text with placeholders in double braces. The signing or download link is always included, as a button, even if you leave")}{" "}{"{{link}}"}{" "}{tr("out.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Accordion type="single" collapsible className="rounded-lg border px-3">
@@ -141,7 +135,7 @@ function WordingCards({ data }: { data: Data }) {
                   <span className="text-left">
                     {EMAIL_LABELS[kind].title}
                     {(templates[kind].subject !== data.emailDefaults[kind].subject || templates[kind].body !== data.emailDefaults[kind].body) && (
-                      <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">Customised</span>
+                      <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">{tr("Customised")}</span>
                     )}
                     <span className="block text-xs font-normal text-muted-foreground">{EMAIL_LABELS[kind].desc}</span>
                   </span>
@@ -157,7 +151,7 @@ function WordingCards({ data }: { data: Data }) {
             ))}
           </Accordion>
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer font-medium text-foreground">Available placeholders</summary>
+            <summary className="cursor-pointer font-medium text-foreground">{tr("Available placeholders")}</summary>
             <ul className="mt-2 grid gap-1 sm:grid-cols-2">
               {EMAIL_VARIABLES.map((v) => (
                 <li key={v.key}><code className="rounded bg-muted px-1 font-mono">{`{{${v.key}}}`}</code> {v.desc}</li>
@@ -170,38 +164,36 @@ function WordingCards({ data }: { data: Data }) {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <PartyPopper className="h-4 w-4 text-muted-foreground" aria-hidden /> After signing
-          </CardTitle>
-          <CardDescription>What a signer sees once they have signed. Everything here is optional.</CardDescription>
+            <PartyPopper className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("After signing")}</CardTitle>
+          <CardDescription>{tr("What a signer sees once they have signed. Everything here is optional.")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="p-message">Message</Label>
+            <Label htmlFor="p-message">{tr("Message")}</Label>
             <Textarea id="p-message" rows={3} maxLength={1000} value={after.completedMessage}
               onChange={(e) => setAfter({ ...after, completedMessage: e.target.value })}
-              placeholder="Thank you! Our team will countersign within one business day." />
+              placeholder={tr("Thank you! Our team will countersign within one business day.")} />
           </div>
           <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
             <div className="space-y-2">
-              <Label htmlFor="p-label">Button label</Label>
+              <Label htmlFor="p-label">{tr("Button label")}</Label>
               <Input id="p-label" className="h-11" maxLength={40} value={after.redirectLabel}
-                onChange={(e) => setAfter({ ...after, redirectLabel: e.target.value })} placeholder="Back to our website" />
+                onChange={(e) => setAfter({ ...after, redirectLabel: e.target.value })} placeholder={tr("Back to our website")} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="p-url">Button link</Label>
+              <Label htmlFor="p-url">{tr("Button link")}</Label>
               <Input id="p-url" className="h-11" inputMode="url" value={after.redirectUrl}
                 onChange={(e) => setAfter({ ...after, redirectUrl: e.target.value })} placeholder="https://yourcompany.com/thanks" />
             </div>
           </div>
           <ToggleRow checked={after.confetti} onCheckedChange={(v) => setAfter({ ...after, confetti: v })}
-            label="Confetti" desc="A short celebration when someone signs (skipped for people who turned animations off)" />
+            label={tr("Confetti")} desc={tr("A short celebration when someone signs (skipped for people who turned animations off)")} />
         </CardContent>
       </Card>
 
       <div className="flex justify-end">
         <Button className="h-11" disabled={act.isPending} onClick={save}>
-          <Save className="h-4 w-4" aria-hidden /> Save personalization
-        </Button>
+          <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save personalization")}</Button>
       </div>
     </>
   );
@@ -211,6 +203,7 @@ function TemplateEditor({ kind, value, defaults, workspaceName, logoUrl, onChang
   kind: EditableEmail; value: { subject: string; body: string }; defaults: { subject: string; body: string };
   workspaceName: string; logoUrl: string | null; onChange: (v: { subject: string; body: string }) => void;
 }) {
+  const { tr } = useI18n();
   const preview = useMemo(() => renderEmail(kind, {
     ...SAMPLE, "workspace.name": workspaceName,
     link: kind === "copy" ? "https://app.docurama.eu/d/…" : kind === "completed" ? "https://app.docurama.eu/documents" : "https://app.docurama.eu/sign/…",
@@ -221,25 +214,24 @@ function TemplateEditor({ kind, value, defaults, workspaceName, logoUrl, onChang
     <div className="grid gap-4 pb-2 lg:grid-cols-2">
       <div className="space-y-3">
         <div className="space-y-2">
-          <Label htmlFor={`${kind}-subject`}>Subject</Label>
+          <Label htmlFor={`${kind}-subject`}>{tr("Subject")}</Label>
           <Input id={`${kind}-subject`} className="h-11" maxLength={MAX_SUBJECT} value={value.subject}
             onChange={(e) => onChange({ ...value, subject: e.target.value })} />
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${kind}-body`}>Body</Label>
+          <Label htmlFor={`${kind}-body`}>{tr("Body")}</Label>
           <Textarea id={`${kind}-body`} rows={10} maxLength={MAX_BODY} className="font-mono text-xs" value={value.body}
             onChange={(e) => onChange({ ...value, body: e.target.value })} />
         </div>
         {changed && (
           <Button variant="ghost" size="sm" onClick={() => onChange(defaults)}>
-            <RotateCcw className="h-4 w-4" aria-hidden /> Reset to default
-          </Button>
+            <RotateCcw className="h-4 w-4" aria-hidden />{" "}{tr("Reset to default")}</Button>
         )}
       </div>
       <div className="space-y-2">
-        <p className="text-xs font-medium text-muted-foreground">Preview (sample data)</p>
-        <p className="truncate rounded-md border bg-muted/40 px-3 py-2 text-sm"><span className="text-muted-foreground">Subject: </span>{preview.subject}</p>
-        <iframe title={`${EMAIL_LABELS[kind].title} preview`} srcDoc={preview.html} sandbox="" className="h-80 w-full rounded-md border bg-white" />
+        <p className="text-xs font-medium text-muted-foreground">{tr("Preview (sample data)")}</p>
+        <p className="truncate rounded-md border bg-muted/40 px-3 py-2 text-sm"><span className="text-muted-foreground">{tr("Subject:")}{" "}</span>{preview.subject}</p>
+        <iframe title={tr("{title} preview", { title: EMAIL_LABELS[kind].title })} srcDoc={preview.html} sandbox="" className="h-80 w-full rounded-md border bg-white" />
       </div>
     </div>
   );

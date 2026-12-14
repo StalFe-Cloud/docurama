@@ -10,10 +10,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import { useI18n } from "@/lib/i18n";
 type AuditEvent = { id: string; at: string; actor: string; actorRole: string; action: string; resource: string; tenantName: string | null; severity: string; ip: string; detail: string | null };
 type SecurityEvent = { id: string; at: string; type: string; severity: string; actor: string; ip: string; blocked: boolean; detail: string | null };
 
 export function AdminAudit() {
+  const { tr } = useI18n();
   const [page, setPage] = useState(1);
   const [severity, setSeverity] = useState("ALL");
   const [search, setSearch] = useState("");
@@ -38,9 +40,9 @@ export function AdminAudit() {
   });
 
   const auditColumns: Column<AuditEvent>[] = [
-    { key: "at", header: "When", render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtDate(e.at, true)}</span> },
+    { key: "at", header: tr("When"), render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtDate(e.at, true)}</span> },
     {
-      key: "action", header: "Action",
+      key: "action", header: tr("Action"),
       render: (e) => (
         <div className="min-w-0">
           <p className="truncate font-mono text-xs font-medium">{e.action}</p>
@@ -49,7 +51,7 @@ export function AdminAudit() {
       ),
     },
     {
-      key: "actor", header: "Actor",
+      key: "actor", header: tr("Actor"),
       render: (e) => (
         <div className="min-w-0">
           <p className="truncate text-sm">{e.actor}</p>
@@ -57,14 +59,14 @@ export function AdminAudit() {
         </div>
       ),
     },
-    { key: "tenant", header: "Tenant", render: (e) => <span className="text-sm text-muted-foreground">{e.tenantName ?? "-"}</span> },
-    { key: "severity", header: "Severity", render: (e) => <StatusBadge status={e.severity} /> },
+    { key: "tenant", header: tr("Tenant"), render: (e) => <span className="text-sm text-muted-foreground">{e.tenantName ?? "-"}</span> },
+    { key: "severity", header: tr("Severity"), render: (e) => <StatusBadge status={e.severity} /> },
   ];
 
   const secColumns: Column<SecurityEvent>[] = [
-    { key: "at", header: "When", render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtDate(e.at, true)}</span> },
+    { key: "at", header: tr("When"), render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtDate(e.at, true)}</span> },
     {
-      key: "type", header: "Event",
+      key: "type", header: tr("Event"),
       render: (e) => (
         <div className="min-w-0">
           <p className="truncate font-mono text-xs font-medium">{e.type.replace(/_/g, " ")}</p>
@@ -72,27 +74,27 @@ export function AdminAudit() {
         </div>
       ),
     },
-    { key: "actor", header: "Source", render: (e) => <div className="min-w-0"><p className="truncate text-sm">{e.actor}</p><p className="font-mono text-xs text-muted-foreground">{e.ip}</p></div> },
-    { key: "severity", header: "Severity", render: (e) => <StatusBadge status={e.severity} /> },
+    { key: "actor", header: tr("Source"), render: (e) => <div className="min-w-0"><p className="truncate text-sm">{e.actor}</p><p className="font-mono text-xs text-muted-foreground">{e.ip}</p></div> },
+    { key: "severity", header: tr("Severity"), render: (e) => <StatusBadge status={e.severity} /> },
     {
-      key: "outcome", header: "Outcome",
+      key: "outcome", header: tr("Outcome"),
       render: (e) => e.blocked
-        ? <span className="text-sm font-medium text-success">Blocked</span>
-        : <span className="text-sm font-medium text-warning">Logged</span>,
+        ? <span className="text-sm font-medium text-success">{tr("Blocked")}</span>
+        : <span className="text-sm font-medium text-warning">{tr("Logged")}</span>,
     },
   ];
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Audit log"
-        description="Immutable, hash-chained record of every privileged action - alongside blocked and logged security events."
+        title={tr("Audit log")}
+        description={tr("Immutable, hash-chained record of every privileged action - alongside blocked and logged security events.")}
         actions={
           <ConfirmDialog
-            trigger={<Button size="sm" className="h-11"><Lock className="h-4 w-4" aria-hidden /> Seal chain</Button>}
-            title="Seal the audit chain?"
-            description="A new block is committed covering all events since the last seal."
-            confirmLabel="Seal chain"
+            trigger={<Button size="sm" className="h-11"><Lock className="h-4 w-4" aria-hidden />{" "}{tr("Seal chain")}</Button>}
+            title={tr("Seal the audit chain?")}
+            description={tr("A new block is committed covering all events since the last seal.")}
+            confirmLabel={tr("Seal chain")}
             destructive={false}
             onConfirm={async () => { await seal.mutateAsync(); }}
           />
@@ -106,22 +108,20 @@ export function AdminAudit() {
               <Blocks className="h-5 w-5 text-primary" aria-hidden />
             </span>
             <div>
-              <p className="text-xs text-muted-foreground">Chain status</p>
+              <p className="text-xs text-muted-foreground">{tr("Chain status")}</p>
               <p className="flex items-center gap-1.5 text-sm font-medium">
-                <ShieldCheck className="h-4 w-4 text-success" aria-hidden /> Verified · block #{data?.chain.blockHeight ?? "-"}
+                <ShieldCheck className="h-4 w-4 text-success" aria-hidden />{" "}{tr("Verified · block #")}{data?.chain.blockHeight ?? "-"}
               </p>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Last sealed {data ? fmtRelative(data.chain.sealedAt) : "-"} · every seal is committed with an RFC 3161 timestamp
-          </p>
+          <p className="text-xs text-muted-foreground">{tr("Last sealed")}{" "}{data ? fmtRelative(data.chain.sealedAt) : "-"}{" "}{tr("· every seal is committed with an RFC 3161 timestamp")}</p>
         </CardContent>
       </Card>
 
       <Tabs value={view} onValueChange={(v) => setView(v as "chain" | "security")}>
         <TabsList className="h-11">
-          <TabsTrigger value="chain" className="min-h-9">Audit chain events</TabsTrigger>
-          <TabsTrigger value="security" className="min-h-9">Security events</TabsTrigger>
+          <TabsTrigger value="chain" className="min-h-9">{tr("Audit chain events")}</TabsTrigger>
+          <TabsTrigger value="security" className="min-h-9">{tr("Security events")}</TabsTrigger>
         </TabsList>
       </Tabs>
 
@@ -135,7 +135,7 @@ export function AdminAudit() {
             </TabsList>
           </Tabs>
           <DataTable<AuditEvent>
-            ariaLabel="Audit chain events"
+            ariaLabel={tr("Audit chain events")}
             columns={auditColumns}
             rows={data?.events ?? []}
             total={data?.total}
@@ -145,20 +145,20 @@ export function AdminAudit() {
             error={error ? (error as Error).message : null}
             onPageChange={setPage}
             onSearch={(q) => { setSearch(q); setPage(1); }}
-            searchPlaceholder="Search by action…"
+            searchPlaceholder={tr("Search by action…")}
             onRetry={() => refetch()}
-            emptyTitle="No audit events match"
+            emptyTitle={tr("No audit events match")}
           />
         </>
       ) : (
         <DataTable<SecurityEvent>
-          ariaLabel="Security events"
+          ariaLabel={tr("Security events")}
           columns={secColumns}
           rows={data?.securityEvents ?? []}
           loading={isLoading}
           error={error ? (error as Error).message : null}
           onRetry={() => refetch()}
-          emptyTitle="No security events recorded"
+          emptyTitle={tr("No security events recorded")}
         />
       )}
     </div>

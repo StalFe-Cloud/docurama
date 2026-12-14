@@ -18,6 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { AdminCoupons, type CouponRow } from "./admin-coupons";
 
+import { useI18n } from "@/lib/i18n";
 type PlanItem = {
   id: string; code: string; name: string; monthlyEur: number; seatLimit: number;
   envelopeLimit: number; storageGb: number; apiAccess: boolean; slaUptime: string;
@@ -38,6 +39,7 @@ type BillingData = {
 };
 
 export function AdminBilling() {
+  const { tr } = useI18n();
   const [createPlanOpen, setCreatePlanOpen] = useState(false);
   const [createPlanForm, setCreatePlanForm] = useState({
     code: "", name: "", monthlyEur: 49, seatLimit: 5, envelopeLimit: 150, storageGb: 15,
@@ -72,7 +74,7 @@ export function AdminBilling() {
   if (isLoading || !data) {
     return (
       <div className="space-y-6" aria-busy>
-        <PageHeader title="Billing" description="Plans, subscriptions and revenue." />
+        <PageHeader title={tr("Billing")} description={tr("Plans, subscriptions and revenue.")} />
         <div className="grid gap-4 sm:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}</div>
       </div>
     );
@@ -89,34 +91,34 @@ export function AdminBilling() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Billing"
-        description="Plan catalogue, subscription lifecycle and revenue trends. Plan changes flow through the tenant console."
+        title={tr("Billing")}
+        description={tr("Plan catalogue, subscription lifecycle and revenue trends. Plan changes flow through the tenant console.")}
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Active MRR" value={`€${activeMrr.toLocaleString()}`} icon={TrendingUp} tone="primary" sub="Monthly recurring revenue" />
-        <KpiCard label="ARR (run-rate)" value={`€${(activeMrr * 12).toLocaleString()}`} sub="Projected annual" />
-        <KpiCard label="Subscriptions" value={data.subscriptions.length} icon={CreditCard} sub={`${data.subscriptions.filter((s) => s.status === "ACTIVE").length} active`} />
-        <KpiCard label="Pending transfers" value={data.pendingPayments} tone={data.pendingPayments ? "warning" : "success"} sub={data.pendingPayments ? "Bank transfers awaiting approval" : "Nothing awaiting approval"} />
+        <KpiCard label={tr("Active MRR")} value={`€${activeMrr.toLocaleString()}`} icon={TrendingUp} tone="primary" sub={tr("Monthly recurring revenue")} />
+        <KpiCard label={tr("ARR (run-rate)")} value={`€${(activeMrr * 12).toLocaleString()}`} sub={tr("Projected annual")} />
+        <KpiCard label={tr("Subscriptions")} value={data.subscriptions.length} icon={CreditCard} sub={tr("{length} active", { length: data.subscriptions.filter((s) => s.status === "ACTIVE").length })} />
+        <KpiCard label={tr("Pending transfers")} value={data.pendingPayments} tone={data.pendingPayments ? "warning" : "success"} sub={data.pendingPayments ? "Bank transfers awaiting approval" : "Nothing awaiting approval"} />
       </div>
 
       {/* Manual payments awaiting approval (bank-transfer mode) */}
       {data.payments.some((p) => p.status === "PENDING") && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Bank transfers awaiting approval</CardTitle>
+            <CardTitle className="text-base">{tr("Bank transfers awaiting approval")}</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             <div className="relative docurama-scroll overflow-x-auto">
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Reference</TableHead>
-                    <TableHead>Tenant</TableHead>
-                    <TableHead>Plan / term</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Requested</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{tr("Reference")}</TableHead>
+                    <TableHead>{tr("Tenant")}</TableHead>
+                    <TableHead>{tr("Plan / term")}</TableHead>
+                    <TableHead className="text-right">{tr("Amount")}</TableHead>
+                    <TableHead>{tr("Requested")}</TableHead>
+                    <TableHead className="text-right">{tr("Actions")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -131,26 +133,23 @@ export function AdminBilling() {
                         <div className="flex justify-end gap-1">
                           <ConfirmDialog
                             trigger={
-                              <Button variant="outline" size="sm" className="h-11" aria-label={`Approve payment ${p.reference} for ${p.tenantName}`}>
-                                <BadgeCheck className="h-4 w-4" aria-hidden /> Approve
-                              </Button>
+                              <Button variant="outline" size="sm" className="h-11" aria-label={tr("Approve payment {reference} for {tenantName}", { reference: p.reference, tenantName: p.tenantName })}>
+                                <BadgeCheck className="h-4 w-4" aria-hidden />{" "}{tr("Approve")}</Button>
                             }
-                            title={`Approve ${p.reference}?`}
+                            title={tr("Approve {reference}?", { reference: p.reference })}
                             description={`Confirm the bank transfer of €${(p.amountCents / 100).toFixed(2)} for ${p.tenantName} has been received. The plan activates immediately for ${p.termMonths} month(s).`}
-                            confirmLabel="Approve & activate"
+                            confirmLabel={tr("Approve & activate")}
                             requireReason
                             reasonLabel="Bank reference / receipt"
                             onConfirm={(note) => act.mutateAsync({ op: "payment.approve", id: p.id, data: { note } })}
                           />
                           <ConfirmDialog
                             trigger={
-                              <Button variant="ghost" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={`Cancel payment ${p.reference}`}>
-                                Decline
-                              </Button>
+                              <Button variant="ghost" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={tr("Cancel payment {reference}", { reference: p.reference })}>{tr("Decline")}</Button>
                             }
-                            title={`Decline ${p.reference}?`}
-                            description="The payment request is marked canceled. The tenant keeps its current plan and sees the cancellation in billing history."
-                            confirmLabel="Decline request"
+                            title={tr("Decline {reference}?", { reference: p.reference })}
+                            description={tr("The payment request is marked canceled. The tenant keeps its current plan and sees the cancellation in billing history.")}
+                            confirmLabel={tr("Decline request")}
                             requireReason
                             onConfirm={(reason) => act.mutateAsync({ op: "payment.cancel", id: p.id, data: { note: reason } })}
                           />
@@ -167,10 +166,10 @@ export function AdminBilling() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">MRR trend - last 30 days</CardTitle>
+          <CardTitle className="text-base">{tr("MRR trend - last 30 days")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-56" role="img" aria-label="Area chart of monthly recurring revenue over the last 30 days">
+          <div className="h-56" role="img" aria-label={tr("Area chart of monthly recurring revenue over the last 30 days")}>
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={chartData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
                 <defs>
@@ -196,20 +195,20 @@ export function AdminBilling() {
       {/* Subscriptions */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Subscriptions</CardTitle>
+          <CardTitle className="text-base">{tr("Subscriptions")}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <div className="relative docurama-scroll overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Tenant</TableHead>
-                  <TableHead>Plan</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Seats</TableHead>
+                  <TableHead>{tr("Tenant")}</TableHead>
+                  <TableHead>{tr("Plan")}</TableHead>
+                  <TableHead>{tr("Status")}</TableHead>
+                  <TableHead className="text-right">{tr("Seats")}</TableHead>
                   <TableHead className="text-right">MRR</TableHead>
-                  <TableHead>Renews</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead>{tr("Renews")}</TableHead>
+                  <TableHead className="text-right">{tr("Actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -223,7 +222,7 @@ export function AdminBilling() {
                     <TableCell>
                       <div className="flex items-center gap-1.5">
                         <StatusBadge status={s.status} />
-                        {s.failedPayment && <span className="text-xs text-destructive">payment failed</span>}
+                        {s.failedPayment && <span className="text-xs text-destructive">{tr("payment failed")}</span>}
                       </div>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{s.seats}</TableCell>
@@ -235,21 +234,18 @@ export function AdminBilling() {
                           <Button
                             variant="outline" size="sm" className="h-11"
                             onClick={() => act.mutate({ op: "retry-payment", id: s.id })}
-                            aria-label={`Retry payment for ${s.tenantName}`}
+                            aria-label={tr("Retry payment for {tenantName}", { tenantName: s.tenantName })}
                           >
-                            <RotateCcw className="h-4 w-4" aria-hidden /> Retry
-                          </Button>
+                            <RotateCcw className="h-4 w-4" aria-hidden />{" "}{tr("Retry")}</Button>
                         )}
                         {s.status === "ACTIVE" && (
                           <ConfirmDialog
                             trigger={
-                              <Button variant="ghost" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={`Cancel subscription of ${s.tenantName}`}>
-                                Cancel
-                              </Button>
+                              <Button variant="ghost" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={tr("Cancel subscription of {tenantName}", { tenantName: s.tenantName })}>{tr("Cancel")}</Button>
                             }
-                            title={`Cancel ${s.tenantName}?`}
-                            description="The subscription ends at the current period. The workspace drops to read-only when the period lapses."
-                            confirmLabel="Cancel at period end"
+                            title={tr("Cancel {tenantName}?", { tenantName: s.tenantName })}
+                            description={tr("The subscription ends at the current period. The workspace drops to read-only when the period lapses.")}
+                            confirmLabel={tr("Cancel at period end")}
                             requireReason
                             onConfirm={(reason) => act.mutateAsync({ op: "cancel-subscription", id: s.id, data: { reason } })}
                           />
@@ -270,8 +266,8 @@ export function AdminBilling() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
           <div>
-            <CardTitle className="text-base">Plan catalogue</CardTitle>
-            <p className="text-xs text-muted-foreground mt-0.5">Pricing tiers, envelope quotas, and feature allocations.</p>
+            <CardTitle className="text-base">{tr("Plan catalogue")}</CardTitle>
+            <p className="text-xs text-muted-foreground mt-0.5">{tr("Pricing tiers, envelope quotas, and feature allocations.")}</p>
           </div>
           <Button
             size="sm"
@@ -285,8 +281,7 @@ export function AdminBilling() {
               setCreatePlanOpen(true);
             }}
           >
-            <Plus className="h-4 w-4" aria-hidden /> New Plan
-          </Button>
+            <Plus className="h-4 w-4" aria-hidden />{" "}{tr("New Plan")}</Button>
         </CardHeader>
         <CardContent>
           <div className="grid gap-4 md:grid-cols-3">
@@ -302,8 +297,8 @@ export function AdminBilling() {
                     {p.outcomes && <p className="text-xs text-muted-foreground mt-0.5">{p.outcomes}</p>}
                   </div>
                   <ul className="space-y-1.5 text-sm text-muted-foreground">
-                    <li>{p.envelopeLimit.toLocaleString()} envelopes / month</li>
-                    <li>{p.seatLimit} seats · {p.storageGb} GB storage</li>
+                    <li>{p.envelopeLimit.toLocaleString()}{" "}{tr("envelopes / month")}</li>
+                    <li>{p.seatLimit}{" "}{tr("seats ·")}{" "}{p.storageGb}{" "}{tr("GB storage")}</li>
                     <li>{p.apiAccess ? "API + webhooks" : "No API access"}</li>
                     <li>{p.slaUptime} SLA · {p.support}</li>
                   </ul>
@@ -340,8 +335,7 @@ export function AdminBilling() {
                       });
                     }}
                   >
-                    <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit Plan
-                  </Button>
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit Plan")}</Button>
                 </div>
               </div>
             ))}
@@ -353,16 +347,14 @@ export function AdminBilling() {
       <Dialog open={createPlanOpen} onOpenChange={setCreatePlanOpen}>
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create Subscription Plan</DialogTitle>
-            <DialogDescription>
-              Define a new commercial or custom tier with specific quotas and feature flags.
-            </DialogDescription>
+            <DialogTitle>{tr("Create Subscription Plan")}</DialogTitle>
+            <DialogDescription>{tr("Define a new commercial or custom tier with specific quotas and feature flags.")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3.5 py-2">
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cp-code">Plan Code</Label>
+                <Label htmlFor="cp-code">{tr("Plan Code")}</Label>
                 <Input
                   id="cp-code"
                   value={createPlanForm.code}
@@ -372,12 +364,12 @@ export function AdminBilling() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cp-name">Plan Name</Label>
+                <Label htmlFor="cp-name">{tr("Plan Name")}</Label>
                 <Input
                   id="cp-name"
                   value={createPlanForm.name}
                   onChange={(e) => setCreatePlanForm({ ...createPlanForm, name: e.target.value })}
-                  placeholder="Growth Tier"
+                  placeholder={tr("Growth Tier")}
                   className="h-10"
                 />
               </div>
@@ -385,7 +377,7 @@ export function AdminBilling() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cp-eur">Monthly Price (€)</Label>
+                <Label htmlFor="cp-eur">{tr("Monthly Price (€)")}</Label>
                 <Input
                   id="cp-eur"
                   type="number"
@@ -395,7 +387,7 @@ export function AdminBilling() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cp-seats">Seat Limit</Label>
+                <Label htmlFor="cp-seats">{tr("Seat Limit")}</Label>
                 <Input
                   id="cp-seats"
                   type="number"
@@ -408,7 +400,7 @@ export function AdminBilling() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cp-env">Envelopes / Month</Label>
+                <Label htmlFor="cp-env">{tr("Envelopes / Month")}</Label>
                 <Input
                   id="cp-env"
                   type="number"
@@ -418,7 +410,7 @@ export function AdminBilling() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cp-storage">Storage (GB)</Label>
+                <Label htmlFor="cp-storage">{tr("Storage (GB)")}</Label>
                 <Input
                   id="cp-storage"
                   type="number"
@@ -431,7 +423,7 @@ export function AdminBilling() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cp-sla">SLA Uptime</Label>
+                <Label htmlFor="cp-sla">{tr("SLA Uptime")}</Label>
                 <Input
                   id="cp-sla"
                   value={createPlanForm.slaUptime}
@@ -441,41 +433,41 @@ export function AdminBilling() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="cp-support">Support Tier</Label>
+                <Label htmlFor="cp-support">{tr("Support Tier")}</Label>
                 <Input
                   id="cp-support"
                   value={createPlanForm.support}
                   onChange={(e) => setCreatePlanForm({ ...createPlanForm, support: e.target.value })}
-                  placeholder="Priority Email"
+                  placeholder={tr("Priority Email")}
                   className="h-10"
                 />
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="cp-features">Features (pipe-separated)</Label>
+              <Label htmlFor="cp-features">{tr("Features (pipe-separated)")}</Label>
               <Input
                 id="cp-features"
                 value={createPlanForm.features}
                 onChange={(e) => setCreatePlanForm({ ...createPlanForm, features: e.target.value })}
-                placeholder="Core signing|Audit trail|API access|Dedicated IP"
+                placeholder={tr("Core signing|Audit trail|API access|Dedicated IP")}
                 className="h-10 font-mono text-xs"
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="cp-outcomes">Outcome Summary</Label>
+              <Label htmlFor="cp-outcomes">{tr("Outcome Summary")}</Label>
               <Input
                 id="cp-outcomes"
                 value={createPlanForm.outcomes}
                 onChange={(e) => setCreatePlanForm({ ...createPlanForm, outcomes: e.target.value })}
-                placeholder="Accelerate high-volume contract execution"
+                placeholder={tr("Accelerate high-volume contract execution")}
                 className="h-10 text-xs"
               />
             </div>
 
             <label className="flex items-center justify-between rounded-lg border p-3">
-              <span className="text-sm font-medium">REST API &amp; Webhooks Access</span>
+              <span className="text-sm font-medium">{tr("REST API & Webhooks Access")}</span>
               <Switch
                 checked={createPlanForm.apiAccess}
                 onCheckedChange={(v) => setCreatePlanForm({ ...createPlanForm, apiAccess: v })}
@@ -483,7 +475,7 @@ export function AdminBilling() {
             </label>
 
             <label className="flex items-center justify-between rounded-lg border p-3">
-              <span className="text-sm font-medium">Active (Visible in Portal)</span>
+              <span className="text-sm font-medium">{tr("Active (Visible in Portal)")}</span>
               <Switch
                 checked={createPlanForm.active}
                 onCheckedChange={(v) => setCreatePlanForm({ ...createPlanForm, active: v })}
@@ -492,16 +484,14 @@ export function AdminBilling() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreatePlanOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setCreatePlanOpen(false)}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "create-plan", id: "", data: createPlanForm });
                 setCreatePlanOpen(false);
               }}
               disabled={act.isPending || !createPlanForm.code.trim() || !createPlanForm.name.trim()}
-            >
-              Create Plan
-            </Button>
+            >{tr("Create Plan")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -510,15 +500,13 @@ export function AdminBilling() {
       <Dialog open={!!editPlan} onOpenChange={(v) => !v && setEditPlan(null)}>
         <DialogContent className="max-w-md max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Edit Plan - {editPlan?.name} ({editPlan?.code})</DialogTitle>
-            <DialogDescription>
-              Update pricing, capacity limits, and capabilities for this tier.
-            </DialogDescription>
+            <DialogTitle>{tr("Edit Plan -")}{" "}{editPlan?.name} ({editPlan?.code})</DialogTitle>
+            <DialogDescription>{tr("Update pricing, capacity limits, and capabilities for this tier.")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3.5 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="ep-name">Plan Name</Label>
+              <Label htmlFor="ep-name">{tr("Plan Name")}</Label>
               <Input
                 id="ep-name"
                 value={editPlanForm.name}
@@ -529,7 +517,7 @@ export function AdminBilling() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ep-eur">Monthly Price (€)</Label>
+                <Label htmlFor="ep-eur">{tr("Monthly Price (€)")}</Label>
                 <Input
                   id="ep-eur"
                   type="number"
@@ -539,7 +527,7 @@ export function AdminBilling() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ep-seats">Seat Limit</Label>
+                <Label htmlFor="ep-seats">{tr("Seat Limit")}</Label>
                 <Input
                   id="ep-seats"
                   type="number"
@@ -552,7 +540,7 @@ export function AdminBilling() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ep-env">Envelopes / Month</Label>
+                <Label htmlFor="ep-env">{tr("Envelopes / Month")}</Label>
                 <Input
                   id="ep-env"
                   type="number"
@@ -562,7 +550,7 @@ export function AdminBilling() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ep-storage">Storage (GB)</Label>
+                <Label htmlFor="ep-storage">{tr("Storage (GB)")}</Label>
                 <Input
                   id="ep-storage"
                   type="number"
@@ -575,7 +563,7 @@ export function AdminBilling() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="ep-sla">SLA Uptime</Label>
+                <Label htmlFor="ep-sla">{tr("SLA Uptime")}</Label>
                 <Input
                   id="ep-sla"
                   value={editPlanForm.slaUptime}
@@ -584,7 +572,7 @@ export function AdminBilling() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="ep-support">Support Tier</Label>
+                <Label htmlFor="ep-support">{tr("Support Tier")}</Label>
                 <Input
                   id="ep-support"
                   value={editPlanForm.support}
@@ -595,7 +583,7 @@ export function AdminBilling() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="ep-features">Features (pipe-separated)</Label>
+              <Label htmlFor="ep-features">{tr("Features (pipe-separated)")}</Label>
               <Input
                 id="ep-features"
                 value={editPlanForm.features}
@@ -605,7 +593,7 @@ export function AdminBilling() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="ep-outcomes">Outcome Summary</Label>
+              <Label htmlFor="ep-outcomes">{tr("Outcome Summary")}</Label>
               <Input
                 id="ep-outcomes"
                 value={editPlanForm.outcomes}
@@ -615,7 +603,7 @@ export function AdminBilling() {
             </div>
 
             <label className="flex items-center justify-between rounded-lg border p-3">
-              <span className="text-sm font-medium">REST API &amp; Webhooks Access</span>
+              <span className="text-sm font-medium">{tr("REST API & Webhooks Access")}</span>
               <Switch
                 checked={editPlanForm.apiAccess}
                 onCheckedChange={(v) => setEditPlanForm({ ...editPlanForm, apiAccess: v })}
@@ -623,7 +611,7 @@ export function AdminBilling() {
             </label>
 
             <label className="flex items-center justify-between rounded-lg border p-3">
-              <span className="text-sm font-medium">Active (Visible in Portal)</span>
+              <span className="text-sm font-medium">{tr("Active (Visible in Portal)")}</span>
               <Switch
                 checked={editPlanForm.active}
                 onCheckedChange={(v) => setEditPlanForm({ ...editPlanForm, active: v })}
@@ -632,7 +620,7 @@ export function AdminBilling() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditPlan(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setEditPlan(null)}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 if (editPlan) {
@@ -641,9 +629,7 @@ export function AdminBilling() {
                 setEditPlan(null);
               }}
               disabled={act.isPending || !editPlanForm.name.trim()}
-            >
-              Save Plan
-            </Button>
+            >{tr("Save Plan")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

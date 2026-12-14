@@ -13,6 +13,7 @@ import { useSettingsAct, ToggleRow, TIER_BADGE } from "./settings-shared";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SMS_PROVIDERS, RECOMMENDED_PROVIDERS, providerByKey } from "@/lib/sms-providers";
 
+import { useI18n } from "@/lib/i18n";
 type SmsData = {
   gateway: {
     provider: string;
@@ -58,6 +59,7 @@ export function SmsTab() {
 // ── Gateway configuration ────────────────────────────────────────────────────
 
 function GatewayCard({ g }: { g: SmsData["gateway"] }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-sms"]);
   const [form, setForm] = useState({
     provider: g.provider,
@@ -79,17 +81,14 @@ function GatewayCard({ g }: { g: SmsData["gateway"] }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden /> SMS delivery gateway
-        </CardTitle>
-        <CardDescription>
-          Send one-time codes and reminders by SMS. 14 researched providers - including genuinely free tiers (WhatsApp Cloud API) and EU low-cost routes.
-        </CardDescription>
+          <MessageSquare className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("SMS delivery gateway")}</CardTitle>
+        <CardDescription>{tr("Send one-time codes and reminders by SMS. 14 researched providers - including genuinely free tiers (WhatsApp Cloud API) and EU low-cost routes.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="prov">Provider</Label>
+              <Label htmlFor="prov">{tr("Provider")}</Label>
               <Select value={form.provider} onValueChange={(v) => setForm({ ...form, provider: v, apiKey: "", apiSecret: "" })}>
                 <SelectTrigger id="prov" className="h-11"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -103,8 +102,7 @@ function GatewayCard({ g }: { g: SmsData["gateway"] }) {
               {meta && (
                 <p className="text-xs text-muted-foreground">
                   {meta.freeTier} · {meta.priceHint} ·{" "}
-                  <a href={meta.docsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2">
-                    API docs <ExternalLink className="h-3 w-3" aria-hidden />
+                  <a href={meta.docsUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2">{tr("API docs")}{" "}<ExternalLink className="h-3 w-3" aria-hidden />
                   </a>
                 </p>
               )}
@@ -133,16 +131,16 @@ function GatewayCard({ g }: { g: SmsData["gateway"] }) {
             ))}
 
             <div className="space-y-1.5">
-              <Label htmlFor="sender">Sender ID</Label>
+              <Label htmlFor="sender">{tr("Sender ID")}</Label>
               <Input id="sender" value={form.senderId} onChange={(e) => setForm({ ...form, senderId: e.target.value.toUpperCase().slice(0, 11) })} className="h-11 font-mono text-sm" maxLength={11} />
-              <p className="text-xs text-muted-foreground">Up to 11 characters. Alphanumeric sender IDs are not available on all routes.</p>
+              <p className="text-xs text-muted-foreground">{tr("Up to 11 characters. Alphanumeric sender IDs are not available on all routes.")}</p>
             </div>
 
             <ToggleRow
               checked={form.lowCostMode}
               onCheckedChange={(v) => setForm({ ...form, lowCostMode: v })}
-              label="Low-cost routing preference"
-              desc="Prefer the cheapest capable route per destination (may trade a little latency)"
+              label={tr("Low-cost routing preference")}
+              desc={tr("Prefer the cheapest capable route per destination (may trade a little latency)")}
             />
           </div>
 
@@ -150,51 +148,46 @@ function GatewayCard({ g }: { g: SmsData["gateway"] }) {
             <div className="space-y-3 rounded-xl border p-4">
               <div className="flex items-center justify-between">
                 <p className="flex items-center gap-2 text-sm font-medium">
-                  <ShieldCheck className="h-4 w-4 text-muted-foreground" aria-hidden /> Optional WhatsApp channel
-                </p>
+                  <ShieldCheck className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Optional WhatsApp channel")}</p>
                 <Select value={form.whatsappProvider} onValueChange={(v) => setForm({ ...form, whatsappProvider: v })} disabled={!form.whatsappEnabled}>
-                  <SelectTrigger className="h-9 w-44 text-xs" aria-label="WhatsApp provider"><SelectValue /></SelectTrigger>
+                  <SelectTrigger className="h-9 w-44 text-xs" aria-label={tr("WhatsApp provider")}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="whatsapp-cloud">Meta WhatsApp Cloud API</SelectItem>
-                    <SelectItem value="twilio">Twilio WhatsApp</SelectItem>
-                    <SelectItem value="360dialog">360dialog</SelectItem>
-                    <SelectItem value="messagebird">Bird</SelectItem>
-                    <SelectItem value="infobip">Infobip</SelectItem>
+                    <SelectItem value="whatsapp-cloud">{tr("Meta WhatsApp Cloud API")}</SelectItem>
+                    <SelectItem value="twilio">{tr("Twilio WhatsApp")}</SelectItem>
+                    <SelectItem value="360dialog">{tr("360dialog")}</SelectItem>
+                    <SelectItem value="messagebird">{tr("Bird")}</SelectItem>
+                    <SelectItem value="infobip">{tr("Infobip")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
               <ToggleRow
                 checked={form.whatsappEnabled}
                 onCheckedChange={(v) => setForm({ ...form, whatsappEnabled: v })}
-                label="Enable WhatsApp delivery"
-                desc="1,000 free user-initiated conversations/month on the Cloud API - the cheapest signer-verification channel"
+                label={tr("Enable WhatsApp delivery")}
+                desc={tr("1,000 free user-initiated conversations/month on the Cloud API - the cheapest signer-verification channel")}
               />
               {form.whatsappEnabled && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="wa-key">
-                    WhatsApp access token
-                    <span className="ml-1 text-xs text-muted-foreground">{g.hasWhatsappApiKey ? `(saved: ${g.whatsappApiKeyMasked})` : ""}</span>
+                  <Label htmlFor="wa-key">{tr("WhatsApp access token")}<span className="ml-1 text-xs text-muted-foreground">{g.hasWhatsappApiKey ? `(saved: ${g.whatsappApiKeyMasked})` : ""}</span>
                   </Label>
                   <Input
                     id="wa-key" type="password" value={form.whatsappApiKey}
                     onChange={(e) => setForm({ ...form, whatsappApiKey: e.target.value })}
                     className="h-11 font-mono text-sm" autoComplete="off"
-                    placeholder="Permanent token from Meta for Developers"
+                    placeholder={tr("Permanent token from Meta for Developers")}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Cloud API tokens are validated live against Meta&apos;s servers when you test - no fake green lights.
-                  </p>
+                  <p className="text-xs text-muted-foreground">{tr("Cloud API tokens are validated live against Meta's servers when you test - no fake green lights.")}</p>
                 </div>
               )}
             </div>
 
             <div className="space-y-3 rounded-xl border p-4">
-              <p className="text-sm font-medium">Test the gateway</p>
+              <p className="text-sm font-medium">{tr("Test the gateway")}</p>
               <div className="flex gap-2">
                 <Input
                   value={testTo} onChange={(e) => setTestTo(e.target.value)}
                   className="h-11 font-mono text-sm" placeholder="+33612345678"
-                  aria-label="Test destination number"
+                  aria-label={tr("Test destination number")}
                 />
                 <Button
                   variant="outline" className="h-11 shrink-0"
@@ -206,7 +199,7 @@ function GatewayCard({ g }: { g: SmsData["gateway"] }) {
               </div>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <StatusBadge status={g.status === "tested" ? "ACTIVE" : g.status === "error" ? "FAILED" : g.status.toUpperCase().replaceAll("_", " ")} />
-                {g.lastTestAt && <>last test {fmtDate(g.lastTestAt)}{g.lastTestTo ? ` → ${g.lastTestTo}` : ""}</>}
+                {g.lastTestAt && <>{tr("last test")}{" "}{fmtDate(g.lastTestAt)}{g.lastTestTo ? ` → ${g.lastTestTo}` : ""}</>}
               </div>
               {g.lastTestStatus && <p className="text-xs text-muted-foreground">{g.lastTestStatus === "OK" ? "Configuration validated" : "Last validation failed - check the credentials"}</p>}
             </div>
@@ -214,8 +207,7 @@ function GatewayCard({ g }: { g: SmsData["gateway"] }) {
         </div>
 
         <Button className="h-11" disabled={act.isPending} onClick={() => act.mutate({ op: "sms.save", data: form })}>
-          <Save className="h-4 w-4" aria-hidden /> Save gateway
-        </Button>
+          <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save gateway")}</Button>
       </CardContent>
     </Card>
   );
@@ -224,6 +216,7 @@ function GatewayCard({ g }: { g: SmsData["gateway"] }) {
 // ── Researched provider catalogue ────────────────────────────────────────────
 
 function ProviderCatalogCard({ lowCost, current }: { lowCost: boolean; current: string }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-sms"]);
   const [onlyCheap, setOnlyCheap] = useState(lowCost);
   const list = onlyCheap ? sortedProviders.filter((p) => p.lowCost) : sortedProviders;
@@ -233,11 +226,8 @@ function ProviderCatalogCard({ lowCost, current }: { lowCost: boolean; current: 
       <CardHeader className="flex-row items-center justify-between">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden /> SMS &amp; WhatsApp providers - free and low-cost research
-          </CardTitle>
-          <CardDescription>
-            Fourteen gateways researched for a French/EU sender. Free tiers in green; “low-cost” picks are typically 40-70% below Twilio list prices.
-          </CardDescription>
+            <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("SMS & WhatsApp providers - free and low-cost research")}</CardTitle>
+          <CardDescription>{tr("Fourteen gateways researched for a French/EU sender. Free tiers in green; “low-cost” picks are typically 40-70% below Twilio list prices.")}</CardDescription>
         </div>
         <Button variant="outline" size="sm" className="h-10" onClick={() => setOnlyCheap((v) => !v)} aria-pressed={onlyCheap}>
           <BadgePercent className="h-4 w-4" aria-hidden /> {onlyCheap ? "Showing low-cost only" : "Show low-cost only"}
@@ -246,16 +236,16 @@ function ProviderCatalogCard({ lowCost, current }: { lowCost: boolean; current: 
       <CardContent>
         <div className="relative overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
-            <caption className="sr-only">SMS and WhatsApp provider comparison</caption>
+            <caption className="sr-only">{tr("SMS and WhatsApp provider comparison")}</caption>
             <thead>
               <tr className="border-b bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th scope="col" className="p-3 font-medium">Provider</th>
-                <th scope="col" className="p-3 font-medium">Channels</th>
-                <th scope="col" className="p-3 font-medium">Tier</th>
-                <th scope="col" className="p-3 font-medium">Free allowance</th>
-                <th scope="col" className="p-3 font-medium">Price hint</th>
-                <th scope="col" className="p-3 font-medium">Regions</th>
-                <th scope="col" className="p-3 font-medium sr-only">Actions</th>
+                <th scope="col" className="p-3 font-medium">{tr("Provider")}</th>
+                <th scope="col" className="p-3 font-medium">{tr("Channels")}</th>
+                <th scope="col" className="p-3 font-medium">{tr("Tier")}</th>
+                <th scope="col" className="p-3 font-medium">{tr("Free allowance")}</th>
+                <th scope="col" className="p-3 font-medium">{tr("Price hint")}</th>
+                <th scope="col" className="p-3 font-medium">{tr("Regions")}</th>
+                <th scope="col" className="p-3 font-medium sr-only">{tr("Actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -284,7 +274,7 @@ function ProviderCatalogCard({ lowCost, current }: { lowCost: boolean; current: 
                   <td className="p-3 text-right">
                     <div className="flex items-center justify-end gap-1">
                       <a href={p.docsUrl} target="_blank" rel="noreferrer">
-                        <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`${p.name} documentation`}><ExternalLink className="h-4 w-4" aria-hidden /></Button>
+                        <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={tr("{name} documentation", { name: p.name })}><ExternalLink className="h-4 w-4" aria-hidden /></Button>
                       </a>
                       {p.key !== current && (
                         <Button
@@ -302,9 +292,7 @@ function ProviderCatalogCard({ lowCost, current }: { lowCost: boolean; current: 
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">
-          Optional by design: SMS/WhatsApp is an add-on channel - the workspace works fully with email-only flows, and the gateway stays “not configured” until you save credentials.
-        </p>
+        <p className="mt-3 text-xs text-muted-foreground">{tr("Optional by design: SMS/WhatsApp is an add-on channel - the workspace works fully with email-only flows, and the gateway stays “not configured” until you save credentials.")}</p>
       </CardContent>
     </Card>
   );

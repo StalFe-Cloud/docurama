@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useSettingsAct, ToggleRow } from "./settings-shared";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+import { useI18n } from "@/lib/i18n";
 type McpData = {
   config: { enabled: boolean; transport: string; allowedTools: string[]; rateLimitPerMin: number; updatedAt: string };
   tools: { name: string; description: string; scope: string }[];
@@ -48,6 +49,7 @@ export function McpTab() {
 }
 
 function McpConfigCard({ data }: { data: McpData; origin: string }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-mcp"]);
   const [form, setForm] = useState({
     enabled: data.config.enabled,
@@ -72,11 +74,8 @@ function McpConfigCard({ data }: { data: McpData; origin: string }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Bot className="h-4 w-4 text-muted-foreground" aria-hidden /> MCP server - Model Context Protocol
-        </CardTitle>
-        <CardDescription>
-          Expose this workspace to AI assistants (Claude Desktop, Cursor, custom agents) over JSON-RPC 2.0. Authenticated with an API key from Settings → API.
-        </CardDescription>
+          <Bot className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("MCP server - Model Context Protocol")}</CardTitle>
+        <CardDescription>{tr("Expose this workspace to AI assistants (Claude Desktop, Cursor, custom agents) over JSON-RPC 2.0. Authenticated with an API key from Settings → API.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-3 lg:grid-cols-3">
@@ -84,16 +83,16 @@ function McpConfigCard({ data }: { data: McpData; origin: string }) {
             <ToggleRow
               checked={form.enabled}
               onCheckedChange={(v) => setForm({ ...form, enabled: v })}
-              label="Enable the MCP server"
-              desc={`Endpoint: ${origin}/api/mcp - JSON-RPC 2.0 over HTTP (initialize, tools/list, tools/call)`}
+              label={tr("Enable the MCP server")}
+              desc={tr("Endpoint: {origin}/api/mcp - JSON-RPC 2.0 over HTTP (initialize, tools/list, tools/call)", { origin })}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="mcp-transport">Transport</Label>
+            <Label htmlFor="mcp-transport">{tr("Transport")}</Label>
             <Select value={form.transport} onValueChange={(v) => setForm({ ...form, transport: v })}>
               <SelectTrigger id="mcp-transport" className="h-11"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="streamable-http">Streamable HTTP</SelectItem>
+                <SelectItem value="streamable-http">{tr("Streamable HTTP")}</SelectItem>
                 <SelectItem value="sse">HTTP + SSE</SelectItem>
               </SelectContent>
             </Select>
@@ -101,7 +100,7 @@ function McpConfigCard({ data }: { data: McpData; origin: string }) {
         </div>
 
         <div className="space-y-2">
-          <Label>Exposed tools ({form.allowedTools.length})</Label>
+          <Label>{tr("Exposed tools (")}{form.allowedTools.length})</Label>
           <div className="grid gap-2 sm:grid-cols-2">
             {data.tools.map((t) => (
               <label
@@ -114,7 +113,7 @@ function McpConfigCard({ data }: { data: McpData; origin: string }) {
                 <Checkbox
                   checked={form.allowedTools.includes(t.name)}
                   onCheckedChange={(v) => toggleTool(t.name, v === true)}
-                  aria-label={`Expose ${t.name}`}
+                  aria-label={tr("Expose {name}", { name: t.name })}
                 />
                 <span>
                   <span className="font-mono text-xs font-medium">{t.name}</span>
@@ -127,7 +126,7 @@ function McpConfigCard({ data }: { data: McpData; origin: string }) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="mcp-rate">Rate limit (requests / minute / key)</Label>
+            <Label htmlFor="mcp-rate">{tr("Rate limit (requests / minute / key)")}</Label>
             <Input
               id="mcp-rate" type="number" min={10} max={600} value={form.rateLimitPerMin}
               onChange={(e) => setForm({ ...form, rateLimitPerMin: Number(e.target.value) })}
@@ -135,14 +134,13 @@ function McpConfigCard({ data }: { data: McpData; origin: string }) {
             />
           </div>
           <div className="flex items-end justify-between gap-3">
-            <p className="text-xs text-muted-foreground">Last updated {fmtDate(data.config.updatedAt)}</p>
+            <p className="text-xs text-muted-foreground">{tr("Last updated")}{" "}{fmtDate(data.config.updatedAt)}</p>
             <Button
               className="h-11"
               disabled={!dirty || act.isPending || (form.enabled && form.allowedTools.length === 0)}
               onClick={() => act.mutate({ op: "mcp.save", data: { ...form, allowedTools: form.allowedTools } })}
             >
-              <Save className="h-4 w-4" aria-hidden /> Save MCP server
-            </Button>
+              <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save MCP server")}</Button>
           </div>
         </div>
       </CardContent>
@@ -151,6 +149,7 @@ function McpConfigCard({ data }: { data: McpData; origin: string }) {
 }
 
 function McpConnectCard({ enabled, origin }: { enabled: boolean; origin: string }) {
+  const { tr } = useI18n();
   const snippet = JSON.stringify(
     {
       mcpServers: {
@@ -173,11 +172,8 @@ function McpConnectCard({ enabled, origin }: { enabled: boolean; origin: string 
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Plug className="h-4 w-4 text-muted-foreground" aria-hidden /> Connect an assistant
-        </CardTitle>
-        <CardDescription>
-          Add this block to <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">claude_desktop_config.json</code> (or your client&apos;s MCP settings), with a real API key.
-        </CardDescription>
+          <Plug className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Connect an assistant")}</CardTitle>
+        <CardDescription>{tr("Add this block to")}{" "}<code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">claude_desktop_config.json</code>{" "}{tr("(or your client's MCP settings), with a real API key.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex items-center justify-between gap-2">
@@ -186,15 +182,14 @@ function McpConnectCard({ enabled, origin }: { enabled: boolean; origin: string 
         </div>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label>Client configuration (Claude Desktop &amp; compatible)</Label>
+            <Label>{tr("Client configuration (Claude Desktop & compatible)")}</Label>
             <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => navigator.clipboard?.writeText(snippet).catch(() => undefined)}>
-              <Copy className="h-3.5 w-3.5" aria-hidden /> Copy
-            </Button>
+              <Copy className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Copy")}</Button>
           </div>
           <pre className="docurama-scroll overflow-x-auto rounded-xl bg-nautical p-4 text-xs leading-relaxed text-white/90"><code>{snippet}</code></pre>
         </div>
         <div className="space-y-1.5">
-          <Label>Test with curl</Label>
+          <Label>{tr("Test with curl")}</Label>
           <pre className="docurama-scroll overflow-x-auto rounded-xl bg-muted/60 p-4 text-xs leading-relaxed"><code>{testSnippet}</code></pre>
         </div>
       </CardContent>
@@ -203,13 +198,13 @@ function McpConnectCard({ enabled, origin }: { enabled: boolean; origin: string 
 }
 
 function McpToolsCard({ data }: { data: McpData }) {
+  const { tr } = useI18n();
   return (
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Bot className="h-4 w-4 text-muted-foreground" aria-hidden /> Tool catalogue
-        </CardTitle>
-        <CardDescription>Each tool executes real queries against this workspace, scoped by the API key used.</CardDescription>
+          <Bot className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Tool catalogue")}</CardTitle>
+        <CardDescription>{tr("Each tool executes real queries against this workspace, scoped by the API key used.")}</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="divide-y rounded-lg border">
@@ -220,7 +215,7 @@ function McpToolsCard({ data }: { data: McpData }) {
                 <p className="mt-0.5 text-xs text-muted-foreground">{t.description}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">min scope: {t.scope}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">{tr("min scope:")}{" "}{t.scope}</span>
                 {data.config.allowedTools.includes(t.name) && <StatusBadge status="ACTIVE" />}
               </div>
             </li>

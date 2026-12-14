@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
+import { useI18n } from "@/lib/i18n";
 type Dmca = {
   id: string; complainant: string; targetUrl: string; works: string; status: string;
   severity: string; receivedAt: string; slaDueAt: string; resolvedAt: string | null; resolutionNote: string | null;
@@ -32,6 +33,7 @@ type Hold = {
 type TenantOption = { id: string; name: string; slug: string };
 
 export function AdminLegal() {
+  const { tr } = useI18n();
   const queryClient = useQueryClient();
   const [resolveFor, setResolveFor] = useState<Dmca | null>(null);
   const [note, setNote] = useState("");
@@ -77,19 +79,16 @@ export function AdminLegal() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Legal & DSAR"
-        description="DMCA intake with SLA tracking, data-subject rights workflows, and court-order legal holds. Everything is recorded verbatim in the immutable audit chain."
+        title={tr("Legal & DSAR")}
+        description={tr("DMCA intake with SLA tracking, data-subject rights workflows, and court-order legal holds. Everything is recorded verbatim in the immutable audit chain.")}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" className="h-10 gap-1.5" onClick={() => setDmcaDialog(true)}>
-              <Gavel className="h-3.5 w-3.5" /> File DMCA
-            </Button>
+              <Gavel className="h-3.5 w-3.5" />{" "}{tr("File DMCA")}</Button>
             <Button variant="outline" size="sm" className="h-10 gap-1.5" onClick={() => setDsarDialog(true)}>
-              <Scale className="h-3.5 w-3.5" /> Record DSAR
-            </Button>
+              <Scale className="h-3.5 w-3.5" />{" "}{tr("Record DSAR")}</Button>
             <Button size="sm" className="h-10 gap-1.5" onClick={() => setHoldDialog(true)}>
-              <Ban className="h-3.5 w-3.5" /> Issue Legal Hold
-            </Button>
+              <Ban className="h-3.5 w-3.5" />{" "}{tr("Issue Legal Hold")}</Button>
           </div>
         }
       />
@@ -98,17 +97,15 @@ export function AdminLegal() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Gavel className="h-4 w-4 text-muted-foreground" aria-hidden /> DMCA notices - {dmcaOpen.length} open
-          </CardTitle>
+            <Gavel className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("DMCA notices -")}{" "}{dmcaOpen.length}{" "}{tr("open")}</CardTitle>
           <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setDmcaDialog(true)}>
-            <Plus className="h-3.5 w-3.5" /> New notice
-          </Button>
+            <Plus className="h-3.5 w-3.5" />{" "}{tr("New notice")}</Button>
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="space-y-2 p-6" aria-busy>{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-24 animate-pulse rounded-lg bg-muted" />)}</div>
           ) : (data?.dmca ?? []).length === 0 ? (
-            <EmptyState icon={Gavel} title="No DMCA notices" description="Takedown notices submitted through the public intake form or recorded here will appear." />
+            <EmptyState icon={Gavel} title={tr("No DMCA notices")} description={tr("Takedown notices submitted through the public intake form or recorded here will appear.")} />
           ) : (
             <ul className="divide-y">
               {(data?.dmca ?? []).map((n) => {
@@ -129,8 +126,7 @@ export function AdminLegal() {
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                        Received {fmtDate(n.receivedAt)}
+                      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">{tr("Received")}{" "}{fmtDate(n.receivedAt)}
                         <span aria-hidden>·</span>
                         <span className={cn(slaBreached && "font-semibold text-destructive", slaSoon && "font-semibold text-warning")}>
                           {n.status === "OPEN"
@@ -143,13 +139,12 @@ export function AdminLegal() {
                           size="sm" className="h-11"
                           onClick={() => { setResolveFor(n); setNote(""); }}
                         >
-                          <Check className="h-4 w-4" aria-hidden /> Resolve
-                        </Button>
+                          <Check className="h-4 w-4" aria-hidden />{" "}{tr("Resolve")}</Button>
                       )}
                     </div>
                     {n.resolutionNote && (
                       <p className="rounded-lg bg-muted p-3 text-xs text-muted-foreground">
-                        <span className="font-medium text-foreground">Resolution note: </span>{n.resolutionNote}
+                        <span className="font-medium text-foreground">{tr("Resolution note:")}{" "}</span>{n.resolutionNote}
                       </p>
                     )}
                   </li>
@@ -164,17 +159,15 @@ export function AdminLegal() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Scale className="h-4 w-4 text-muted-foreground" aria-hidden /> Data subject requests - GDPR Art. 15-20
-          </CardTitle>
+            <Scale className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Data subject requests - GDPR Art. 15-20")}</CardTitle>
           <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setDsarDialog(true)}>
-            <Plus className="h-3.5 w-3.5" /> Record request
-          </Button>
+            <Plus className="h-3.5 w-3.5" />{" "}{tr("Record request")}</Button>
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="space-y-2 p-6" aria-busy>{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />)}</div>
           ) : (data?.dsar ?? []).length === 0 ? (
-            <EmptyState icon={Scale} title="No DSAR requests" description="Requests submitted through privacy channels or recorded by admin will appear here." />
+            <EmptyState icon={Scale} title={tr("No DSAR requests")} description={tr("Requests submitted through privacy channels or recorded by admin will appear here.")} />
           ) : (
             <ul className="divide-y">
               {(data?.dsar ?? []).map((r) => {
@@ -187,7 +180,7 @@ export function AdminLegal() {
                         <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{r.type}</span>
                       </p>
                       <p className="text-xs text-muted-foreground">
-                        {r.tenantName} · requested {fmtDate(r.requestedAt)}
+                        {r.tenantName}{" "}{tr("· requested")}{" "}{fmtDate(r.requestedAt)}
                         {r.status === "COMPLETED" ? ` · completed ${fmtDate(r.completedAt)}` : r.status === "CANCELED" ? " · cancelled" : ` · due in ${due} day(s)`}
                       </p>
                     </div>
@@ -195,8 +188,7 @@ export function AdminLegal() {
                       <StatusBadge status={r.status} />
                       {r.status === "OPEN" && (
                         <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "run-dsar", id: r.id })}>
-                          <Play className="h-4 w-4" aria-hidden /> Run collection
-                        </Button>
+                          <Play className="h-4 w-4" aria-hidden />{" "}{tr("Run collection")}</Button>
                       )}
                       {r.status === "RUNNING" && (
                         <>
@@ -207,11 +199,9 @@ export function AdminLegal() {
                               refetch();
                             }}
                           >
-                            <FileDown className="h-4 w-4" aria-hidden /> Download archive
-                          </Button>
+                            <FileDown className="h-4 w-4" aria-hidden />{" "}{tr("Download archive")}</Button>
                           <Button size="sm" variant="outline" className="h-11 text-destructive hover:text-destructive" onClick={() => act.mutate({ op: "cancel-dsar", id: r.id })}>
-                            <X className="h-4 w-4" aria-hidden /> Cancel
-                          </Button>
+                            <X className="h-4 w-4" aria-hidden />{" "}{tr("Cancel")}</Button>
                         </>
                       )}
                     </div>
@@ -227,17 +217,15 @@ export function AdminLegal() {
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Ban className="h-4 w-4 text-muted-foreground" aria-hidden /> Legal holds
-          </CardTitle>
+            <Ban className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Legal holds")}</CardTitle>
           <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs" onClick={() => setHoldDialog(true)}>
-            <Plus className="h-3.5 w-3.5" /> Issue hold
-          </Button>
+            <Plus className="h-3.5 w-3.5" />{" "}{tr("Issue hold")}</Button>
         </CardHeader>
         <CardContent className="p-0">
           {isLoading ? (
             <div className="space-y-2 p-6" aria-busy>{Array.from({ length: 2 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />)}</div>
           ) : (data?.holds ?? []).length === 0 ? (
-            <EmptyState title="No active legal holds" description="Retention is suspended for workspaces under court or regulatory hold." />
+            <EmptyState title={tr("No active legal holds")} description={tr("Retention is suspended for workspaces under court or regulatory hold.")} />
           ) : (
             <ul className="divide-y">
               {(data?.holds ?? []).map((h) => (
@@ -246,16 +234,14 @@ export function AdminLegal() {
                     <p className="text-sm font-medium">{h.reason}</p>
                     <p className="mt-0.5 text-xs text-muted-foreground">{h.scope}</p>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {h.tenantName} · issued by {h.issuedBy} · {fmtDate(h.issuedAt)}
+                      {h.tenantName}{" "}{tr("· issued by")}{" "}{h.issuedBy} · {fmtDate(h.issuedAt)}
                       {h.releasedAt ? ` · released ${fmtDate(h.releasedAt)}` : ""}
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <StatusBadge status={h.status} />
                     {h.status === "ACTIVE" && (
-                      <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "release-hold", id: h.id })}>
-                        Release hold
-                      </Button>
+                      <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "release-hold", id: h.id })}>{tr("Release hold")}</Button>
                     )}
                   </div>
                 </li>
@@ -269,14 +255,12 @@ export function AdminLegal() {
       <Dialog open={holdDialog} onOpenChange={setHoldDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Issue Legal Hold</DialogTitle>
-            <DialogDescription>
-              Suspend automated retention policies and deletions for a specific workspace under legal or regulatory inquiry.
-            </DialogDescription>
+            <DialogTitle>{tr("Issue Legal Hold")}</DialogTitle>
+            <DialogDescription>{tr("Suspend automated retention policies and deletions for a specific workspace under legal or regulatory inquiry.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="hold-tenant">Target Workspace</Label>
+              <Label htmlFor="hold-tenant">{tr("Target Workspace")}</Label>
               <select
                 id="hold-tenant"
                 value={holdForm.tenantId || (tenants[0]?.id ?? "")}
@@ -289,28 +273,28 @@ export function AdminLegal() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hold-reason">Legal Matter / Reason</Label>
+              <Label htmlFor="hold-reason">{tr("Legal Matter / Reason")}</Label>
               <Input
                 id="hold-reason"
-                placeholder="e.g. Subpoena 2026-CV-8192 or Internal Audit Investigation"
+                placeholder={tr("e.g. Subpoena 2026-CV-8192 or Internal Audit Investigation")}
                 value={holdForm.reason}
                 onChange={(e) => setHoldForm({ ...holdForm, reason: e.target.value })}
                 className="h-11"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hold-scope">Preservation Scope</Label>
+              <Label htmlFor="hold-scope">{tr("Preservation Scope")}</Label>
               <Textarea
                 id="hold-scope"
                 rows={3}
-                placeholder="e.g. All executed contracts, audit trails, and recipient logs from Q1 2026 onwards."
+                placeholder={tr("e.g. All executed contracts, audit trails, and recipient logs from Q1 2026 onwards.")}
                 value={holdForm.scope}
                 onChange={(e) => setHoldForm({ ...holdForm, scope: e.target.value })}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setHoldDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setHoldDialog(false)}>{tr("Cancel")}</Button>
             <Button
               disabled={act.isPending || !holdForm.reason.trim() || !holdForm.scope.trim()}
               onClick={() => act.mutate({
@@ -332,14 +316,12 @@ export function AdminLegal() {
       <Dialog open={dsarDialog} onOpenChange={setDsarDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Record Data Subject Request (DSAR)</DialogTitle>
-            <DialogDescription>
-              Log a GDPR/CCPA privacy request (Articles 15-20) received via support or legal email.
-            </DialogDescription>
+            <DialogTitle>{tr("Record Data Subject Request (DSAR)")}</DialogTitle>
+            <DialogDescription>{tr("Log a GDPR/CCPA privacy request (Articles 15-20) received via support or legal email.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="dsar-email">Subject Email Address</Label>
+              <Label htmlFor="dsar-email">{tr("Subject Email Address")}</Label>
               <Input
                 id="dsar-email"
                 type="email"
@@ -351,7 +333,7 @@ export function AdminLegal() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="dsar-type">Request Type</Label>
+                <Label htmlFor="dsar-type">{tr("Request Type")}</Label>
                 <select
                   id="dsar-type"
                   value={dsarForm.type}
@@ -365,7 +347,7 @@ export function AdminLegal() {
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="dsar-days">SLA Due Days</Label>
+                <Label htmlFor="dsar-days">{tr("SLA Due Days")}</Label>
                 <Input
                   id="dsar-days"
                   type="number"
@@ -378,18 +360,18 @@ export function AdminLegal() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="dsar-notes">Intake Notes / Verification Details</Label>
+              <Label htmlFor="dsar-notes">{tr("Intake Notes / Verification Details")}</Label>
               <Textarea
                 id="dsar-notes"
                 rows={3}
-                placeholder="ID verification completed via signed request email."
+                placeholder={tr("ID verification completed via signed request email.")}
                 value={dsarForm.notes}
                 onChange={(e) => setDsarForm({ ...dsarForm, notes: e.target.value })}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDsarDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDsarDialog(false)}>{tr("Cancel")}</Button>
             <Button
               disabled={act.isPending || !dsarForm.subjectEmail.trim()}
               onClick={() => act.mutate({
@@ -412,24 +394,22 @@ export function AdminLegal() {
       <Dialog open={dmcaDialog} onOpenChange={setDmcaDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>File DMCA Takedown Notice</DialogTitle>
-            <DialogDescription>
-              Record an incoming intellectual property infringement notice with SLA tracking.
-            </DialogDescription>
+            <DialogTitle>{tr("File DMCA Takedown Notice")}</DialogTitle>
+            <DialogDescription>{tr("Record an incoming intellectual property infringement notice with SLA tracking.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="dmca-complainant">Complainant / Rights Holder</Label>
+              <Label htmlFor="dmca-complainant">{tr("Complainant / Rights Holder")}</Label>
               <Input
                 id="dmca-complainant"
-                placeholder="e.g. Legal Dept, Example Corp Ltd"
+                placeholder={tr("e.g. Legal Dept, Example Corp Ltd")}
                 value={dmcaForm.complainant}
                 onChange={(e) => setDmcaForm({ ...dmcaForm, complainant: e.target.value })}
                 className="h-11"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="dmca-url">Target URL</Label>
+              <Label htmlFor="dmca-url">{tr("Target URL")}</Label>
               <Input
                 id="dmca-url"
                 placeholder="https://docurama.eu/verify/..."
@@ -439,30 +419,30 @@ export function AdminLegal() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="dmca-works">Description of Infringing Works</Label>
+              <Label htmlFor="dmca-works">{tr("Description of Infringing Works")}</Label>
               <Textarea
                 id="dmca-works"
                 rows={2}
-                placeholder="Copyrighted document template or proprietary content."
+                placeholder={tr("Copyrighted document template or proprietary content.")}
                 value={dmcaForm.works}
                 onChange={(e) => setDmcaForm({ ...dmcaForm, works: e.target.value })}
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="dmca-sev">Severity</Label>
+                <Label htmlFor="dmca-sev">{tr("Severity")}</Label>
                 <select
                   id="dmca-sev"
                   value={dmcaForm.severity}
                   onChange={(e) => setDmcaForm({ ...dmcaForm, severity: e.target.value })}
                   className="flex h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <option value="NORMAL">NORMAL (14 days)</option>
-                  <option value="HIGH">HIGH (48 hours)</option>
+                  <option value="NORMAL">{tr("NORMAL (14 days)")}</option>
+                  <option value="HIGH">{tr("HIGH (48 hours)")}</option>
                 </select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="dmca-sla">SLA Days</Label>
+                <Label htmlFor="dmca-sla">{tr("SLA Days")}</Label>
                 <Input
                   id="dmca-sla"
                   type="number"
@@ -476,7 +456,7 @@ export function AdminLegal() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDmcaDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDmcaDialog(false)}>{tr("Cancel")}</Button>
             <Button
               disabled={act.isPending || !dmcaForm.complainant.trim() || !dmcaForm.targetUrl.trim() || !dmcaForm.works.trim()}
               onClick={() => act.mutate({
@@ -500,23 +480,22 @@ export function AdminLegal() {
       <Dialog open={!!resolveFor} onOpenChange={(v) => !v && setResolveFor(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Resolve DMCA notice</DialogTitle>
+            <DialogTitle>{tr("Resolve DMCA notice")}</DialogTitle>
             <DialogDescription>
-              {resolveFor?.complainant} - the resolution note is stored verbatim and appears in the audit chain.
-            </DialogDescription>
+              {resolveFor?.complainant}{" "}{tr("- the resolution note is stored verbatim and appears in the audit chain.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
-            <Label htmlFor="resolution-note">Resolution note <span className="text-destructive" aria-hidden>*</span></Label>
+            <Label htmlFor="resolution-note">{tr("Resolution note")}{" "}<span className="text-destructive" aria-hidden>*</span></Label>
             <Textarea
               id="resolution-note" rows={4} value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="e.g. Document disabled, signer and tenant notified, repeat-infringer flag applied to workspace."
+              placeholder={tr("e.g. Document disabled, signer and tenant notified, repeat-infringer flag applied to workspace.")}
               aria-required="true"
             />
             <p className="text-xs text-muted-foreground">{note.length}/500 characters</p>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setResolveFor(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setResolveFor(null)}>{tr("Cancel")}</Button>
             <Button
               disabled={!note.trim() || note.length > 500 || act.isPending}
               onClick={() => act.mutateAsync({ op: "resolve-dmca", id: resolveFor!.id, data: { note: note.trim() } }).then(() => setResolveFor(null))}

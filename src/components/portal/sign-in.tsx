@@ -12,6 +12,7 @@ import { ApiError, setSessionToken } from "@/lib/client";
 import { BrandLogo, BRAND_LEGAL_NAME, BRAND_ADDRESS } from "@/components/brand/logo";
 import { MarketingHomeLink } from "@/components/brand/home-link";
 
+import { useI18n, T } from "@/lib/i18n";
 /**
  * One-click sign-in for the QA dataset. These are working credentials printed
  * in plain text, so the block is gated behind an explicit opt-in rather than
@@ -29,16 +30,16 @@ const DEMO_MODE = process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 const DEMO_ACCOUNTS = DEMO_MODE ? [
   {
-    label: "Platform Admin - demo",
+    get label() { return T("Platform Admin - demo"); },
     email: "demo-admin@docurama.test",
     password: "DemoAdmin2026!",
-    desc: "Full admin control panel: tenants, compliance, billing, ops",
+    get desc() { return T("Full admin control panel: tenants, compliance, billing, ops"); },
   },
   {
-    label: "Workspace Admin - StålFe",
+    get label() { return T("Workspace Admin - StålFe"); },
     email: "camille.laurent@stalfe.test",
     password: "DemoStalfe2026!",
-    desc: "Enterprise user portal: documents, templates, settings",
+    get desc() { return T("Enterprise user portal: documents, templates, settings"); },
   },
 ] : [];
 
@@ -55,6 +56,7 @@ type LoginBody = {
 };
 
 export function SignIn() {
+  const { tr } = useI18n();
   const [view, setView] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -80,7 +82,7 @@ export function SignIn() {
       }),
     onSuccess: () => {
       setForgotSubmitted(true);
-      toast.success("Reset instructions sent");
+      toast.success(tr("Reset instructions sent"));
     },
     onError: (err: ApiError) => {
       toast.error(err.message || "Failed to request reset link");
@@ -124,7 +126,7 @@ export function SignIn() {
         window.history.pushState({}, "", "/");
       }
       queryClient.invalidateQueries({ queryKey: ["session"] });
-      toast.success("Welcome back");
+      toast.success(tr("Welcome back"));
     },
     onError: (err: ApiError) => {
       toast.error(err.message || "Sign-in failed");
@@ -179,13 +181,8 @@ export function SignIn() {
           <MarketingHomeLink><BrandLogo invert tagline size="md" /></MarketingHomeLink>
         </div>
         <div className="relative max-w-md space-y-5">
-          <h1 className="text-3xl font-semibold leading-tight tracking-tight">
-            The enterprise portal for signed, sealed and verifiable documents.
-          </h1>
-          <p className="text-sm leading-relaxed text-white/70">
-            PAdES digital signatures with honest conformance reporting, RFC 3161 timestamps,
-            GDPR-grade compliance operations and full platform administration - in one console.
-          </p>
+          <h1 className="text-3xl font-semibold leading-tight tracking-tight">{tr("The enterprise portal for signed, sealed and verifiable documents.")}</h1>
+          <p className="text-sm leading-relaxed text-white/70">{tr("PAdES digital signatures with honest conformance reporting, RFC 3161 timestamps, GDPR-grade compliance operations and full platform administration - in one console.")}</p>
           <ul className="space-y-2.5 text-sm text-white/80">
             {[
               "Cryptographic verification with copyable evidence digests",
@@ -200,8 +197,7 @@ export function SignIn() {
           </ul>
         </div>
         <p className="relative text-xs text-white/40">
-          © 2026 {BRAND_LEGAL_NAME} · {BRAND_ADDRESS} · EU data residency · eIDAS &amp; ESIGN compliant workflows
-        </p>
+          © 2026 {BRAND_LEGAL_NAME} · {BRAND_ADDRESS}{" "}{tr("· EU data residency · eIDAS & ESIGN compliant workflows")}</p>
       </div>
 
       {/* Form panel */}
@@ -234,14 +230,10 @@ export function SignIn() {
                   <ShieldCheck className="h-6 w-6" />
                 </div>
                 <div className="space-y-1">
-                  <h3 className="text-base font-semibold text-foreground">Check your inbox</h3>
-                  <p className="text-sm text-muted-foreground">
-                    If an account exists for <span className="font-medium text-foreground">{forgotEmail || email}</span>, a secure password reset link has been sent.
-                  </p>
+                  <h3 className="text-base font-semibold text-foreground">{tr("Check your inbox")}</h3>
+                  <p className="text-sm text-muted-foreground">{tr("If an account exists for")}{" "}<span className="font-medium text-foreground">{forgotEmail || email}</span>{tr(", a secure password reset link has been sent.")}</p>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  The link is valid for 1 hour. Be sure to check your spam or quarantine folders.
-                </p>
+                <p className="text-xs text-muted-foreground">{tr("The link is valid for 1 hour. Be sure to check your spam or quarantine folders.")}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -251,13 +243,12 @@ export function SignIn() {
                     setForgotSubmitted(false);
                   }}
                 >
-                  <ArrowLeft className="mr-2 h-4 w-4" /> Back to sign in
-                </Button>
+                  <ArrowLeft className="mr-2 h-4 w-4" />{" "}{tr("Back to sign in")}</Button>
               </div>
             ) : (
               <form onSubmit={submitForgot} className="space-y-4" noValidate>
                 <div className="space-y-1.5">
-                  <Label htmlFor="forgot-email">Work email</Label>
+                  <Label htmlFor="forgot-email">{tr("Work email")}</Label>
                   <Input
                     id="forgot-email"
                     type="email"
@@ -277,9 +268,9 @@ export function SignIn() {
                   disabled={forgotMutation.isPending || !(forgotEmail.trim() || email.trim())}
                 >
                   {forgotMutation.isPending ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending reset link…</>
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />{" "}{tr("Sending reset link…")}</>
                   ) : (
-                    <><KeyRound className="mr-2 h-4 w-4" /> Send reset link</>
+                    <><KeyRound className="mr-2 h-4 w-4" />{" "}{tr("Send reset link")}</>
                   )}
                 </Button>
                 {forgotMutation.isError && (
@@ -296,8 +287,7 @@ export function SignIn() {
                     }}
                     className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                   >
-                    <ArrowLeft className="h-3.5 w-3.5" /> Back to sign in
-                  </button>
+                    <ArrowLeft className="h-3.5 w-3.5" />{" "}{tr("Back to sign in")}</button>
                 </div>
               </form>
             )
@@ -305,24 +295,24 @@ export function SignIn() {
             <form onSubmit={submit} className="space-y-4" noValidate>
               {completedEnrollment ? (
                 <div className="space-y-4">
-                  <h3 className="font-semibold">Save your recovery codes</h3>
-                  <p className="text-sm text-muted-foreground">Keep these codes somewhere safe. Each works once if you lose your authenticator. They are shown only now.</p>
+                  <h3 className="font-semibold">{tr("Save your recovery codes")}</h3>
+                  <p className="text-sm text-muted-foreground">{tr("Keep these codes somewhere safe. Each works once if you lose your authenticator. They are shown only now.")}</p>
                   <pre className="rounded border bg-muted p-3 text-sm select-all">{completedEnrollment.recoveryCodes?.join("\n")}</pre>
                   <Button type="button" className="w-full" onClick={() => {
                     if (completedEnrollment.token) setSessionToken(completedEnrollment.token);
                     setCompletedEnrollment(null); setPassword("");
                     window.history.pushState({}, "", "/");
                     queryClient.invalidateQueries({ queryKey: ["session"] });
-                    toast.success("Two-factor authentication enabled");
-                  }}>I saved my codes — continue</Button>
+                    toast.success(tr("Two-factor authentication enabled"));
+                  }}>{tr("I saved my codes — continue")}</Button>
                 </div>
               ) : challenge ? (
                 <>
                   {enrollment && <div className="space-y-2 rounded border p-3">
-                    <h3 className="font-semibold">Set up two-factor authentication</h3>
-                    <p className="text-sm text-muted-foreground">Your workspace requires an authenticator. Add this setup key to your app, then enter its six-digit code.</p>
+                    <h3 className="font-semibold">{tr("Set up two-factor authentication")}</h3>
+                    <p className="text-sm text-muted-foreground">{tr("Your workspace requires an authenticator. Add this setup key to your app, then enter its six-digit code.")}</p>
                     <code className="block break-all select-all text-sm">{enrollment.secret}</code>
-                    <a className="text-sm underline" href={enrollment.uri}>Open in your authenticator app</a>
+                    <a className="text-sm underline" href={enrollment.uri}>{tr("Open in your authenticator app")}</a>
                   </div>}
                   <div className="space-y-1.5">
                     <Label htmlFor="otp">{useRecovery ? "Recovery code" : "Verification code"}</Label>
@@ -341,9 +331,9 @@ export function SignIn() {
                   </div>
                   <Button type="submit" className="w-full" disabled={login.isPending || otp.trim().length < 4}>
                     {login.isPending ? (
-                      <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Verifying…</>
+                      <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{" "}{tr("Verifying…")}</>
                     ) : (
-                      <><KeyRound className="h-4 w-4" aria-hidden /> Verify and sign in</>
+                      <><KeyRound className="h-4 w-4" aria-hidden />{" "}{tr("Verify and sign in")}</>
                     )}
                   </Button>
                   <div className="flex items-center justify-between text-sm">
@@ -359,14 +349,13 @@ export function SignIn() {
                       onClick={backToPassword}
                       className="flex items-center gap-1 text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                     >
-                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden /> Back
-                    </button>
+                      <ArrowLeft className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Back")}</button>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="space-y-1.5">
-                    <Label htmlFor="email">Work email</Label>
+                    <Label htmlFor="email">{tr("Work email")}</Label>
                     <Input
                       id="email" type="email" autoComplete="email" required value={email}
                       onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com"
@@ -381,17 +370,15 @@ export function SignIn() {
                         onClick={() => {
                           window.location.href = `/api/auth/sso/start?email=${encodeURIComponent(email.trim())}`;
                         }}
-                      >
-                        Continue with {sso.label ?? "single sign-on"}
+                      >{tr("Continue with")}{" "}{sso.label ?? "single sign-on"}
                       </Button>
                       <p className="text-center text-xs text-muted-foreground">
-                        {email.trim().split("@")[1]} uses {sso.protocol === "SAML" ? "SAML" : "OIDC"} single sign-on — continue with your identity provider, or use your password below.
-                      </p>
+                        {email.trim().split("@")[1]}{" "}{tr("uses")}{" "}{sso.protocol === "SAML" ? "SAML" : "OIDC"}{" "}{tr("single sign-on — continue with your identity provider, or use your password below.")}</p>
                     </div>
                   )}
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <Label htmlFor="password">Password</Label>
+                      <Label htmlFor="password">{tr("Password")}</Label>
                       <button
                         type="button"
                         onClick={() => {
@@ -399,9 +386,7 @@ export function SignIn() {
                           setForgotEmail(email);
                         }}
                         className="text-xs text-primary underline-offset-4 hover:underline"
-                      >
-                        Forgot password?
-                      </button>
+                      >{tr("Forgot password?")}</button>
                     </div>
                     <Input
                       id="password" type="password" autoComplete="current-password" required value={password}
@@ -410,9 +395,9 @@ export function SignIn() {
                   </div>
                   <Button type="submit" className="w-full" disabled={login.isPending}>
                     {login.isPending ? (
-                      <><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Signing in…</>
+                      <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />{" "}{tr("Signing in…")}</>
                     ) : (
-                      <><Lock className="h-4 w-4" aria-hidden /> Sign in securely</>
+                      <><Lock className="h-4 w-4" aria-hidden />{" "}{tr("Sign in securely")}</>
                     )}
                   </Button>
                 </>
@@ -426,19 +411,14 @@ export function SignIn() {
           )}
 
           {view === "signin" && !challenge && (
-            <p className="text-center text-sm text-muted-foreground">
-              New to Docurama?{" "}
-              <a href="/welcome" className="font-medium text-primary underline-offset-4 hover:underline">
-                Create a free account
-              </a>
+            <p className="text-center text-sm text-muted-foreground">{tr("New to Docurama?")}{" "}
+              <a href="/welcome" className="font-medium text-primary underline-offset-4 hover:underline">{tr("Create a free account")}</a>
             </p>
           )}
 
           {DEMO_MODE && view === "signin" && !challenge && (
             <div className="space-y-3">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Demo accounts - one click to enter
-              </p>
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Demo accounts - one click to enter")}</p>
               {DEMO_ACCOUNTS.map((acc) => (
                 <button
                   key={acc.email}

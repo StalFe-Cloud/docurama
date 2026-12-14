@@ -7,6 +7,16 @@ import { LOCALE_COOKIE, translate, trPlural as pluralFor, type Locale, type Vars
 
 export type { Locale } from "@/lib/locale";
 
+/**
+ * The browser's current language, for text built outside a component's
+ * render (event handlers, helpers): T("Saved"). Inside components prefer
+ * useI18n().tr, which also re-renders on a language switch. The server
+ * never relies on this (portal screens render in the browser only).
+ */
+// The server writes the visitor's language into <html lang> (src/app/layout.tsx).
+let activeLocale: Locale = typeof document !== "undefined" && document.documentElement.lang === "fr" ? "fr" : "en";
+export const T = (text: string, vars?: Vars) => translate(activeLocale, text, vars);
+
 const dictionaries: Record<Locale, any> = {
   en: enMessages,
   fr: frMessages,
@@ -70,6 +80,7 @@ export function I18nProvider({ children, initialLocale, persist = true }: { chil
     setLocaleState(newLocale);
     document.documentElement.lang = newLocale;
     if (!persist) return;
+    activeLocale = newLocale;
     document.cookie = `${LOCALE_COOKIE}=${newLocale};path=/;max-age=31536000;SameSite=Lax`;
     // Signed in: the account remembers it (emails to this person follow it too).
     void fetch("/api/auth/locale", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ locale: newLocale }) }).catch(() => undefined);

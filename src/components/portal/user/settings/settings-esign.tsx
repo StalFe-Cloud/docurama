@@ -22,6 +22,7 @@ import { ListOrdered } from "lucide-react";
 import { MODE_LABELS, ROLE_LABELS, type RoutingPresetView } from "@/components/portal/user/routing-editor";
 import { describeRoute, type RecipientRole, type RoutingMode } from "@/lib/routing";
 
+import { useI18n } from "@/lib/i18n";
 type EsignData = {
   certificates: {
     id: string; commonName: string; organization: string | null; email: string | null;
@@ -81,6 +82,7 @@ export function EsignTab() {
 // ── Signing order: workspace default, delegation, presets ──────────────────
 
 function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs"]; presets: RoutingPresetView[]; canEdit: boolean }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-esign"]);
   const initial = (prefs.defaultRouting ?? "SEQUENTIAL") as RoutingMode;
   const [mode, setMode] = useState<RoutingMode>(initial);
@@ -90,15 +92,12 @@ function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs
     <Card data-testid="signing-order-settings">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <ListOrdered className="h-4 w-4 text-primary" aria-hidden /> Signing order
-        </CardTitle>
-        <CardDescription>
-          How new documents are routed unless the sender chooses otherwise. Reminders and deadline emails always go to the people whose turn it is.
-        </CardDescription>
+          <ListOrdered className="h-4 w-4 text-primary" aria-hidden />{" "}{tr("Signing order")}</CardTitle>
+        <CardDescription>{tr("How new documents are routed unless the sender chooses otherwise. Reminders and deadline emails always go to the people whose turn it is.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="default-routing">Default signing order</Label>
+          <Label htmlFor="default-routing">{tr("Default signing order")}</Label>
           <select
             id="default-routing" value={mode} disabled={!canEdit}
             onChange={(e) => setMode(e.target.value as RoutingMode)}
@@ -110,21 +109,18 @@ function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs
         </div>
         <ToggleRow
           checked={delegation} onCheckedChange={setDelegation} disabled={!canEdit}
-          label="Let recipients forward a document to a colleague"
-          desc="A signer or approver can hand their turn to someone else, with a reason. You are told who and why, and it is recorded in the audit trail. Off by default."
+          label={tr("Let recipients forward a document to a colleague")}
+          desc={tr("A signer or approver can hand their turn to someone else, with a reason. You are told who and why, and it is recorded in the audit trail. Off by default.")}
         />
         {canEdit && (
           <Button size="sm" disabled={!dirty || act.isPending} onClick={() => act.mutate({ op: "signingOrder.save", data: { defaultRouting: mode, allowDelegation: delegation } })}>
-            <Save className="h-4 w-4" aria-hidden /> Save signing order
-          </Button>
+            <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save signing order")}</Button>
         )}
         <div className="space-y-2 border-t pt-4">
-          <p className="text-sm font-medium">Presets</p>
-          <p className="text-xs text-muted-foreground">
-            Saved routes the team applies in the send dialog (Signing order, Apply a preset). Save one from the send dialog once a route is set up.
-          </p>
+          <p className="text-sm font-medium">{tr("Presets")}</p>
+          <p className="text-xs text-muted-foreground">{tr("Saved routes the team applies in the send dialog (Signing order, Apply a preset). Save one from the send dialog once a route is set up.")}</p>
           {presets.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No presets yet.</p>
+            <p className="text-sm text-muted-foreground">{tr("No presets yet.")}</p>
           ) : (
             <ul className="space-y-1.5" data-testid="routing-presets">
               {presets.map((p) => {
@@ -135,11 +131,11 @@ function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs
                     <span className="min-w-0">
                       <span className="block text-sm font-medium">{p.name}</span>
                       <span className="block text-xs text-muted-foreground">
-                        {MODE_LABELS[(p.routing in MODE_LABELS ? p.routing : "STEPS") as RoutingMode].title} · {p.slots.length} people · {describeRoute(p.routing, people, p.rules as Record<string, "ALL" | "ANY">)}
+                        {MODE_LABELS[(p.routing in MODE_LABELS ? p.routing : "STEPS") as RoutingMode].title} · {p.slots.length}{" "}{tr("people ·")}{" "}{describeRoute(p.routing, people, p.rules as Record<string, "ALL" | "ANY">)}
                       </span>
                     </span>
                     {(canEdit || p.mine) && (
-                      <Button variant="ghost" size="sm" className="text-destructive" aria-label={`Delete preset ${p.name}`}
+                      <Button variant="ghost" size="sm" className="text-destructive" aria-label={tr("Delete preset {name}", { name: p.name })}
                         onClick={() => act.mutate({ op: "routingPreset.delete", id: p.id })}>
                         <Trash2 className="h-4 w-4" aria-hidden />
                       </Button>
@@ -160,6 +156,7 @@ function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs
 function CertificatesCard({ certs, identity, keyVault }: {
   certs: EsignData["certificates"]; identity: EsignData["sealIdentity"]; keyVault: boolean;
 }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-esign"]);
   const [create, setCreate] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -170,28 +167,21 @@ function CertificatesCard({ certs, identity, keyVault }: {
       <CardHeader className="flex-row items-center justify-between">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Award className="h-4 w-4 text-muted-foreground" aria-hidden /> Seal and signing certificates
-          </CardTitle>
-          <CardDescription>
-            Every completed PDF is digitally signed (PAdES) by the workspace seal identity, assigned automatically.
-            Import a CA-issued seal certificate so PDF readers show your organisation as a trusted signer, or issue one here.
-          </CardDescription>
+            <Award className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Seal and signing certificates")}</CardTitle>
+          <CardDescription>{tr("Every completed PDF is digitally signed (PAdES) by the workspace seal identity, assigned automatically. Import a CA-issued seal certificate so PDF readers show your organisation as a trusted signer, or issue one here.")}</CardDescription>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" className="h-10" onClick={() => setImporting(true)}>
-            <Upload className="h-4 w-4" aria-hidden /> Import .p12
-          </Button>
+            <Upload className="h-4 w-4" aria-hidden />{" "}{tr("Import .p12")}</Button>
           <Button size="sm" className="h-10" onClick={() => setCreate(true)}>
-            <Plus className="h-4 w-4" aria-hidden /> New certificate
-          </Button>
+            <Plus className="h-4 w-4" aria-hidden />{" "}{tr("New certificate")}</Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {/* Who signs this workspace's sealed PDFs right now */}
         <div className="rounded-xl border bg-muted/30 p-4" data-testid="seal-identity">
           <p className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <BadgeCheck className="h-3.5 w-3.5 text-primary" aria-hidden /> Seal identity (automatic)
-          </p>
+            <BadgeCheck className="h-3.5 w-3.5 text-primary" aria-hidden />{" "}{tr("Seal identity (automatic)")}</p>
           <p className="mt-1.5 text-sm font-medium">{identity.label}</p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             {identity.source === "certificate"
@@ -199,17 +189,13 @@ function CertificatesCard({ certs, identity, keyVault }: {
               : `Self-signed, created for this workspace${identity.sanDomain ? ` · carries your verified domain ${identity.sanDomain}` : ""}. PDF readers confirm the document is intact and timestamped, and show the signer as not yet trusted until you import a CA-issued seal certificate.`}
           </p>
           {!keyVault && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Importing a CA-issued certificate needs server-side key encryption (DOCURAMA_KEY_ENCRYPTION_KEY) to be configured by your administrator.
-            </p>
+            <p className="mt-2 text-xs text-muted-foreground">{tr("Importing a CA-issued certificate needs server-side key encryption (DOCURAMA_KEY_ENCRYPTION_KEY) to be configured by your administrator.")}</p>
           )}
         </div>
         {certs.length === 0 ? (
           <div className="rounded-lg border border-dashed p-6 text-center">
             <FileSignature className="mx-auto mb-2 h-8 w-8 text-muted-foreground" aria-hidden />
-            <p className="text-sm text-muted-foreground">
-              No certificates yet. Sealed PDFs are signed with the workspace evidence key above; import a CA-issued seal certificate or issue a sealing certificate to replace it.
-            </p>
+            <p className="text-sm text-muted-foreground">{tr("No certificates yet. Sealed PDFs are signed with the workspace evidence key above; import a CA-issued seal certificate or issue a sealing certificate to replace it.")}</p>
           </div>
         ) : (
           certs.map((c) => (
@@ -220,14 +206,14 @@ function CertificatesCard({ certs, identity, keyVault }: {
                     <p className="text-sm font-medium">{c.commonName}</p>
                     <StatusBadge status={c.status} />
                     <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{c.purpose}</span>
-                    {c.origin === "imported" && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">imported</span>}
+                    {c.origin === "imported" && <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{tr("imported")}</span>}
                     {c.status === "ACTIVE" && c.purpose === "sealing" && c.serverKey && (
-                      <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">Signs sealed PDFs</span>
+                      <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary">{tr("Signs sealed PDFs")}</span>
                     )}
                   </div>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {c.keyAlgorithm} · {c.signatureAlgorithm} · valid {fmtDate(c.notBefore)} → {fmtDate(c.notAfter)}
-                    {c.organization ? ` · ${c.organization}` : ""} · created by {c.createdBy}
+                    {c.keyAlgorithm} · {c.signatureAlgorithm}{" "}{tr("· valid")}{" "}{fmtDate(c.notBefore)} → {fmtDate(c.notAfter)}
+                    {c.organization ? ` · ${c.organization}` : ""}{" "}{tr("· created by")}{" "}{c.createdBy}
                   </p>
                   {c.status !== "PENDING" && (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -239,8 +225,7 @@ function CertificatesCard({ certs, identity, keyVault }: {
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   {c.status === "PENDING" && (
                     <Button size="sm" className="h-10" onClick={() => setProvision({ id: c.id, name: c.commonName })}>
-                      <Zap className="h-4 w-4" aria-hidden /> Provision now
-                    </Button>
+                      <Zap className="h-4 w-4" aria-hidden />{" "}{tr("Provision now")}</Button>
                   )}
                   {c.status === "ISSUED" && (
                     <>
@@ -250,8 +235,7 @@ function CertificatesCard({ certs, identity, keyVault }: {
                         </a>
                       )}
                       <Button size="sm" className="h-10" onClick={() => act.mutate({ op: "cert.activate", id: c.id })}>
-                        <ShieldCheck className="h-4 w-4" aria-hidden /> Activate
-                      </Button>
+                        <ShieldCheck className="h-4 w-4" aria-hidden />{" "}{tr("Activate")}</Button>
                     </>
                   )}
                   {c.status === "ACTIVE" && c.hasBundle && (
@@ -261,21 +245,21 @@ function CertificatesCard({ certs, identity, keyVault }: {
                   )}
                   {["ISSUED", "ACTIVE"].includes(c.status) && (
                     <ConfirmDialog
-                      trigger={<Button size="sm" variant="outline" className="h-10 text-destructive hover:text-destructive"><Ban className="h-4 w-4" aria-hidden /> Revoke</Button>}
-                      title={`Revoke “${c.commonName}”?`}
+                      trigger={<Button size="sm" variant="outline" className="h-10 text-destructive hover:text-destructive"><Ban className="h-4 w-4" aria-hidden />{" "}{tr("Revoke")}</Button>}
+                      title={tr("Revoke “{commonName}”?", { commonName: c.commonName })}
                       description={c.purpose === "sealing"
                         ? "It stops signing sealed PDFs immediately and its key is deleted; the workspace evidence key takes over until another sealing certificate is active. Documents already sealed stay valid."
                         : "The stored .p12 bundle is deleted. Documents already signed stay valid."}
-                      confirmLabel="Revoke certificate"
+                      confirmLabel={tr("Revoke certificate")}
                       onConfirm={() => act.mutateAsync({ op: "cert.revoke", id: c.id })}
                     />
                   )}
                   {["PENDING", "REVOKED", "EXPIRED"].includes(c.status) && (
                     <ConfirmDialog
-                      trigger={<Button variant="ghost" size="icon" className="h-10 w-10 text-destructive" aria-label={`Delete ${c.commonName}`}><Trash2 className="h-4 w-4" aria-hidden /></Button>}
-                      title={`Delete “${c.commonName}”?`}
-                      description="The certificate record and any stored bundle are removed."
-                      confirmLabel="Delete"
+                      trigger={<Button variant="ghost" size="icon" className="h-10 w-10 text-destructive" aria-label={tr("Delete {commonName}", { commonName: c.commonName })}><Trash2 className="h-4 w-4" aria-hidden /></Button>}
+                      title={tr("Delete “{commonName}”?", { commonName: c.commonName })}
+                      description={tr("The certificate record and any stored bundle are removed.")}
+                      confirmLabel={tr("Delete")}
                       onConfirm={() => act.mutateAsync({ op: "cert.delete", id: c.id })}
                     />
                   )}
@@ -284,9 +268,7 @@ function CertificatesCard({ certs, identity, keyVault }: {
             </div>
           ))
         )}
-        <p className="text-xs text-muted-foreground">
-          The PKCS#12 bundle is encrypted with your passphrase - Docurama stores the encrypted blob only, never the passphrase itself.
-        </p>
+        <p className="text-xs text-muted-foreground">{tr("The PKCS#12 bundle is encrypted with your passphrase - Docurama stores the encrypted blob only, never the passphrase itself.")}</p>
       </CardContent>
 
       <CreateCertDialog open={create} onOpenChange={setCreate} act={act} />
@@ -303,6 +285,7 @@ function CreateCertDialog({
   onOpenChange: (v: boolean) => void;
   act: ReturnType<typeof useSettingsAct>;
 }) {
+  const { tr } = useI18n();
   const [form, setForm] = useState({
     commonName: "", organization: "", email: "", purpose: "signing", days: 365,
   });
@@ -310,43 +293,41 @@ function CreateCertDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Request a signing certificate</DialogTitle>
-          <DialogDescription>
-            Fill in the certificate identity - provisioning happens in one click right after, exactly like domain DNS verification.
-          </DialogDescription>
+          <DialogTitle>{tr("Request a signing certificate")}</DialogTitle>
+          <DialogDescription>{tr("Fill in the certificate identity - provisioning happens in one click right after, exactly like domain DNS verification.")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="cn">Certificate name (CN) <span className="text-destructive" aria-hidden>*</span></Label>
-            <Input id="cn" value={form.commonName} onChange={(e) => setForm({ ...form, commonName: e.target.value })} placeholder="StålFe Signing 2026" className="h-11" />
+            <Label htmlFor="cn">{tr("Certificate name (CN)")}{" "}<span className="text-destructive" aria-hidden>*</span></Label>
+            <Input id="cn" value={form.commonName} onChange={(e) => setForm({ ...form, commonName: e.target.value })} placeholder={tr("StålFe Signing 2026")} className="h-11" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="org">Organization (O)</Label>
+              <Label htmlFor="org">{tr("Organization (O)")}</Label>
               <Input id="org" value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })} placeholder="StålFe AB" className="h-11" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cemail">Email</Label>
+              <Label htmlFor="cemail">{tr("Email")}</Label>
               <Input id="cemail" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="legal@company.com" className="h-11" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="purpose">Purpose</Label>
+              <Label htmlFor="purpose">{tr("Purpose")}</Label>
               <Select value={form.purpose} onValueChange={(v) => setForm({ ...form, purpose: v })}>
                 <SelectTrigger id="purpose" className="h-11"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="signing">Personal signing (download for your own tools)</SelectItem>
-                  <SelectItem value="sealing">Workspace seal (signs sealed PDFs)</SelectItem>
+                  <SelectItem value="signing">{tr("Personal signing (download for your own tools)")}</SelectItem>
+                  <SelectItem value="sealing">{tr("Workspace seal (signs sealed PDFs)")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="days">Validity (days)</Label>
+              <Label htmlFor="days">{tr("Validity (days)")}</Label>
               <Input id="days" type="number" min={30} max={1095} value={form.days} onChange={(e) => setForm({ ...form, days: Number(e.target.value) })} className="h-11" />
             </div>
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
           <Button
             disabled={form.commonName.trim().length < 3 || act.isPending}
             onClick={async () => {
@@ -354,9 +335,7 @@ function CreateCertDialog({
               onOpenChange(false);
               setForm({ commonName: "", organization: "", email: "", purpose: "signing", days: 365 });
             }}
-          >
-            Request certificate
-          </Button>
+          >{tr("Request certificate")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -371,6 +350,7 @@ function ImportCertDialog({
   act: ReturnType<typeof useSettingsAct>;
   keyVault: boolean;
 }) {
+  const { tr } = useI18n();
   const [file, setFile] = useState<{ name: string; base64: string } | null>(null);
   const [passphrase, setPassphrase] = useState("");
   const [label, setLabel] = useState("");
@@ -379,16 +359,12 @@ function ImportCertDialog({
     <Dialog open={open} onOpenChange={(v) => { onOpenChange(v); if (!v) reset(); }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Import a seal certificate</DialogTitle>
-          <DialogDescription>
-            A PKCS#12 file (.p12 or .pfx) with the certificate and its private key, for example an organisation seal
-            certificate from a CA on the Adobe Approved Trust List or a QTSP. The key is stored encrypted and signs every
-            sealed PDF from now on.
-          </DialogDescription>
+          <DialogTitle>{tr("Import a seal certificate")}</DialogTitle>
+          <DialogDescription>{tr("A PKCS#12 file (.p12 or .pfx) with the certificate and its private key, for example an organisation seal certificate from a CA on the Adobe Approved Trust List or a QTSP. The key is stored encrypted and signs every sealed PDF from now on.")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="p12-file">Certificate file <span className="text-destructive" aria-hidden>*</span></Label>
+            <Label htmlFor="p12-file">{tr("Certificate file")}{" "}<span className="text-destructive" aria-hidden>*</span></Label>
             <Input
               id="p12-file" type="file" accept=".p12,.pfx,application/x-pkcs12" className="h-11"
               onChange={(e) => {
@@ -401,22 +377,20 @@ function ImportCertDialog({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="p12-pass">File passphrase</Label>
+            <Label htmlFor="p12-pass">{tr("File passphrase")}</Label>
             <Input id="p12-pass" type="password" autoComplete="off" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="h-11" />
-            <p className="text-xs text-muted-foreground">Used once to open the file; it is not stored.</p>
+            <p className="text-xs text-muted-foreground">{tr("Used once to open the file; it is not stored.")}</p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="p12-label">Display name (optional)</Label>
-            <Input id="p12-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="StålFe AB seal 2026" className="h-11" />
+            <Label htmlFor="p12-label">{tr("Display name (optional)")}</Label>
+            <Input id="p12-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr("StålFe AB seal 2026")} className="h-11" />
           </div>
           {!keyVault && (
-            <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
-              Server-side key encryption is not configured, so an imported key cannot be stored. Ask your administrator to set DOCURAMA_KEY_ENCRYPTION_KEY.
-            </p>
+            <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">{tr("Server-side key encryption is not configured, so an imported key cannot be stored. Ask your administrator to set DOCURAMA_KEY_ENCRYPTION_KEY.")}</p>
           )}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{tr("Cancel")}</Button>
           <Button
             disabled={!file || !keyVault || act.isPending}
             onClick={async () => {
@@ -441,33 +415,31 @@ function ProvisionDialog({
   onClose: () => void;
   act: ReturnType<typeof useSettingsAct>;
 }) {
+  const { tr } = useI18n();
   const [passphrase, setPassphrase] = useState("");
   const [confirmPw, setConfirmPw] = useState("");
   return (
     <Dialog open={Boolean(target)} onOpenChange={(v) => { if (!v) { onClose(); setPassphrase(""); setConfirmPw(""); } }}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Provision “{target?.name}”</DialogTitle>
-          <DialogDescription>
-            OpenSSL generates a real RSA-2048 key pair and issues the certificate. Choose an encryption passphrase for the downloadable .p12 - it is never stored, so keep it safe.
-            A workspace seal certificate also keeps its key on the server, encrypted, to sign sealed PDFs.
-          </DialogDescription>
+          <DialogTitle>{tr("Provision “")}{target?.name}”</DialogTitle>
+          <DialogDescription>{tr("OpenSSL generates a real RSA-2048 key pair and issues the certificate. Choose an encryption passphrase for the downloadable .p12 - it is never stored, so keep it safe. A workspace seal certificate also keeps its key on the server, encrypted, to sign sealed PDFs.")}</DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="pp">PKCS#12 passphrase <span className="text-destructive" aria-hidden>*</span></Label>
+            <Label htmlFor="pp">{tr("PKCS#12 passphrase")}{" "}<span className="text-destructive" aria-hidden>*</span></Label>
             <Input id="pp" type="password" autoComplete="new-password" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} className="h-11" />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="pp2">Confirm passphrase</Label>
+            <Label htmlFor="pp2">{tr("Confirm passphrase")}</Label>
             <Input id="pp2" type="password" autoComplete="new-password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} className="h-11" />
             {passphrase.length > 0 && passphrase.length < 8 && (
-              <p className="text-xs text-destructive">At least 8 characters.</p>
+              <p className="text-xs text-destructive">{tr("At least 8 characters.")}</p>
             )}
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button variant="outline" onClick={onClose}>{tr("Cancel")}</Button>
           <Button
             disabled={passphrase.length < 8 || passphrase !== confirmPw || act.isPending}
             onClick={async () => {
@@ -489,6 +461,7 @@ function ProvisionDialog({
 // ── RFC 3161 Timestamp Authority ─────────────────────────────────────────────
 
 function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-esign"]);
   const [form, setForm] = useState({
     url: tsa.url, hashAlgorithm: tsa.hashAlgorithm, authType: tsa.authType, username: tsa.username ?? "", enabled: tsa.enabled,
@@ -499,17 +472,14 @@ function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Clock className="h-4 w-4 text-muted-foreground" aria-hidden /> RFC 3161 Timestamp Authority (TSA)
-        </CardTitle>
-        <CardDescription>
-          Every seal gets an RFC 3161 timestamp over its seal manifest. When enabled, this authority issues them for your workspace; otherwise the platform authority does. Test requests a real timestamp.
-        </CardDescription>
+          <Clock className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("RFC 3161 Timestamp Authority (TSA)")}</CardTitle>
+        <CardDescription>{tr("Every seal gets an RFC 3161 timestamp over its seal manifest. When enabled, this authority issues them for your workspace; otherwise the platform authority does. Test requests a real timestamp.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="tsa-preset">Quick presets</Label>
+              <Label htmlFor="tsa-preset">{tr("Quick presets")}</Label>
               <Select
                 value={TSA_PRESETS.find((p) => p.url === form.url)?.key ?? "custom"}
                 onValueChange={(v) => {
@@ -522,7 +492,7 @@ function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
                   {TSA_PRESETS.map((p) => (
                     <SelectItem key={p.key} value={p.key}>{p.name} - {p.note}</SelectItem>
                   ))}
-                  <SelectItem value="custom">Custom URL</SelectItem>
+                  <SelectItem value="custom">{tr("Custom URL")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -532,7 +502,7 @@ function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <Label htmlFor="tsa-hash">Hash algorithm</Label>
+                <Label htmlFor="tsa-hash">{tr("Hash algorithm")}</Label>
                 <Select value={form.hashAlgorithm} onValueChange={(v) => setForm({ ...form, hashAlgorithm: v })}>
                   <SelectTrigger id="tsa-hash" className="h-11"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -543,19 +513,19 @@ function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="tsa-auth">Authentication</Label>
+                <Label htmlFor="tsa-auth">{tr("Authentication")}</Label>
                 <Select value={form.authType} onValueChange={(v) => setForm({ ...form, authType: v })}>
                   <SelectTrigger id="tsa-auth" className="h-11"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="none">None (public TSA)</SelectItem>
-                    <SelectItem value="basic">Basic</SelectItem>
+                    <SelectItem value="none">{tr("None (public TSA)")}</SelectItem>
+                    <SelectItem value="basic">{tr("Basic")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
             </div>
             {form.authType === "basic" && (
               <div className="space-y-1.5">
-                <Label htmlFor="tsa-user">Username</Label>
+                <Label htmlFor="tsa-user">{tr("Username")}</Label>
                 <Input id="tsa-user" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} className="h-11" />
               </div>
             )}
@@ -565,18 +535,18 @@ function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
             <ToggleRow
               checked={form.enabled}
               onCheckedChange={(v) => setForm({ ...form, enabled: v })}
-              label="Use this authority for this workspace"
-              desc="Off: the platform authority timestamps your seals. Timestamps make sealed PDFs PAdES B-T, and B-LTA once revocation data is embedded"
+              label={tr("Use this authority for this workspace")}
+              desc={tr("Off: the platform authority timestamps your seals. Timestamps make sealed PDFs PAdES B-T, and B-LTA once revocation data is embedded")}
             />
             <div className="rounded-lg border p-3 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">Last test</p>
+              <p className="font-medium text-foreground">{tr("Last test")}</p>
               {tsa.lastTestAt ? (
                 <p className="mt-1">
                   <StatusBadge status={tsa.lastTestStatus === "OK" ? "ACTIVE" : "FAILED"} />{" "}
                   {tsa.lastTestStatus} {tsa.lastTestLatencyMs != null ? `· ${tsa.lastTestLatencyMs} ms` : ""} · {fmtDate(tsa.lastTestAt)}
                 </p>
               ) : (
-                <p className="mt-1">Never tested - run a reachability check before enabling.</p>
+                <p className="mt-1">{tr("Never tested - run a reachability check before enabling.")}</p>
               )}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -593,8 +563,7 @@ function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
                 {testing ? "Testing…" : "Test reachability"}
               </Button>
               <Button className="h-11" disabled={act.isPending} onClick={() => act.mutate({ op: "tsa.save", data: form })}>
-                <Save className="h-4 w-4" aria-hidden /> Save TSA
-              </Button>
+                <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save TSA")}</Button>
             </div>
           </div>
         </div>
@@ -606,6 +575,7 @@ function TsaCard({ tsa }: { tsa: EsignData["tsa"] }) {
 // ── Sealing preferences ──────────────────────────────────────────────────────
 
 function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings-esign", "settings-account"]);
   const [form, setForm] = useState({
     allowMultipleSignatures: prefs.allowMultipleSignatures,
@@ -621,34 +591,31 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <FileSignature className="h-4 w-4 text-muted-foreground" aria-hidden /> Sealing preferences
-        </CardTitle>
-        <CardDescription>
-          How documents are sealed and named. The filename format applies to every participant&apos;s download with live preview.
-        </CardDescription>
+          <FileSignature className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Sealing preferences")}</CardTitle>
+        <CardDescription>{tr("How documents are sealed and named. The filename format applies to every participant's download with live preview.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-3 lg:grid-cols-2">
           <ToggleRow
             checked={form.allowMultipleSignatures}
             onCheckedChange={(v) => setForm({ ...form, allowMultipleSignatures: v })}
-            label="Multiple digital signatures"
-            desc="Allow several signers to cryptographically sign the same document (parallel or ordered)"
+            label={tr("Multiple digital signatures")}
+            desc={tr("Allow several signers to cryptographically sign the same document (parallel or ordered)")}
           />
           <ToggleRow
             checked={form.flattenFormFields}
             onCheckedChange={(v) => setForm({ ...form, flattenFormFields: v })}
-            label="Flatten form fields"
-            desc="Convert interactive form fields into permanent content after signing - nothing editable remains"
+            label={tr("Flatten form fields")}
+            desc={tr("Convert interactive form fields into permanent content after signing - nothing editable remains")}
           />
           <ToggleRow
             checked={form.sealOnCompletion}
             onCheckedChange={(v) => setForm({ ...form, sealOnCompletion: v })}
-            label="Seal on completion"
-            desc="Apply the cryptographic seal and evidence PDF as soon as the last signer finishes"
+            label={tr("Seal on completion")}
+            desc={tr("Apply the cryptographic seal and evidence PDF as soon as the last signer finishes")}
           />
           <div className="space-y-1.5">
-            <Label htmlFor="sig-level">eIDAS signature level</Label>
+            <Label htmlFor="sig-level">{tr("eIDAS signature level")}</Label>
             <Select value={form.signatureLevel} onValueChange={(v) => setForm({ ...form, signatureLevel: v })}>
               <SelectTrigger id="sig-level" className="h-11"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -659,24 +626,22 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="signer-auth">Default signer verification</Label>
+            <Label htmlFor="signer-auth">{tr("Default signer verification")}</Label>
             <Select value={form.defaultSignerAuth} onValueChange={(v) => setForm({ ...form, defaultSignerAuth: v })}>
               <SelectTrigger id="signer-auth" className="h-11"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="EMAIL">Email link only - no second factor</SelectItem>
-                <SelectItem value="EMAIL_OTP">Email link + email one-time code</SelectItem>
-                <SelectItem value="SMS_OTP">Email link + SMS one-time code (needs an SMS gateway)</SelectItem>
-                <SelectItem value="EMAIL_AND_SMS_OTP">Email link + email and SMS codes (needs an SMS gateway)</SelectItem>
+                <SelectItem value="EMAIL">{tr("Email link only - no second factor")}</SelectItem>
+                <SelectItem value="EMAIL_OTP">{tr("Email link + email one-time code")}</SelectItem>
+                <SelectItem value="SMS_OTP">{tr("Email link + SMS one-time code (needs an SMS gateway)")}</SelectItem>
+                <SelectItem value="EMAIL_AND_SMS_OTP">{tr("Email link + email and SMS codes (needs an SMS gateway)")}</SelectItem>
               </SelectContent>
             </Select>
-            <p className="text-xs text-muted-foreground">
-              Applies when the sender does not choose per signer. With Part 11 mode or re-authentication on, signers always need a code (or a matching signed-in account), whatever this default.
-            </p>
+            <p className="text-xs text-muted-foreground">{tr("Applies when the sender does not choose per signer. With Part 11 mode or re-authentication on, signers always need a code (or a matching signed-in account), whatever this default.")}</p>
           </div>
         </div>
 
         <div className="space-y-3">
-          <Label>Document download filename format</Label>
+          <Label>{tr("Document download filename format")}</Label>
           <div className="flex flex-wrap gap-2">
             {FILENAME_PRESETS.map((p) => (
               <button
@@ -695,7 +660,7 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
             ))}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="fname">Custom pattern</Label>
+            <Label htmlFor="fname">{tr("Custom pattern")}</Label>
             <Input
               id="fname" value={form.filenameFormat}
               onChange={(e) => setForm({ ...form, filenameFormat: e.target.value })}
@@ -704,7 +669,7 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
             />
             {!formatCheck.ok && <p className="text-xs text-destructive">{formatCheck.error}</p>}
             <div className="rounded-lg border bg-muted/40 p-3">
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Preview</p>
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">{tr("Preview")}</p>
               <p id="fname-preview" className="mt-1 font-mono text-sm">{previewFilename(form.filenameFormat)}</p>
             </div>
           </div>
@@ -732,8 +697,7 @@ function PreferencesCard({ prefs }: { prefs: EsignData["prefs"] }) {
             disabled={!formatCheck.ok || act.isPending}
             onClick={() => act.mutate({ op: "esign.save", data: form })}
           >
-            <Save className="h-4 w-4" aria-hidden /> Save preferences
-          </Button>
+            <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save preferences")}</Button>
         </div>
       </CardContent>
     </Card>

@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import type { AdminSectionKey } from "@/components/portal/admin-shell";
 
+import { useI18n } from "@/lib/i18n";
 type OverviewData = {
   kpis: { tenants: number; users: number; envelopes: number; sealed: number; mrr: number; dsarOpen: number; dmcaOpen: number; incidentsOpen: number };
   stats: { date: string; envelopesCreated: number; envelopesSealed: number; signersActive: number; activeTenants: number }[];
@@ -29,6 +30,7 @@ type OverviewData = {
 const SEV_ICON: Record<string, typeof Lock> = { CRITICAL: Ban, HIGH: TriangleAlert, MEDIUM: Activity, LOW: Lock, INFO: BadgeCheck };
 
 export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey) => void }) {
+  const { tr } = useI18n();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["admin", "overview"],
     queryFn: () => apiGet<OverviewData>("/api/admin/overview"),
@@ -37,7 +39,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Platform overview" description="Live KPIs across every Docurama tenant." />
+        <PageHeader title={tr("Platform overview")} description={tr("Live KPIs across every Docurama tenant.")} />
         <CardsSkeleton cards={8} />
       </div>
     );
@@ -57,9 +59,9 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Platform overview"
-        description="Live KPIs, signing pipeline health and security posture across every Docurama tenant."
-        actions={<Button variant="outline" size="sm" onClick={() => refetch()}>Refresh</Button>}
+        title={tr("Platform overview")}
+        description={tr("Live KPIs, signing pipeline health and security posture across every Docurama tenant.")}
+        actions={<Button variant="outline" size="sm" onClick={() => refetch()}>{tr("Refresh")}</Button>}
       />
 
       {/* Admin onboarding guide (cycle 10): the operator's checklist. */}
@@ -72,7 +74,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
             <Timer className={cn("h-5 w-5", data.health.tsaReachable ? "text-success" : "text-destructive")} aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Timestamp authority</p>
+            <p className="text-xs text-muted-foreground">{tr("Timestamp authority")}</p>
             <p className="truncate text-sm font-medium">{data.health.tsaReachable ? "Reachable" : "Outage"}</p>
           </div>
         </div>
@@ -81,8 +83,8 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
             <Cpu className={cn("h-5 w-5", certDays > 30 ? "text-success" : certDays > 7 ? "text-warning" : "text-destructive")} aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Signing certificate</p>
-            <p className="text-sm font-medium">{certDays} days to renewal</p>
+            <p className="text-xs text-muted-foreground">{tr("Signing certificate")}</p>
+            <p className="text-sm font-medium">{certDays}{" "}{tr("days to renewal")}</p>
           </div>
         </div>
         <div className="flex items-center gap-3">
@@ -90,7 +92,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
             <ShieldCheck className="h-5 w-5 text-primary" aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Sealing conformance</p>
+            <p className="text-xs text-muted-foreground">{tr("Sealing conformance")}</p>
             <p className="text-sm font-medium">PAdES {data.health.signingConformance}</p>
           </div>
         </div>
@@ -99,28 +101,28 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
             <Activity className={cn("h-5 w-5", data.health.queueDepth < 10 ? "text-success" : "text-warning")} aria-hidden />
           </span>
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">Signing queue</p>
-            <p className="text-sm font-medium">{data.health.queueDepth} pending · sweeper {fmtRelative(data.health.sweeperLastRunAt)}</p>
+            <p className="text-xs text-muted-foreground">{tr("Signing queue")}</p>
+            <p className="text-sm font-medium">{data.health.queueDepth}{" "}{tr("pending · sweeper")}{" "}{fmtRelative(data.health.sweeperLastRunAt)}</p>
           </div>
         </div>
       </div>
 
       {/* KPI cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Active tenants" value={data.kpis.tenants} icon={Building2} sub="Across all plan tiers" />
-        <KpiCard label="Platform users" value={data.kpis.users} icon={Users} sub="Members + administrators" />
-        <KpiCard label="Envelopes (30d)" value={data.kpis.envelopes} icon={FileSignature} sub={`${data.kpis.sealed} sealed & completed`} />
-        <KpiCard label="MRR" value={`€${data.kpis.mrr.toLocaleString()}`} icon={Euro} tone="primary" sub="Active subscriptions" />
+        <KpiCard label={tr("Active tenants")} value={data.kpis.tenants} icon={Building2} sub={tr("Across all plan tiers")} />
+        <KpiCard label={tr("Platform users")} value={data.kpis.users} icon={Users} sub={tr("Members + administrators")} />
+        <KpiCard label={tr("Envelopes (30d)")} value={data.kpis.envelopes} icon={FileSignature} sub={tr("{sealed} sealed & completed", { sealed: data.kpis.sealed })} />
+        <KpiCard label="MRR" value={`€${data.kpis.mrr.toLocaleString()}`} icon={Euro} tone="primary" sub={tr("Active subscriptions")} />
       </div>
 
       {/* Charts */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-base">Envelope volume - last 30 days</CardTitle>
+            <CardTitle className="text-base">{tr("Envelope volume - last 30 days")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-64" role="img" aria-label="Area chart of envelopes created versus sealed per day over the last 30 days">
+            <div className="h-64" role="img" aria-label={tr("Area chart of envelopes created versus sealed per day over the last 30 days")}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartData} margin={{ top: 4, right: 8, left: -18, bottom: 0 }}>
                   <defs>
@@ -150,10 +152,10 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Tenants by plan</CardTitle>
+            <CardTitle className="text-base">{tr("Tenants by plan")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="h-64" role="img" aria-label="Donut chart of tenant count per plan tier">
+            <div className="h-64" role="img" aria-label={tr("Donut chart of tenant count per plan tier")}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={pieData} dataKey="value" nameKey="name" innerRadius={55} outerRadius={85} paddingAngle={3} strokeWidth={0}>
@@ -184,13 +186,13 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Needs attention</CardTitle>
+            <CardTitle className="text-base">{tr("Needs attention")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {[
-              { label: "Open incidents", value: data.kpis.incidentsOpen, icon: TriangleAlert, section: "compliance" as AdminSectionKey, tone: "text-warning" },
-              { label: "DSAR requests due", value: data.kpis.dsarOpen, icon: Scale, section: "legal" as AdminSectionKey, tone: "text-info" },
-              { label: "DMCA notices", value: data.kpis.dmcaOpen, icon: Ban, section: "legal" as AdminSectionKey, tone: "text-destructive" },
+              { label: tr("Open incidents"), value: data.kpis.incidentsOpen, icon: TriangleAlert, section: "compliance" as AdminSectionKey, tone: "text-warning" },
+              { label: tr("DSAR requests due"), value: data.kpis.dsarOpen, icon: Scale, section: "legal" as AdminSectionKey, tone: "text-info" },
+              { label: tr("DMCA notices"), value: data.kpis.dmcaOpen, icon: Ban, section: "legal" as AdminSectionKey, tone: "text-destructive" },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -213,8 +215,8 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
 
         <Card className="lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Security events</CardTitle>
-            <Button variant="ghost" size="sm" onClick={() => onNavigate("audit")}>View audit log</Button>
+            <CardTitle className="text-base">{tr("Security events")}</CardTitle>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("audit")}>{tr("View audit log")}</Button>
           </CardHeader>
           <CardContent>
             <ul className="docurama-scroll max-h-72 space-y-1 overflow-y-auto">
@@ -246,7 +248,7 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Recent platform audit trail</CardTitle>
+          <CardTitle className="text-base">{tr("Recent platform audit trail")}</CardTitle>
         </CardHeader>
         <CardContent>
           <ul className="divide-y">
@@ -274,19 +276,19 @@ export function AdminOverview({ onNavigate }: { onNavigate: (k: AdminSectionKey)
 // production-ready, each linking to the console section that does it.
 
 function AdminGuideCard({ onNavigate }: { onNavigate: (k: AdminSectionKey) => void }) {
+  const { tr } = useI18n();
   const items: { label: string; desc: string; target: AdminSectionKey }[] = [
-    { label: "Wire SMTP delivery", desc: "Set SMTP_URL in Platform Settings so queued verification, invite and signing mail actually leaves; the outbox shows what is waiting.", target: "settings" },
-    { label: "Triage Enterprise leads", desc: "Reply to NEW leads within one business day — the /enterprise page promises it. Statuses track contact → pilot → review → rollout.", target: "leads" },
-    { label: "Review tenants and plans", desc: "Plan catalogue now includes Solo and 50-envelope Starter with rollover; confirm each tenant's plan and subscription term.", target: "tenants" },
-    { label: "Verify DNS and mail posture", desc: "SPF, DKIM, DMARC and the mail sub-domains under Email & DNS — deliverability depends on it.", target: "provisioning" },
-    { label: "Check ops health", desc: "TSA reachability, certificate expiry, queue depth and the transparency log — everything a signed envelope promises.", target: "health" },
+    { label: tr("Wire SMTP delivery"), desc: tr("Set SMTP_URL in Platform Settings so queued verification, invite and signing mail actually leaves; the outbox shows what is waiting."), target: "settings" },
+    { label: tr("Triage Enterprise leads"), desc: tr("Reply to NEW leads within one business day — the /enterprise page promises it. Statuses track contact → pilot → review → rollout."), target: "leads" },
+    { label: tr("Review tenants and plans"), desc: tr("Plan catalogue now includes Solo and 50-envelope Starter with rollover; confirm each tenant's plan and subscription term."), target: "tenants" },
+    { label: tr("Verify DNS and mail posture"), desc: tr("SPF, DKIM, DMARC and the mail sub-domains under Email & DNS — deliverability depends on it."), target: "provisioning" },
+    { label: tr("Check ops health"), desc: tr("TSA reachability, certificate expiry, queue depth and the transparency log — everything a signed envelope promises."), target: "health" },
   ];
   return (
     <Card className="border-primary/30 bg-primary-soft/20">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <ListChecks className="h-4 w-4 text-primary" aria-hidden /> Platform onboarding guide
-        </CardTitle>
+          <ListChecks className="h-4 w-4 text-primary" aria-hidden />{" "}{tr("Platform onboarding guide")}</CardTitle>
       </CardHeader>
       <CardContent>
         <ol className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">

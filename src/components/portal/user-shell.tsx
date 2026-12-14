@@ -21,12 +21,13 @@ import type { SessionUser } from "@/lib/auth";
 import { BrandMark, BRAND_LEGAL_NAME, BRAND_ADDRESS } from "@/components/brand/logo";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 
+import { useI18n, T } from "@/lib/i18n";
 export const USER_SECTIONS = [
-  { key: "home", label: "Home", icon: Home },
-  { key: "documents", label: "Documents", icon: Files },
-  { key: "templates", label: "Templates", icon: LayoutTemplate },
-  { key: "verify", label: "Verify", icon: BadgeCheck },
-  { key: "settings", label: "Settings", icon: Settings },
+  { key: "home", get label() { return T("Home"); }, icon: Home },
+  { key: "documents", get label() { return T("Documents"); }, icon: Files },
+  { key: "templates", get label() { return T("Templates"); }, icon: LayoutTemplate },
+  { key: "verify", get label() { return T("Verify"); }, icon: BadgeCheck },
+  { key: "settings", get label() { return T("Settings"); }, icon: Settings },
 ] as const;
 
 export type UserSectionKey = (typeof USER_SECTIONS)[number]["key"];
@@ -39,6 +40,7 @@ export function UserShell({
   onNavigate: (key: UserSectionKey) => void;
   children: ReactNode;
 }) {
+  const { tr } = useI18n();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
   const { theme, setTheme } = useTheme();
@@ -49,7 +51,7 @@ export function UserShell({
     await apiPost("/api/auth/logout", { op: "logout" }).catch(() => undefined);
     clearSessionToken(); // drop the bearer fallback token as well
     queryClient.invalidateQueries({ queryKey: ["session"] });
-    toast.success("Signed out");
+    toast.success(tr("Signed out"));
   };
 
   // ── Multi-organization switching (Settings → Account) ──
@@ -62,7 +64,7 @@ export function UserShell({
       });
       await queryClient.invalidateQueries({ queryKey: ["session"] });
       await queryClient.invalidateQueries({ queryKey: ["workspace"] });
-      toast.success(`Switched to ${name}`);
+      toast.success(tr("Switched to {name}", { name }));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not switch organization");
     } finally {
@@ -104,26 +106,26 @@ export function UserShell({
             {/* Mobile menu - the original app had no mobile navigation at all */}
             <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
               <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-11 w-11 lg:hidden" aria-label="Open navigation menu">
+                <Button variant="ghost" size="icon" className="h-11 w-11 lg:hidden" aria-label={tr("Open navigation menu")}>
                   <Menu className="h-5 w-5" aria-hidden />
                 </Button>
               </SheetTrigger>
               <SheetContent side="left" aria-describedby={undefined} className="w-72">
-                <SheetTitle className="sr-only">Workspace navigation</SheetTitle>
+                <SheetTitle className="sr-only">{tr("Workspace navigation")}</SheetTitle>
                 <div className="space-y-6 pt-2">
                   <div className="flex items-center gap-2.5">
-                    <a href="/" aria-label="Docurama workspace home" className="shrink-0"><BrandMark className="h-9 w-9" /></a>
+                    <a href="/" aria-label={tr("Docurama workspace home")} className="shrink-0"><BrandMark className="h-9 w-9" /></a>
                     <div className="leading-tight">
                       <p className="text-sm font-semibold tracking-tight">{user.tenantName ?? "Docurama"}</p>
-                      <p className="text-[11px] text-muted-foreground">{user.tenantPlan} plan</p>
+                      <p className="text-[11px] text-muted-foreground">{user.tenantPlan}{" "}{tr("plan")}</p>
                     </div>
                   </div>
-                  <nav aria-label="Workspace sections" className="flex flex-col gap-1">{links}</nav>
+                  <nav aria-label={tr("Workspace sections")} className="flex flex-col gap-1">{links}</nav>
                 </div>
               </SheetContent>
             </Sheet>
 
-            <a href="/" className="flex items-center gap-2.5" aria-label="Docurama home">
+            <a href="/" className="flex items-center gap-2.5" aria-label={tr("Docurama home")}>
               <BrandMark className="h-9 w-9" />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -142,7 +144,7 @@ export function UserShell({
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" className="w-64">
-                  <DropdownMenuLabel className="text-xs text-muted-foreground">Your organizations</DropdownMenuLabel>
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">{tr("Your organizations")}</DropdownMenuLabel>
                   {user.orgs.map((org) => (
                     <DropdownMenuItem
                       key={org.id}
@@ -156,14 +158,13 @@ export function UserShell({
                   ))}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => onNavigate("settings")}>
-                    <Plus className="h-4 w-4" aria-hidden /> New organization
-                  </DropdownMenuItem>
+                    <Plus className="h-4 w-4" aria-hidden />{" "}{tr("New organization")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </a>
           </div>
 
-          <nav aria-label="Workspace sections" className="hidden items-center gap-1 lg:flex">{links}</nav>
+          <nav aria-label={tr("Workspace sections")} className="hidden items-center gap-1 lg:flex">{links}</nav>
 
           <div className="flex items-center gap-1.5">
             <LanguageSwitcher />
@@ -180,7 +181,7 @@ export function UserShell({
                 <button
                   type="button"
                   className="flex min-h-11 items-center gap-2 rounded-lg px-2 transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-                  aria-label="Account menu"
+                  aria-label={tr("Account menu")}
                 >
                   <Avatar className="h-8 w-8">
                     <AvatarFallback className="bg-primary text-xs font-semibold text-primary-foreground">{initials}</AvatarFallback>
@@ -199,11 +200,9 @@ export function UserShell({
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => { onNavigate("settings"); }}>
-                  <Settings className="h-4 w-4" aria-hidden /> Workspace settings
-                </DropdownMenuItem>
+                  <Settings className="h-4 w-4" aria-hidden />{" "}{tr("Workspace settings")}</DropdownMenuItem>
                 <DropdownMenuItem onClick={logout} variant="destructive">
-                  <LogOut className="h-4 w-4" aria-hidden /> Sign out
-                </DropdownMenuItem>
+                  <LogOut className="h-4 w-4" aria-hidden />{" "}{tr("Sign out")}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -216,13 +215,13 @@ export function UserShell({
 
       <footer className="border-t bg-background">
         <div className="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <p>© 2026 {BRAND_LEGAL_NAME} - {BRAND_ADDRESS} - documents sealed with PAdES and RFC 3161 timestamps.</p>
+          <p>© 2026 {BRAND_LEGAL_NAME} - {BRAND_ADDRESS}{" "}{tr("- documents sealed with PAdES and RFC 3161 timestamps.")}</p>
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>EU data residency</span>
+            <span>{tr("EU data residency")}</span>
             <span aria-hidden>·</span>
-            <span>eIDAS &amp; ESIGN workflows</span>
+            <span>{tr("eIDAS & ESIGN workflows")}</span>
             <span aria-hidden>·</span>
-            <span>verify.docurama.eu</span>
+            <span>{tr("verify.docurama.eu")}</span>
           </p>
         </div>
       </footer>

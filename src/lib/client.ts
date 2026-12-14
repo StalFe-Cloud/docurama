@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n";
+
 /**
  * Portal API client.
  *
@@ -59,7 +61,8 @@ async function handle<T>(res: Response): Promise<T> {
       body && typeof body === "object" && "error" in body && typeof (body as { error: unknown }).error === "string"
         ? (body as { error: string }).error
         : `Request failed (HTTP ${res.status})`;
-    throw new ApiError(message, res.status);
+    // Server messages are English; the French catalogue translates the known ones.
+    throw new ApiError(T(message), res.status);
   }
   return body as T;
 }

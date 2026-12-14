@@ -34,11 +34,12 @@ import {
   Popover, PopoverContent, PopoverTrigger,
 } from "@/components/ui/popover";
 
+import { useI18n, T } from "@/lib/i18n";
 type Recipient = { id: string; name: string; email: string; role: string; status: string; order: number; step?: number; authMethod: string; signedAt: string | null; signLink?: string | null };
 
 const AUTH_METHOD_LABELS: Record<string, string> = {
-  EMAIL: "email link", EMAIL_OTP: "email link + email code", SMS_OTP: "email link + SMS code",
-  EMAIL_AND_SMS_OTP: "email link + email and SMS codes",
+  get EMAIL() { return T("email link"); }, get EMAIL_OTP() { return T("email link + email code"); }, get SMS_OTP() { return T("email link + SMS code"); },
+  get EMAIL_AND_SMS_OTP() { return T("email link + email and SMS codes"); },
 };
 type EnvelopeRow = {
   id: string; publicCode: string; title: string; status: string; createdAt: string;
@@ -69,6 +70,7 @@ const STATUS_TABS = ["ALL", "SENT", "PARTIALLY_SIGNED", "COMPLETED", "VOIDED", "
  * "I'll do it at my desk" failure mode.
  */
 function SignLinkQr({ name, path }: { name: string; path: string }) {
+  const { tr } = useI18n();
   const [dataUrl, setDataUrl] = useState<string | null>(null);
   useEffect(() => {
     QRCode.toDataURL(`${window.location.origin}${path}`, {
@@ -78,20 +80,19 @@ function SignLinkQr({ name, path }: { name: string; path: string }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Show signing QR for ${name}`} title="QR handoff">
+        <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={tr("Show signing QR for {name}", { name })} title={tr("QR handoff")}>
           <QrCode className="h-4 w-4" aria-hidden />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-4" align="end">
         <div className="space-y-2 text-center">
           {dataUrl ? (
-            <img src={dataUrl} alt={`Signing link QR for ${name}`} width={220} height={220} className="rounded-md border" />
+            <img src={dataUrl} alt={tr("Signing link QR for {name}", { name })} width={220} height={220} className="rounded-md border" />
           ) : (
             <Loader2 className="mx-auto h-8 w-8 animate-spin text-muted-foreground" aria-hidden />
           )}
           <p className="max-w-[220px] text-xs text-muted-foreground">
-            {name} scans this to open their personal signing page on their phone.
-          </p>
+            {name}{" "}{tr("scans this to open their personal signing page on their phone.")}</p>
         </div>
       </PopoverContent>
     </Popover>
@@ -103,6 +104,7 @@ const recipientsKey = (list: { name: string; email: string }[]) =>
   JSON.stringify(list.map((r) => [r.name.trim(), r.email.trim().toLowerCase()]));
 
 export function UserDocuments() {
+  const { tr } = useI18n();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
@@ -168,7 +170,7 @@ export function UserDocuments() {
             message: `Please review and sign ${match.name}.`,
           }));
           setSendOpen(true);
-          toast.success(`Loaded template: ${match.name}`);
+          toast.success(tr("Loaded template: {name}", { name: match.name }));
         }
       })
       .catch(() => undefined)
@@ -203,11 +205,11 @@ export function UserDocuments() {
 
   async function handleFileUpload(file: File) {
     if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
-      toast.error("Only PDF files are supported");
+      toast.error(tr("Only PDF files are supported"));
       return;
     }
     if (file.size > 50 * 1024 * 1024) {
-      toast.error("File exceeds 50 MB limit");
+      toast.error(tr("File exceeds 50 MB limit"));
       return;
     }
     setUploading(true);
@@ -273,29 +275,29 @@ export function UserDocuments() {
 
   const columns: Column<EnvelopeRow>[] = [
     {
-      key: "title", header: "Document",
+      key: "title", header: tr("Document"),
       render: (e) => (
         <div className="min-w-0">
           <p className="truncate font-medium">{e.title}</p>
-          <p className="font-mono text-xs text-muted-foreground">{e.publicCode} · {e.pages} pages</p>
+          <p className="font-mono text-xs text-muted-foreground">{e.publicCode} · {e.pages}{" "}{tr("pages")}</p>
         </div>
       ),
     },
     {
-      key: "signers", header: "Signers",
+      key: "signers", header: tr("Signers"),
       render: (e) => {
         const signers = e.recipients.filter((r) => r.role !== "CC");
         const signed = signers.filter((r) => r.status === "SIGNED").length;
         return (
           <div className="w-28 space-y-1">
-            <p className="text-xs tabular-nums text-muted-foreground">{signed}/{signers.length} signed</p>
-            <Progress value={signers.length ? (signed / signers.length) * 100 : 0} aria-label={`${signed} of ${signers.length} signed`} />
+            <p className="text-xs tabular-nums text-muted-foreground">{signed}/{signers.length}{" "}{tr("signed")}</p>
+            <Progress value={signers.length ? (signed / signers.length) * 100 : 0} aria-label={tr("{signed} of {length} signed", { signed, length: signers.length })} />
           </div>
         );
       },
     },
     {
-      key: "status", header: "Status",
+      key: "status", header: tr("Status"),
       render: (e) => {
         const line = lifecycleLine(e);
         return (
@@ -306,13 +308,13 @@ export function UserDocuments() {
         );
       },
     },
-    { key: "sent", header: "Sent", render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtRelative(e.createdAt)}</span> },
+    { key: "sent", header: tr("Sent"), render: (e) => <span className="whitespace-nowrap text-sm text-muted-foreground">{fmtRelative(e.createdAt)}</span> },
     {
-      key: "digest", header: "Evidence digest",
-      render: (e) => e.sha256 ? <CopyableCode value={e.sha256} max={12} /> : <span className="text-xs text-muted-foreground">not sealed</span>,
+      key: "digest", header: tr("Evidence digest"),
+      render: (e) => e.sha256 ? <CopyableCode value={e.sha256} max={12} /> : <span className="text-xs text-muted-foreground">{tr("not sealed")}</span>,
     },
     {
-      key: "actions", header: <span className="sr-only">Actions</span>, className: "w-36",
+      key: "actions", header: <span className="sr-only">{tr("Actions")}</span>, className: "w-36",
       render: (e) => (
         <div className="flex justify-end gap-1">
           {/* Row actions stop propagation: without it, the click bubbles to
@@ -320,7 +322,7 @@ export function UserDocuments() {
               action's own dialog (two Radix overlays fighting for focus). */}
           <Button
             variant="ghost" size="icon" className="h-11 w-11"
-            aria-label={`Open details for ${e.title}`} title="Details"
+            aria-label={tr("Open details for {title}", { title: e.title })} title={tr("Details")}
             onClick={(ev) => { ev.stopPropagation(); setDetailId(e.id); }}
           >
             <Eye className="h-4 w-4" aria-hidden />
@@ -328,7 +330,7 @@ export function UserDocuments() {
           {["SENT", "PARTIALLY_SIGNED"].includes(e.status) && (
             <Button
               variant="ghost" size="icon" className="h-11 w-11"
-              aria-label={`Send reminder for ${e.title}`} title="Send reminder"
+              aria-label={tr("Send reminder for {title}", { title: e.title })} title={tr("Send reminder")}
               disabled={act.isPending}
               onClick={(ev) => { ev.stopPropagation(); act.mutate({ op: "remind", id: e.id }); }}
             >
@@ -340,15 +342,15 @@ export function UserDocuments() {
               trigger={
                 <Button
                   variant="ghost" size="icon" className="h-11 w-11 text-destructive"
-                  aria-label={`Void ${e.title}`} title="Void envelope"
+                  aria-label={tr("Void {title}", { title: e.title })} title={tr("Void envelope")}
                   onClick={(ev) => ev.stopPropagation()}
                 >
                   <Ban className="h-4 w-4" aria-hidden />
                 </Button>
               }
-              title="Void this envelope?"
-              description={`${e.title} - signers are notified immediately and the audit trail records your reason verbatim.`}
-              confirmLabel="Void envelope"
+              title={tr("Void this envelope?")}
+              description={tr("{title} - signers are notified immediately and the audit trail records your reason verbatim.", { title: e.title })}
+              confirmLabel={tr("Void envelope")}
               requireReason
               onConfirm={(reason) => act.mutateAsync({ op: "void", id: e.id, data: { reason } })}
             />
@@ -397,12 +399,11 @@ export function UserDocuments() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Documents"
-        description="Every envelope your workspace has sent - with signer progress, reminders and cryptographic evidence."
+        title={tr("Documents")}
+        description={tr("Every envelope your workspace has sent - with signer progress, reminders and cryptographic evidence.")}
         actions={
           <Button className="h-11" onClick={() => setSendOpen(true)}>
-            <Send className="h-4 w-4" aria-hidden /> New envelope
-          </Button>
+            <Send className="h-4 w-4" aria-hidden />{" "}{tr("New envelope")}</Button>
         }
       />
 
@@ -417,7 +418,7 @@ export function UserDocuments() {
       </Tabs>
 
       <DataTable<EnvelopeRow>
-        ariaLabel="Documents"
+        ariaLabel={tr("Documents")}
         columns={columns}
         rows={data?.rows ?? []}
         total={data?.total}
@@ -427,7 +428,7 @@ export function UserDocuments() {
         error={error ? (error as Error).message : null}
         onPageChange={setPage}
         onSearch={(q) => { setSearch(q); setPage(1); }}
-        searchPlaceholder="Search documents…"
+        searchPlaceholder={tr("Search documents…")}
         onRetry={() => refetch()}
         onRowClick={(row) => setDetailId(row.id)}
         emptyTitle={status === "ALL" ? "No documents yet" : "No documents with this status"}
@@ -435,8 +436,7 @@ export function UserDocuments() {
         emptyAction={
           status === "ALL" ? (
             <Button size="sm" className="h-11" onClick={() => setSendOpen(true)}>
-              <Send className="h-4 w-4" aria-hidden /> Send a document
-            </Button>
+              <Send className="h-4 w-4" aria-hidden />{" "}{tr("Send a document")}</Button>
           ) : undefined
         }
       />
@@ -444,7 +444,7 @@ export function UserDocuments() {
       {/* Detail sheet with audit trail */}
       <Sheet open={!!detailId} onOpenChange={(v) => !v && setDetailId(null)}>
         <SheetContent side="right" aria-describedby={undefined} className="docurama-scroll w-full overflow-y-auto sm:max-w-lg">
-          <SheetTitle className="sr-only">Envelope details</SheetTitle>
+          <SheetTitle className="sr-only">{tr("Envelope details")}</SheetTitle>
           {detail.isLoading || !env ? (
             <div className="space-y-4 p-6" aria-busy>
               <div className="h-8 w-48 animate-pulse rounded-md bg-muted" />
@@ -461,37 +461,34 @@ export function UserDocuments() {
                   </div>
                   <StatusBadge status={env.status} />
                 </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Sent by {env.createdBy} · {fmtDate(env.createdAt, true)} · {env.pages} pages
-                </p>
+                <p className="mt-1 text-xs text-muted-foreground">{tr("Sent by")}{" "}{env.createdBy} · {fmtDate(env.createdAt, true)} · {env.pages}{" "}{tr("pages")}</p>
               </div>
 
               {env.voidReason && (
-                <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
-                  Voided: {env.voidReason}
+                <p className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">{tr("Voided:")}{" "}{env.voidReason}
                 </p>
               )}
 
               {/* Evidence */}
               {env.sealedAt && (
                 <section aria-labelledby="evidence" className="space-y-2 rounded-xl border bg-card p-4">
-                  <h3 id="evidence" className="text-sm font-semibold">Cryptographic evidence</h3>
+                  <h3 id="evidence" className="text-sm font-semibold">{tr("Cryptographic evidence")}</h3>
                   <div className="space-y-1.5 text-sm">
                     <p className="flex items-center justify-between gap-2">
-                      <span className="text-muted-foreground">Sealed</span>
+                      <span className="text-muted-foreground">{tr("Sealed")}</span>
                       <span>{fmtDate(env.sealedAt, true)}</span>
                     </p>
                     <p className="flex items-center justify-between gap-2">
-                      <span className="text-muted-foreground">Conformance</span>
+                      <span className="text-muted-foreground">{tr("Conformance")}</span>
                       <span>{sealLevelLabel(env.conformanceLevel)}</span>
                     </p>
                     <p className="flex items-center justify-between gap-2">
-                      <span className="text-muted-foreground">Seal covers</span>
+                      <span className="text-muted-foreground">{tr("Seal covers")}</span>
                       <span className="text-right">{env.sealFormat === SEAL_FORMAT_V3 ? "Document, signers, signing order, audit trail, field values" : isManifestSeal(env.sealFormat) ? "Document, signers, audit trail, field values" : "Legacy seal, before signer binding"}</span>
                     </p>
                     {env.sealTimestampAt && (
                       <p className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground">Timestamp</span>
+                        <span className="text-muted-foreground">{tr("Timestamp")}</span>
                         <span className="text-right">
                           RFC 3161, {fmtDate(env.sealTimestampAt, true)}{env.sealTimestampTsa ? ` · ${(() => { try { return new URL(env.sealTimestampTsa).host; } catch { return env.sealTimestampTsa; } })()}` : ""}
                         </span>
@@ -499,26 +496,26 @@ export function UserDocuments() {
                     )}
                     {env.verifiedSenderDomain && (
                       <p className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground">Sender domain</span>
-                        <span className="font-medium text-primary-deep">{env.verifiedSenderDomain} · DNS TXT verified</span>
+                        <span className="text-muted-foreground">{tr("Sender domain")}</span>
+                        <span className="font-medium text-primary-deep">{env.verifiedSenderDomain}{" "}{tr("· DNS TXT verified")}</span>
                       </p>
                     )}
                     <p className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-muted-foreground">SHA-256 digest</span>
+                      <span className="text-muted-foreground">{tr("SHA-256 digest")}</span>
                       {env.sha256 && <CopyableCode value={env.sha256} max={22} />}
                     </p>
                     {env.attestedAt && (
                       <p className="flex items-center justify-between gap-2">
-                        <span className="text-muted-foreground">Public portal</span>
+                        <span className="text-muted-foreground">{tr("Public portal")}</span>
                         <span className="flex items-center gap-1.5 font-medium text-primary-deep">
-                          <ServerCog className="h-3.5 w-3.5" aria-hidden /> fingerprint attested {fmtDate(env.attestedAt)}
+                          <ServerCog className="h-3.5 w-3.5" aria-hidden />{" "}{tr("fingerprint attested")}{" "}{fmtDate(env.attestedAt)}
                         </span>
                       </p>
                     )}
                   </div>
                   {env.signedPdfLevel && (
                     <p className="flex items-center justify-between gap-2 text-sm">
-                      <span className="text-muted-foreground">Signed PDF</span>
+                      <span className="text-muted-foreground">{tr("Signed PDF")}</span>
                       <span className="text-right">{env.signedPdfLevel.replace("-", " ")}{env.signedPdfSigner ? ` · ${env.signedPdfSigner.split(" (")[0]}` : ""}</span>
                     </p>
                   )}
@@ -529,8 +526,7 @@ export function UserDocuments() {
                         data-testid="signed-pdf-download"
                         className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <FileText className="h-4 w-4" aria-hidden /> Signed document
-                      </a>
+                        <FileText className="h-4 w-4" aria-hidden />{" "}{tr("Signed document")}</a>
                     )}
                     {(env.documentId || env.hasContractText) && !env.filesDeletedAt && env.separateCertificate && (
                       <a
@@ -538,8 +534,7 @@ export function UserDocuments() {
                         data-testid="certificate-download"
                         className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border bg-background px-4 text-sm font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
-                        <ShieldCheck className="h-4 w-4" aria-hidden /> Signature certificate
-                      </a>
+                        <ShieldCheck className="h-4 w-4" aria-hidden />{" "}{tr("Signature certificate")}</a>
                     )}
                     <a
                       href={`/api/evidence-pack/${env.id}`}
@@ -549,23 +544,20 @@ export function UserDocuments() {
                         env.documentId || env.hasContractText ? "border bg-background hover:bg-muted" : "bg-primary text-primary-foreground hover:bg-primary/90",
                       )}
                     >
-                      <FileArchive className="h-4 w-4" aria-hidden /> Evidence pack (.zip)
-                    </a>
+                      <FileArchive className="h-4 w-4" aria-hidden />{" "}{tr("Evidence pack (.zip)")}</a>
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {env.filesDeletedAt
                       ? `The files were deleted on ${fmtDate(env.filesDeletedAt)} under your retention settings; every party received them by email. `
                       : env.documentId || env.hasContractText
                         ? `The signed document and its signature certificate each carry a PAdES digital signature any PDF reader can check. `
-                        : ""}
-                    The evidence pack adds the seal manifest, the full ledger and an offline verifier.
-                  </p>
+                        : ""}{tr("The evidence pack adds the seal manifest, the full ledger and an offline verifier.")}</p>
                 </section>
               )}
 
               {/* Signers */}
               <section aria-labelledby="signers">
-                <h3 id="signers" className="mb-2 text-sm font-semibold">Signers</h3>
+                <h3 id="signers" className="mb-2 text-sm font-semibold">{tr("Signers")}</h3>
                 {env.routing && isRoutingMode(env.routing) && (detail.data?.recipients ?? []).some((r) => r.role !== "CC") && (
                   <p className="mb-2 text-xs text-muted-foreground" data-testid="detail-routing">
                     <span className="font-medium text-foreground">{MODE_LABELS[env.routing].title}</span>
@@ -583,7 +575,7 @@ export function UserDocuments() {
                           {r.role === "CC" ? "cc" : r.step ?? r.order}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium">{r.name}{r.role === "APPROVER" && <span className="ml-1.5 text-xs font-normal text-muted-foreground">approves</span>}</p>
+                          <p className="truncate text-sm font-medium">{r.name}{r.role === "APPROVER" && <span className="ml-1.5 text-xs font-normal text-muted-foreground">{tr("approves")}</span>}</p>
                           <p className="truncate text-xs text-muted-foreground">
                             {r.email} · {r.role === "CC" ? "copy" : AUTH_METHOD_LABELS[r.authMethod] ?? "email link"}
                           </p>
@@ -595,11 +587,11 @@ export function UserDocuments() {
                             <>
                               <Button
                                 variant="ghost" size="icon" className="h-8 w-8"
-                                aria-label={`Copy signing link for ${r.name}`} title="Copy signing link"
+                                aria-label={tr("Copy signing link for {name}", { name: r.name })} title={tr("Copy signing link")}
                                 onClick={() => {
                                   navigator.clipboard.writeText(`${window.location.origin}${r.signLink}`).then(
-                                    () => toast.success("Your signing link copied — it opens as you"),
-                                    () => toast.error("Could not copy the link"),
+                                    () => toast.success(tr("Your signing link copied — it opens as you")),
+                                    () => toast.error(tr("Could not copy the link")),
                                   );
                                 }}
                               >
@@ -611,9 +603,7 @@ export function UserDocuments() {
                           <StatusBadge status={r.status} />
                           {["SENT", "PARTIALLY_SIGNED"].includes(env.status) && ["WAITING", "PENDING", "DELIVERED"].includes(r.status) && (
                             <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" data-testid={`replace-${r.id}`}
-                              onClick={() => setReplacing({ recipient: r, name: "", email: "", reason: "" })}>
-                              Replace
-                            </Button>
+                              onClick={() => setReplacing({ recipient: r, name: "", email: "", reason: "" })}>{tr("Replace")}</Button>
                           )}
                         </div>
                         {r.signedAt && <span className="text-[11px] text-muted-foreground">{fmtDate(r.signedAt, true)}</span>}
@@ -621,23 +611,21 @@ export function UserDocuments() {
                     </li>
                   ))}
                 </ol>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Signing links are private credentials: only your own link is shown here — every other signer receives theirs by email.
-                </p>
+                <p className="mt-2 text-xs text-muted-foreground">{tr("Signing links are private credentials: only your own link is shown here — every other signer receives theirs by email.")}</p>
               </section>
 
               {/* Placed signature holders */}
               {env.fields && env.fields.length > 0 && (
                 <section aria-labelledby="placed-fields" className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <h3 id="placed-fields" className="text-sm font-semibold">Signature & Form Holders</h3>
-                    <Badge variant="secondary" className="text-xs">{env.fields.length} placed</Badge>
+                    <h3 id="placed-fields" className="text-sm font-semibold">{tr("Signature & Form Holders")}</h3>
+                    <Badge variant="secondary" className="text-xs">{env.fields.length}{" "}{tr("placed")}</Badge>
                   </div>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {env.fields.map((f, i) => (
                       <div key={i} className="flex items-center justify-between rounded-lg border bg-card p-2.5">
                         <span className="font-medium capitalize">{f.type}</span>
-                        <span className="text-muted-foreground">Page {f.pageNumber}</span>
+                        <span className="text-muted-foreground">{tr("Page")}{" "}{f.pageNumber}</span>
                       </div>
                     ))}
                   </div>
@@ -648,7 +636,7 @@ export function UserDocuments() {
 
               {/* Audit trail */}
               <section aria-labelledby="audit">
-                <h3 id="audit" className="mb-2 text-sm font-semibold">Audit trail</h3>
+                <h3 id="audit" className="mb-2 text-sm font-semibold">{tr("Audit trail")}</h3>
                 <ol className="relative space-y-4 border-l pl-4">
                   {(detail.data?.events ?? []).map((ev) => (
                     <li key={ev.id} className="relative">
@@ -675,8 +663,7 @@ export function UserDocuments() {
                   disabled={act.isPending}
                   onClick={() => act.mutate({ op: "remind", id: env.id })}
                 >
-                  <Bell className="h-4 w-4" aria-hidden /> Send reminder (rate-limited to 1 per 6h)
-                </Button>
+                  <Bell className="h-4 w-4" aria-hidden />{" "}{tr("Send reminder (rate-limited to 1 per 6h)")}</Button>
               )}
             </div>
           )}
@@ -687,10 +674,8 @@ export function UserDocuments() {
       <Dialog open={sendOpen} onOpenChange={setSendOpen}>
         <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>Send a document for signature</DialogTitle>
-            <DialogDescription>
-              Recipients receive a personal signing link - each token is unique and never exposed to other parties.
-            </DialogDescription>
+            <DialogTitle>{tr("Send a document for signature")}</DialogTitle>
+            <DialogDescription>{tr("Recipients receive a personal signing link - each token is unique and never exposed to other parties.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             {/* Selected template context if opened from templates catalog */}
@@ -702,8 +687,7 @@ export function UserDocuments() {
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-primary">{selectedTemplate.name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Modèle officiel · {selectedTemplate.pages} page{selectedTemplate.pages > 1 ? "s" : ""} · {selectedTemplate.category}
+                    <p className="text-xs text-muted-foreground">{tr("Official template ·")}{" "}{selectedTemplate.pages}{" "}{tr("page")}{selectedTemplate.pages > 1 ? "s" : ""} · {selectedTemplate.category}
                     </p>
                   </div>
                 </div>
@@ -712,15 +696,13 @@ export function UserDocuments() {
                   size="sm"
                   className="h-8 text-xs text-muted-foreground hover:text-foreground"
                   onClick={() => setSelectedTemplate(null)}
-                >
-                  Détacher
-                </Button>
+                >{tr("Detach")}</Button>
               </div>
             )}
 
             {/* Document upload step */}
             <div className="space-y-1.5">
-              <Label>Document file (PDF)</Label>
+              <Label>{tr("Document file (PDF)")}</Label>
               {uploadedDoc ? (
                 <div className="flex items-center justify-between rounded-lg border bg-card p-3">
                   <div className="flex items-center gap-3 min-w-0">
@@ -730,7 +712,7 @@ export function UserDocuments() {
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium">{uploadedDoc.filename}</p>
                       <p className="text-xs text-muted-foreground">
-                        {uploadedDoc.pageCount} page{uploadedDoc.pageCount > 1 ? "s" : ""} · {Math.round(uploadedDoc.byteSize / 1024)} KB
+                        {uploadedDoc.pageCount}{" "}{tr("page")}{uploadedDoc.pageCount > 1 ? "s" : ""} · {Math.round(uploadedDoc.byteSize / 1024)} KB
                       </p>
                     </div>
                   </div>
@@ -739,9 +721,7 @@ export function UserDocuments() {
                     size="sm"
                     className="h-8 text-xs text-muted-foreground hover:text-destructive"
                     onClick={() => { setUploadedDoc(null); setBuilderDraft(null); }}
-                  >
-                    Replace
-                  </Button>
+                  >{tr("Replace")}</Button>
                 </div>
               ) : (
                 <label className="flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed p-4 text-center cursor-pointer hover:border-primary/50 hover:bg-muted/30 transition-colors">
@@ -758,12 +738,12 @@ export function UserDocuments() {
                   {uploading ? (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground py-2">
                       <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                      <span>Ingesting and extracting pages…</span>
+                      <span>{tr("Ingesting and extracting pages…")}</span>
                     </div>
                   ) : (
                     <>
                       <UploadCloud className="h-6 w-6 text-muted-foreground" />
-                      <p className="text-xs font-medium text-foreground">Click to upload or drag & drop</p>
+                      <p className="text-xs font-medium text-foreground">{tr("Click to upload or drag & drop")}</p>
                       <p className="text-[11px] text-muted-foreground">PDF up to 50 MB</p>
                     </>
                   )}
@@ -777,7 +757,7 @@ export function UserDocuments() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-                    <span className="font-semibold text-xs text-foreground">Visual Document Builder</span>
+                    <span className="font-semibold text-xs text-foreground">{tr("Visual Document Builder")}</span>
                   </div>
                   <Badge variant="outline" className="border-purple-500/40 text-purple-700 dark:text-purple-300 bg-purple-100 dark:bg-purple-900/30 text-[10px]">
                     {builderDraft && builderDraft.draft.fields.length > 0
@@ -785,9 +765,7 @@ export function UserDocuments() {
                       : "Interactive Canvas & AI"}
                   </Badge>
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Preview pages, place signatures, dates and fields to fill in (text, number, dropdown, checkbox) for each signer, and auto-detect them with AI before sending.
-                </p>
+                <p className="text-xs text-muted-foreground">{tr("Preview pages, place signatures, dates and fields to fill in (text, number, dropdown, checkbox) for each signer, and auto-detect them with AI before sending.")}</p>
                 <Button
                   type="button"
                   onClick={openBuilder}
@@ -799,49 +777,49 @@ export function UserDocuments() {
             )}
 
             <div className="space-y-1.5">
-              <Label htmlFor="doc-title">Document title</Label>
+              <Label htmlFor="doc-title">{tr("Document title")}</Label>
               <Input
                 id="doc-title" value={form.title}
                 onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="e.g. Mutual NDA - Aurora Legal" className="h-11"
+                placeholder={tr("e.g. Mutual NDA - Aurora Legal")} className="h-11"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="doc-message">Message to signers</Label>
+              <Label htmlFor="doc-message">{tr("Message to signers")}</Label>
               <Textarea
                 id="doc-message" rows={2} value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
-                placeholder="Optional context shown on the signing page"
+                placeholder={tr("Optional context shown on the signing page")}
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="doc-sign-by">Sign by <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <Label htmlFor="doc-sign-by">{tr("Sign by")}{" "}<span className="font-normal text-muted-foreground">{tr("(optional)")}</span></Label>
               <Input
                 id="doc-sign-by" type="date" value={form.signBy} className="h-11 w-48"
                 min={new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)}
                 max={new Date(Date.now() + 120 * 86_400_000).toISOString().slice(0, 10)}
                 onChange={(e) => setForm({ ...form, signBy: e.target.value })}
               />
-              <p className="text-xs text-muted-foreground">Empty: your workspace default from Settings, Data &amp; retention. Pending signers are reminded 3 days and 1 day before; after it, the document expires.</p>
+              <p className="text-xs text-muted-foreground">{tr("Empty: your workspace default from Settings, Data & retention. Pending signers are reminded 3 days and 1 day before; after it, the document expires.")}</p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="doc-locale">Document language</Label>
+              <Label htmlFor="doc-locale">{tr("Document language")}</Label>
               <select id="doc-locale" value={docLocale} onChange={(e) => setDocLocale(e.target.value as "" | "en" | "fr")}
                 className="h-11 w-48 rounded-md border bg-background px-3 text-sm">
-                <option value="">Workspace default</option>
-                <option value="en">English</option>
-                <option value="fr">Français</option>
+                <option value="">{tr("Workspace default")}</option>
+                <option value="en">{tr("English")}</option>
+                <option value="fr">{tr("Français")}</option>
               </select>
-              <p className="text-xs text-muted-foreground">The signing page, the emails to recipients and the signature certificate. Each recipient can switch language on the signing page.</p>
+              <p className="text-xs text-muted-foreground">{tr("The signing page, the emails to recipients and the signature certificate. Each recipient can switch language on the signing page.")}</p>
             </div>
             <div className="space-y-2">
-              <Label>Recipients</Label>
+              <Label>{tr("Recipients")}</Label>
               {form.recipients.map((r, i) => (
                 <div key={i} className="flex gap-2">
                   <Input
                     id={`recipient-${i + 1}-name`}
                     aria-label={`Recipient ${i + 1} name`}
-                    value={r.name} placeholder="Name"
+                    value={r.name} placeholder={tr("Name")}
                     onChange={(e) => {
                       const next = [...form.recipients];
                       next[i] = { ...next[i], name: e.target.value };
@@ -889,8 +867,7 @@ export function UserDocuments() {
                     variant="outline" size="sm" className="h-11"
                     onClick={() => setForm({ ...form, recipients: [...form.recipients, { name: "", email: "" }] })}
                   >
-                    <Plus className="h-4 w-4" aria-hidden /> Add recipient
-                  </Button>
+                    <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add recipient")}</Button>
                 )}
                 {(() => {
                   const me = session.data?.user;
@@ -905,8 +882,8 @@ export function UserDocuments() {
                   };
                   return (
                     <>
-                      <Button variant="ghost" size="sm" className="h-11" data-testid="add-me-first" onClick={() => add(true)}>Add me first</Button>
-                      <Button variant="ghost" size="sm" className="h-11" data-testid="add-me-last" onClick={() => add(false)}>Add me last</Button>
+                      <Button variant="ghost" size="sm" className="h-11" data-testid="add-me-first" onClick={() => add(true)}>{tr("Add me first")}</Button>
+                      <Button variant="ghost" size="sm" className="h-11" data-testid="add-me-last" onClick={() => add(false)}>{tr("Add me last")}</Button>
                     </>
                   );
                 })()}
@@ -924,7 +901,7 @@ export function UserDocuments() {
             </div>
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setSendOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setSendOpen(false)}>{tr("Cancel")}</Button>
             <div className="flex flex-wrap items-center justify-end gap-2">
               {/* The primary action unless an uploaded PDF can go through the builder. */}
               <Button
@@ -940,8 +917,7 @@ export function UserDocuments() {
                   disabled={uploading}
                   className="gap-1.5 bg-purple-600 hover:bg-purple-700 text-white font-medium"
                 >
-                  <Sparkles className="h-4 w-4" /> Prepare in Builder
-                </Button>
+                  <Sparkles className="h-4 w-4" />{" "}{tr("Prepare in Builder")}</Button>
               )}
             </div>
           </DialogFooter>
@@ -952,30 +928,28 @@ export function UserDocuments() {
       <Dialog open={!!replacing} onOpenChange={(open) => { if (!open) setReplacing(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Replace {replacing?.recipient.name}</DialogTitle>
-            <DialogDescription>
-              The new person takes the same place in the signing order, with their own private link; placed fields move to them.
-              {replacing && replacing.recipient.status !== "WAITING" ? ` ${replacing.recipient.name}'s link stops working and they are told.` : ""}
+            <DialogTitle>{tr("Replace")}{" "}{replacing?.recipient.name}</DialogTitle>
+            <DialogDescription>{tr("The new person takes the same place in the signing order, with their own private link; placed fields move to them.")}{replacing && replacing.recipient.status !== "WAITING" ? ` ${replacing.recipient.name}'s link stops working and they are told.` : ""}
             </DialogDescription>
           </DialogHeader>
           {replacing && (
             <div className="space-y-3">
               <div className="space-y-1.5">
-                <Label htmlFor="replace-name">Name</Label>
+                <Label htmlFor="replace-name">{tr("Name")}</Label>
                 <Input id="replace-name" value={replacing.name} maxLength={200} onChange={(e) => setReplacing({ ...replacing, name: e.target.value })} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="replace-email">Email</Label>
+                <Label htmlFor="replace-email">{tr("Email")}</Label>
                 <Input id="replace-email" type="email" value={replacing.email} maxLength={254} onChange={(e) => setReplacing({ ...replacing, email: e.target.value })} />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="replace-reason">Reason <span className="font-normal text-muted-foreground">(optional, kept in the audit trail)</span></Label>
+                <Label htmlFor="replace-reason">{tr("Reason")}{" "}<span className="font-normal text-muted-foreground">{tr("(optional, kept in the audit trail)")}</span></Label>
                 <Input id="replace-reason" value={replacing.reason} maxLength={500} onChange={(e) => setReplacing({ ...replacing, reason: e.target.value })} />
               </div>
             </div>
           )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => setReplacing(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setReplacing(null)}>{tr("Cancel")}</Button>
             <Button
               data-testid="confirm-replace"
               disabled={!replacing || replacing.name.trim().length < 2 || !replacing.email.includes("@") || act.isPending}
@@ -985,9 +959,7 @@ export function UserDocuments() {
                   recipientId: replacing.recipient.id, name: replacing.name.trim(), email: replacing.email.trim(), reason: replacing.reason.trim(),
                 } }, { onSuccess: () => setReplacing(null) });
               }}
-            >
-              Replace
-            </Button>
+            >{tr("Replace")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

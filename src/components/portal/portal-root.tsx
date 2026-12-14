@@ -42,6 +42,7 @@ import { UserSettings, SETTINGS_TABS, type SettingsTabKey } from "@/components/p
 import type { SessionUser } from "@/lib/auth";
 import { BrandMark } from "@/components/brand/logo";
 
+import { useI18n } from "@/lib/i18n";
 const ADMIN_KEYS = ADMIN_SECTIONS.map((s) => s.key) as string[];
 const USER_KEYS = USER_SECTIONS.map((s) => s.key) as string[];
 
@@ -133,15 +134,17 @@ function Portal({ user }: { user: SessionUser }) {
 }
 
 function Boot() {
+  const { tr } = useI18n();
   return (
     <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background" role="status" aria-live="polite">
       <BrandMark className="h-12 w-12 animate-pulse" />
-      <p className="text-sm text-muted-foreground">Loading Docurama portal…</p>
+      <p className="text-sm text-muted-foreground">{tr("Loading Docurama portal…")}</p>
     </div>
   );
 }
 
 function App() {
+  const { tr } = useI18n();
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["session"],
     queryFn: () => apiGet<{ user: SessionUser | null }>("/api/auth/me"),
@@ -156,17 +159,14 @@ function App() {
   if (isError) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-4 px-6 text-center">
-        <p className="text-sm font-semibold">Cannot reach Docurama</p>
+        <p className="text-sm font-semibold">{tr("Cannot reach Docurama")}</p>
         <p className="max-w-sm text-sm text-muted-foreground">
-          {(error as Error)?.message ?? "A network error occurred."} You have not been signed out - please try again.
-        </p>
+          {(error as Error)?.message ?? "A network error occurred."}{" "}{tr("You have not been signed out - please try again.")}</p>
         <button
           type="button"
           onClick={() => refetch()}
           className="h-11 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          Try again
-        </button>
+        >{tr("Try again")}</button>
       </div>
     );
   }

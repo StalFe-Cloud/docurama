@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 
+import { useI18n } from "@/lib/i18n";
 type UserRow = {
   id: string; email: string; name: string; role: string; status: string;
   totpEnabled: boolean; lastActiveAt: string | null; createdAt: string;
@@ -20,6 +21,7 @@ type UserRow = {
 };
 
 export function AdminUsers() {
+  const { tr } = useI18n();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -55,7 +57,7 @@ export function AdminUsers() {
 
   const columns: Column<UserRow>[] = [
     {
-      key: "name", header: "User",
+      key: "name", header: tr("User"),
       render: (u) => (
         <div className="min-w-0">
           <p className="truncate font-medium">{u.name}</p>
@@ -64,7 +66,7 @@ export function AdminUsers() {
       ),
     },
     {
-      key: "role", header: "Role",
+      key: "role", header: tr("Role"),
       render: (u) => (
         <span className="text-sm capitalize">
           {u.role === "PLATFORM_ADMIN" ? "Platform admin" : u.workspaceRole ? `${u.workspaceRole.toLowerCase()} · workspace` : "Member"}
@@ -72,7 +74,7 @@ export function AdminUsers() {
       ),
     },
     {
-      key: "tenant", header: "Tenant",
+      key: "tenant", header: tr("Tenant"),
       render: (u) => u.tenantName ? (
         <div className="min-w-0">
           <p className="truncate text-sm">{u.tenantName}</p>
@@ -83,21 +85,21 @@ export function AdminUsers() {
     {
       key: "2fa", header: "2FA",
       render: (u) => u.totpEnabled
-        ? <span className="inline-flex items-center gap-1 text-sm text-success"><ShieldCheck className="h-4 w-4" aria-hidden /> Enabled</span>
-        : <span className="text-sm text-muted-foreground">Not set</span>,
+        ? <span className="inline-flex items-center gap-1 text-sm text-success"><ShieldCheck className="h-4 w-4" aria-hidden />{" "}{tr("Enabled")}</span>
+        : <span className="text-sm text-muted-foreground">{tr("Not set")}</span>,
     },
-    { key: "status", header: "Status", render: (u) => <StatusBadge status={u.status} /> },
-    { key: "active", header: "Last active", render: (u) => <span className="text-sm text-muted-foreground">{fmtRelative(u.lastActiveAt)}</span> },
+    { key: "status", header: tr("Status"), render: (u) => <StatusBadge status={u.status} /> },
+    { key: "active", header: tr("Last active"), render: (u) => <span className="text-sm text-muted-foreground">{fmtRelative(u.lastActiveAt)}</span> },
     {
-      key: "actions", header: <span className="sr-only">Actions</span>, className: "w-36",
+      key: "actions", header: <span className="sr-only">{tr("Actions")}</span>, className: "w-36",
       render: (u) => (
         <div className="flex justify-end gap-1">
           <Button
             variant="ghost"
             size="icon"
             className="h-11 w-11 text-muted-foreground hover:text-foreground"
-            aria-label={`Edit ${u.name}`}
-            title="Edit user details"
+            aria-label={tr("Edit {name}", { name: u.name })}
+            title={tr("Edit user details")}
             onClick={() => {
               setEditUser(u);
               setEditForm({
@@ -116,8 +118,8 @@ export function AdminUsers() {
             variant="ghost"
             size="icon"
             className="h-11 w-11 text-muted-foreground hover:text-foreground"
-            aria-label={`Reset password for ${u.name}`}
-            title="Reset password"
+            aria-label={tr("Reset password for {name}", { name: u.name })}
+            title={tr("Reset password")}
             onClick={() => {
               setResetPasswordUser(u);
               setResetPasswordValue("");
@@ -129,8 +131,8 @@ export function AdminUsers() {
 
           {!u.totpEnabled && u.role !== "PLATFORM_ADMIN" && (
             <Button
-              variant="ghost" size="icon" className="h-11 w-11" aria-label={`Enforce two-factor for ${u.name}`}
-              title="Enforce two-factor authentication"
+              variant="ghost" size="icon" className="h-11 w-11" aria-label={tr("Enforce two-factor for {name}", { name: u.name })}
+              title={tr("Enforce two-factor authentication")}
               onClick={() => act.mutate({ op: "force-2fa", id: u.id })}
             >
               <ShieldCheck className="h-4 w-4" aria-hidden />
@@ -141,18 +143,18 @@ export function AdminUsers() {
             u.status === "ACTIVE" ? (
               <ConfirmDialog
                 trigger={
-                  <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label={`Deactivate ${u.name}`} title="Deactivate">
+                  <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label={tr("Deactivate {name}", { name: u.name })} title={tr("Deactivate")}>
                     <Ban className="h-4 w-4" aria-hidden />
                   </Button>
                 }
-                title={`Deactivate ${u.name}?`}
-                description="The user is signed out everywhere and cannot sign in until reactivated. Their documents and memberships are preserved."
-                confirmLabel="Deactivate user"
+                title={tr("Deactivate {name}?", { name: u.name })}
+                description={tr("The user is signed out everywhere and cannot sign in until reactivated. Their documents and memberships are preserved.")}
+                confirmLabel={tr("Deactivate user")}
                 onConfirm={() => act.mutateAsync({ op: "toggle-status", id: u.id })}
               />
             ) : (
               <Button
-                variant="ghost" size="icon" className="h-11 w-11 text-success" aria-label={`Reactivate ${u.name}`} title="Reactivate"
+                variant="ghost" size="icon" className="h-11 w-11 text-success" aria-label={tr("Reactivate {name}", { name: u.name })} title={tr("Reactivate")}
                 onClick={() => act.mutate({ op: "toggle-status", id: u.id })}
               >
                 <UserCheck className="h-4 w-4" aria-hidden />
@@ -167,8 +169,8 @@ export function AdminUsers() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Users"
-        description="Platform-wide directory. Create users, edit profiles, reset credentials, enforce 2FA and audit activity - every action lands in the audit chain."
+        title={tr("Users")}
+        description={tr("Platform-wide directory. Create users, edit profiles, reset credentials, enforce 2FA and audit activity - every action lands in the audit chain.")}
         actions={
           <Button
             className="h-11 gap-1.5"
@@ -177,13 +179,12 @@ export function AdminUsers() {
               setCreateOpen(true);
             }}
           >
-            <Plus className="h-4 w-4" aria-hidden /> Create User
-          </Button>
+            <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Create User")}</Button>
         }
       />
       <AdminCustomerInvites invitations={data?.customerInvitations ?? []} />
       <DataTable<UserRow>
-        ariaLabel="User directory"
+        ariaLabel={tr("User directory")}
         columns={columns}
         rows={data?.rows ?? []}
         total={data?.total}
@@ -193,35 +194,33 @@ export function AdminUsers() {
         error={error ? (error as Error).message : null}
         onPageChange={setPage}
         onSearch={(q) => { setSearch(q); setPage(1); }}
-        searchPlaceholder="Search by name, email or tenant…"
+        searchPlaceholder={tr("Search by name, email or tenant…")}
         onRetry={() => refetch()}
-        emptyTitle="No users match your search"
-        emptyDescription="Try a different name, email or tenant."
+        emptyTitle={tr("No users match your search")}
+        emptyDescription={tr("Try a different name, email or tenant.")}
       />
 
       {/* Create User Dialog */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Create User Account</DialogTitle>
-            <DialogDescription>
-              Create a new platform or workspace user. The password must be at least 8 characters.
-            </DialogDescription>
+            <DialogTitle>{tr("Create User Account")}</DialogTitle>
+            <DialogDescription>{tr("Create a new platform or workspace user. The password must be at least 8 characters.")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="cu-name">Full Name</Label>
+              <Label htmlFor="cu-name">{tr("Full Name")}</Label>
               <Input
                 id="cu-name"
                 value={createForm.name}
                 onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
-                placeholder="Jane Doe"
+                placeholder={tr("Jane Doe")}
                 className="h-10"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cu-email">Email Address</Label>
+              <Label htmlFor="cu-email">{tr("Email Address")}</Label>
               <Input
                 id="cu-email"
                 type="email"
@@ -232,31 +231,31 @@ export function AdminUsers() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cu-pass">Initial Password</Label>
+              <Label htmlFor="cu-pass">{tr("Initial Password")}</Label>
               <Input
                 id="cu-pass"
                 type="password"
                 value={createForm.password}
                 onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
-                placeholder="Minimum 8 characters"
+                placeholder={tr("Minimum 8 characters")}
                 className="h-10"
                 autoComplete="new-password"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cu-role">Role</Label>
+              <Label htmlFor="cu-role">{tr("Role")}</Label>
               <select
                 id="cu-role"
                 value={createForm.role}
                 onChange={(e) => setCreateForm({ ...createForm, role: e.target.value })}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                <option value="MEMBER">Member</option>
-                <option value="PLATFORM_ADMIN">Platform Admin</option>
+                <option value="MEMBER">{tr("Member")}</option>
+                <option value="PLATFORM_ADMIN">{tr("Platform Admin")}</option>
               </select>
             </div>
             <label className="flex items-center justify-between rounded-lg border p-3">
-              <span className="text-sm font-medium">Enforce Two-Factor Authentication</span>
+              <span className="text-sm font-medium">{tr("Enforce Two-Factor Authentication")}</span>
               <Switch
                 checked={createForm.enforceTwoFactor}
                 onCheckedChange={(v) => setCreateForm({ ...createForm, enforceTwoFactor: v })}
@@ -265,16 +264,14 @@ export function AdminUsers() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 act.mutate({ op: "create", id: "", data: createForm });
                 setCreateOpen(false);
               }}
               disabled={act.isPending || !createForm.name.trim() || !createForm.email.trim() || createForm.password.length < 8}
-            >
-              Create User
-            </Button>
+            >{tr("Create User")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -283,15 +280,13 @@ export function AdminUsers() {
       <Dialog open={!!editUser} onOpenChange={(v) => !v && setEditUser(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit User Profile</DialogTitle>
-            <DialogDescription>
-              Update user contact details, platform role, or account status.
-            </DialogDescription>
+            <DialogTitle>{tr("Edit User Profile")}</DialogTitle>
+            <DialogDescription>{tr("Update user contact details, platform role, or account status.")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="eu-name">Full Name</Label>
+              <Label htmlFor="eu-name">{tr("Full Name")}</Label>
               <Input
                 id="eu-name"
                 value={editForm.name}
@@ -300,7 +295,7 @@ export function AdminUsers() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="eu-email">Email Address</Label>
+              <Label htmlFor="eu-email">{tr("Email Address")}</Label>
               <Input
                 id="eu-email"
                 type="email"
@@ -310,19 +305,19 @@ export function AdminUsers() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="eu-role">Platform Role</Label>
+              <Label htmlFor="eu-role">{tr("Platform Role")}</Label>
               <select
                 id="eu-role"
                 value={editForm.role}
                 onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}
                 className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
-                <option value="MEMBER">Member</option>
-                <option value="PLATFORM_ADMIN">Platform Admin</option>
+                <option value="MEMBER">{tr("Member")}</option>
+                <option value="PLATFORM_ADMIN">{tr("Platform Admin")}</option>
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="eu-status">Account Status</Label>
+              <Label htmlFor="eu-status">{tr("Account Status")}</Label>
               <select
                 id="eu-status"
                 value={editForm.status}
@@ -335,7 +330,7 @@ export function AdminUsers() {
               </select>
             </div>
             <label className="flex items-center justify-between rounded-lg border p-3">
-              <span className="text-sm font-medium">Two-Factor Authentication Enforced</span>
+              <span className="text-sm font-medium">{tr("Two-Factor Authentication Enforced")}</span>
               <Switch
                 checked={editForm.enforceTwoFactor}
                 onCheckedChange={(v) => setEditForm({ ...editForm, enforceTwoFactor: v })}
@@ -344,7 +339,7 @@ export function AdminUsers() {
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditUser(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setEditUser(null)}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 if (editUser) {
@@ -353,9 +348,7 @@ export function AdminUsers() {
                 setEditUser(null);
               }}
               disabled={act.isPending || !editForm.name.trim() || !editForm.email.trim()}
-            >
-              Save Changes
-            </Button>
+            >{tr("Save Changes")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -364,22 +357,20 @@ export function AdminUsers() {
       <Dialog open={!!resetPasswordUser} onOpenChange={(v) => !v && setResetPasswordUser(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Reset Password - {resetPasswordUser?.name}</DialogTitle>
-            <DialogDescription>
-              Set a new secure password for {resetPasswordUser?.email}. The user will be required to authenticate with this password on their next login.
-            </DialogDescription>
+            <DialogTitle>{tr("Reset Password -")}{" "}{resetPasswordUser?.name}</DialogTitle>
+            <DialogDescription>{tr("Set a new secure password for")}{" "}{resetPasswordUser?.email}{tr(". The user will be required to authenticate with this password on their next login.")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="rp-pass">New Password</Label>
+              <Label htmlFor="rp-pass">{tr("New Password")}</Label>
               <div className="relative">
                 <Input
                   id="rp-pass"
                   type={showPassword ? "text" : "password"}
                   value={resetPasswordValue}
                   onChange={(e) => setResetPasswordValue(e.target.value)}
-                  placeholder="Minimum 8 characters"
+                  placeholder={tr("Minimum 8 characters")}
                   className="h-10 pr-10"
                   autoComplete="new-password"
                 />
@@ -405,13 +396,11 @@ export function AdminUsers() {
                 setResetPasswordValue(generated);
                 setShowPassword(true);
               }}
-            >
-              Generate Strong Password
-            </Button>
+            >{tr("Generate Strong Password")}</Button>
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setResetPasswordUser(null)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setResetPasswordUser(null)}>{tr("Cancel")}</Button>
             <Button
               onClick={() => {
                 if (resetPasswordUser) {
@@ -420,9 +409,7 @@ export function AdminUsers() {
                 setResetPasswordUser(null);
               }}
               disabled={act.isPending || resetPasswordValue.length < 8}
-            >
-              Reset Password
-            </Button>
+            >{tr("Reset Password")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

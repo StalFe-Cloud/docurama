@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Building2, Plus, ShieldCheck, Globe, KeyRound, LogOut, Trash2, Check, RefreshCw, Landmark, Save, Activity,
+  Building2, Plus, ShieldCheck, Globe, KeyRound, LogOut, Trash2, Check, RefreshCw, Landmark, Save, Activity, Languages,
 } from "lucide-react";
 import { apiGet, apiPost } from "@/lib/client";
 import { ConfirmDialog, CopyableCode, ErrorState, StatusBadge, fmtDate, cn } from "@/components/portal/shared";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useSettingsAct, ToggleRow, deviceFromUserAgent } from "./settings-shared";
 import {
@@ -18,9 +19,10 @@ import {
 } from "@/components/ui/dialog";
 import { SIGNATURE_MANIFESTATION_FIELDS, DEFAULT_CONSENT_TEXT } from "@/lib/esign";
 
+import { useI18n } from "@/lib/i18n";
 type BaseData = {
   profile: { firstName: string; lastName: string; email: string; totpEnabled: boolean; passwordChangedAt: string | null };
-  org: { name: string; slug: string; planCode: string; billingEmail: string | null; createdAt: string };
+  org: { name: string; slug: string; planCode: string; billingEmail: string | null; createdAt: string; locale?: string };
   orgs: { id: string; name: string; slug: string; role: string; planCode: string }[];
   activeTenantId: string | null;
   isAdmin: boolean;
@@ -75,6 +77,7 @@ export function AccountTab() {
   return (
     <div className="space-y-6">
       <OrganizationsCard base={base.data} />
+      <WorkspaceLanguageCard base={base.data} />
       <DomainVerificationCard data={account.data} />
       <AccessSecurityCard base={base.data} account={account.data} />
       <Part11Card part11={account.data.part11} consentText={esign.data.prefs.consentText ?? DEFAULT_CONSENT_TEXT} />
@@ -82,9 +85,45 @@ export function AccountTab() {
   );
 }
 
+// ── Workspace language ───────────────────────────────────────────────────────
+
+/** The default language of documents, signer emails and certificates sent from this workspace. */
+function WorkspaceLanguageCard({ base }: { base: BaseData }) {
+  const { tr } = useI18n();
+  const act = useSettingsAct(["settings"]);
+  const current = base.org.locale === "fr" ? "fr" : "en";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Languages className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Document language")}</CardTitle>
+        <CardDescription>{tr("The default language for documents sent from this workspace: signer emails, the signing page and the signature certificate. Senders can still choose another language for each document.")}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="max-w-xs space-y-2">
+          <Label htmlFor="workspace-locale">{tr("Default language")}</Label>
+          <Select
+            value={current}
+            disabled={!base.isAdmin || act.isPending}
+            onValueChange={(v) => act.mutate({ op: "save-org", data: { name: base.org.name, billingEmail: base.org.billingEmail ?? "", locale: v } })}
+          >
+            <SelectTrigger id="workspace-locale" className="h-11" data-testid="workspace-locale"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="en">English</SelectItem>
+              <SelectItem value="fr">Français</SelectItem>
+            </SelectContent>
+          </Select>
+          {!base.isAdmin && <p className="text-xs text-muted-foreground">{tr("Only workspace administrators can change this.")}</p>}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 // ── Organizations & multiple companies ───────────────────────────────────────
 
 function OrganizationsCard({ base }: { base: BaseData }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings", "settings-account"]);
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState(false);
@@ -107,15 +146,11 @@ function OrganizationsCard({ base }: { base: BaseData }) {
       <CardHeader className="flex-row items-center justify-between">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden /> Organizations &amp; multiple companies
-          </CardTitle>
-          <CardDescription>
-            One login, many workspaces. Switch the active organization any time - documents, templates, keys and settings follow.
-          </CardDescription>
+            <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Organizations & multiple companies")}</CardTitle>
+          <CardDescription>{tr("One login, many workspaces. Switch the active organization any time - documents, templates, keys and settings follow.")}</CardDescription>
         </div>
         <Button size="sm" className="h-10" onClick={() => setDialog(true)}>
-          <Plus className="h-4 w-4" aria-hidden /> New organization
-        </Button>
+          <Plus className="h-4 w-4" aria-hidden />{" "}{tr("New organization")}</Button>
       </CardHeader>
       <CardContent>
         <ul className="divide-y rounded-lg border">
@@ -131,41 +166,37 @@ function OrganizationsCard({ base }: { base: BaseData }) {
                     </span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {org.slug} · your role: {org.role.toLowerCase()}
+                    {org.slug}{" "}{tr("· your role:")}{" "}{org.role.toLowerCase()}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {active ? (
-                    <span className="flex items-center gap-1 text-xs font-medium text-success"><Check className="h-3.5 w-3.5" aria-hidden /> Active</span>
+                    <span className="flex items-center gap-1 text-xs font-medium text-success"><Check className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Active")}</span>
                   ) : (
-                    <Button variant="outline" size="sm" className="h-10" onClick={() => switchOrg(org.id, org.name)}>
-                      Switch
-                    </Button>
+                    <Button variant="outline" size="sm" className="h-10" onClick={() => switchOrg(org.id, org.name)}>{tr("Switch")}</Button>
                   )}
                 </div>
               </li>
             );
           })}
         </ul>
-        <p className="mt-3 text-xs text-muted-foreground">
-          Creating an organization starts a 14-day free trial on the Solo plan; upgrade anytime in Settings → Billing. Invite your team from Settings → Users after switching.
-        </p>
+        <p className="mt-3 text-xs text-muted-foreground">{tr("Creating an organization starts a 14-day free trial on the Solo plan; upgrade anytime in Settings → Billing. Invite your team from Settings → Users after switching.")}</p>
       </CardContent>
 
       <Dialog open={dialog} onOpenChange={setDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create a new organization</DialogTitle>
-            <DialogDescription>You become the owner of the new workspace. Your current organization is untouched.</DialogDescription>
+            <DialogTitle>{tr("Create a new organization")}</DialogTitle>
+            <DialogDescription>{tr("You become the owner of the new workspace. Your current organization is untouched.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="org-name">Organization name</Label>
-              <Input id="org-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Vela Consulting SAS" className="h-11" />
+              <Label htmlFor="org-name">{tr("Organization name")}</Label>
+              <Input id="org-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("e.g. Vela Consulting SAS")} className="h-11" />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDialog(false)}>{tr("Cancel")}</Button>
             <Button
               disabled={name.trim().length < 2 || act.isPending}
               onClick={async () => {
@@ -175,9 +206,7 @@ function OrganizationsCard({ base }: { base: BaseData }) {
                 await queryClient.invalidateQueries({ queryKey: ["session"] });
                 await queryClient.invalidateQueries({ queryKey: ["workspace"] });
               }}
-            >
-              Create organization
-            </Button>
+            >{tr("Create organization")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -188,6 +217,7 @@ function OrganizationsCard({ base }: { base: BaseData }) {
 // ── Enterprise DNS domain verification & authentication ──────────────────────
 
 function DomainVerificationCard({ data }: { data: AccountData }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings", "settings-account"]);
   const [dialog, setDialog] = useState(false);
   const [domain, setDomain] = useState("");
@@ -200,21 +230,15 @@ function DomainVerificationCard({ data }: { data: AccountData }) {
       <CardHeader className="flex-row items-center justify-between">
         <div>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Globe className="h-4 w-4 text-muted-foreground" aria-hidden /> Enterprise DNS domain verification &amp; authentication
-          </CardTitle>
-          <CardDescription>
-            Authenticate your sending domain so sign requests and completion emails come from <span className="font-medium">your</span> domain, not ours. Verified live over DNS-over-HTTPS.
-          </CardDescription>
+            <Globe className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Enterprise DNS domain verification & authentication")}</CardTitle>
+          <CardDescription>{tr("Authenticate your sending domain so sign requests and completion emails come from")}{" "}<span className="font-medium">{tr("your")}</span>{" "}{tr("domain, not ours. Verified live over DNS-over-HTTPS.")}</CardDescription>
         </div>
         <Button size="sm" className="h-10" onClick={() => setDialog(true)}>
-          <Plus className="h-4 w-4" aria-hidden /> Add domain
-        </Button>
+          <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Add domain")}</Button>
       </CardHeader>
       <CardContent className="space-y-4">
         {data.domains.length === 0 ? (
-          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-            No sending domains yet - add one to unlock branded, authenticated email delivery.
-          </p>
+          <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">{tr("No sending domains yet - add one to unlock branded, authenticated email delivery.")}</p>
         ) : (
           <ul className="space-y-3">
             {data.domains.map((d) => (
@@ -255,26 +279,26 @@ function DomainVerificationCard({ data }: { data: AccountData }) {
                       </Button>
                     )}
                     <ConfirmDialog
-                      trigger={<Button variant="ghost" size="icon" className="h-10 w-10 text-destructive" aria-label={`Remove ${d.domain}`}><Trash2 className="h-4 w-4" aria-hidden /></Button>}
-                      title={`Remove ${d.domain}?`}
-                      description="Emails for this workspace will fall back to the platform sending domain."
-                      confirmLabel="Remove domain"
+                      trigger={<Button variant="ghost" size="icon" className="h-10 w-10 text-destructive" aria-label={tr("Remove {domain}", { domain: d.domain })}><Trash2 className="h-4 w-4" aria-hidden /></Button>}
+                      title={tr("Remove {domain}?", { domain: d.domain })}
+                      description={tr("Emails for this workspace will fall back to the platform sending domain.")}
+                      confirmLabel={tr("Remove domain")}
                       onConfirm={() => act.mutateAsync({ op: "domain.delete", id: d.id })}
                     />
                   </div>
                 </div>
                 {d.status !== "VERIFIED" && (
                   <div className="mt-3 space-y-2 rounded-lg bg-muted/60 p-3">
-                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Publish this TXT record</p>
+                    <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Publish this TXT record")}</p>
                     <div className="grid gap-2 sm:grid-cols-2">
-                      <div><p className="text-[11px] text-muted-foreground">Host</p><CopyableCode value={`_docurama.${d.domain}`} max={28} /></div>
-                      <div><p className="text-[11px] text-muted-foreground">Value</p><CopyableCode value={`docurama-verify=${d.token}`} max={28} /></div>
+                      <div><p className="text-[11px] text-muted-foreground">{tr("Host")}</p><CopyableCode value={`_docurama.${d.domain}`} max={28} /></div>
+                      <div><p className="text-[11px] text-muted-foreground">{tr("Value")}</p><CopyableCode value={`docurama-verify=${d.token}`} max={28} /></div>
                     </div>
-                    <p className="text-[11px] text-muted-foreground">Type TXT · TTL 3600 · propagation up to 24 h. Recommended for full deliverability: SPF include and DKIM are provisioned automatically after verification.</p>
+                    <p className="text-[11px] text-muted-foreground">{tr("Type TXT · TTL 3600 · propagation up to 24 h. Recommended for full deliverability: SPF include and DKIM are provisioned automatically after verification.")}</p>
                   </div>
                 )}
                 {d.lastCheckNote && <p className="mt-2 text-xs text-muted-foreground">{d.lastCheckNote}</p>}
-                {d.verifiedAt && <p className="mt-2 text-xs text-success">Verified {fmtDate(d.verifiedAt)} - authenticated sending enabled.</p>}
+                {d.verifiedAt && <p className="mt-2 text-xs text-success">{tr("Verified")}{" "}{fmtDate(d.verifiedAt)}{" "}{tr("- authenticated sending enabled.")}</p>}
                 {postures[d.id] && (
                   <div className="mt-3 grid gap-2 rounded-lg border bg-muted/30 p-3 sm:grid-cols-3" data-testid={`posture-${d.domain}`}>
                     <div>
@@ -307,17 +331,17 @@ function DomainVerificationCard({ data }: { data: AccountData }) {
       <Dialog open={dialog} onOpenChange={setDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add a sending domain</DialogTitle>
-            <DialogDescription>You must control the domain&apos;s DNS. A TXT record will be generated for ownership verification.</DialogDescription>
+            <DialogTitle>{tr("Add a sending domain")}</DialogTitle>
+            <DialogDescription>{tr("You must control the domain's DNS. A TXT record will be generated for ownership verification.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="dom">Domain</Label>
-              <Input id="dom" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder="mail.yourcompany.com" className="h-11" />
+              <Label htmlFor="dom">{tr("Domain")}</Label>
+              <Input id="dom" value={domain} onChange={(e) => setDomain(e.target.value)} placeholder={tr("mail.yourcompany.com")} className="h-11" />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setDialog(false)}>{tr("Cancel")}</Button>
             <Button
               disabled={!domain.includes(".") || act.isPending}
               onClick={async () => {
@@ -325,9 +349,7 @@ function DomainVerificationCard({ data }: { data: AccountData }) {
                 setDialog(false);
                 setDomain("");
               }}
-            >
-              Add domain
-            </Button>
+            >{tr("Add domain")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -338,6 +360,7 @@ function DomainVerificationCard({ data }: { data: AccountData }) {
 // ── Authentication & access security ─────────────────────────────────────────
 
 function AccessSecurityCard({ base, account }: { base: BaseData; account: AccountData }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings", "settings-account", "settings-profile"]);
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
 
@@ -345,27 +368,24 @@ function AccessSecurityCard({ base, account }: { base: BaseData; account: Accoun
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <KeyRound className="h-4 w-4 text-muted-foreground" aria-hidden /> Authentication &amp; access security
-        </CardTitle>
-        <CardDescription>
-          Password, two-factor policy and every active session for this account. Changing your password signs out all other devices.
-        </CardDescription>
+          <KeyRound className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Authentication & access security")}</CardTitle>
+        <CardDescription>{tr("Password, two-factor policy and every active session for this account. Changing your password signs out all other devices.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-3">
-            <p className="text-sm font-medium">Change password</p>
+            <p className="text-sm font-medium">{tr("Change password")}</p>
             <div className="space-y-1.5">
-              <Label htmlFor="cur-pw">Current password</Label>
+              <Label htmlFor="cur-pw">{tr("Current password")}</Label>
               <Input id="cur-pw" type="password" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} className="h-11" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="new-pw">New password</Label>
+              <Label htmlFor="new-pw">{tr("New password")}</Label>
               <Input id="new-pw" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} className="h-11" />
-              <p className="text-xs text-muted-foreground">Minimum 8 characters. {base.profile.passwordChangedAt ? `Last changed ${fmtDate(base.profile.passwordChangedAt)}.` : ""}</p>
+              <p className="text-xs text-muted-foreground">{tr("Minimum 8 characters.")}{" "}{base.profile.passwordChangedAt ? `Last changed ${fmtDate(base.profile.passwordChangedAt)}.` : ""}</p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="conf-pw">Confirm new password</Label>
+              <Label htmlFor="conf-pw">{tr("Confirm new password")}</Label>
               <Input id="conf-pw" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} className="h-11" />
             </div>
             <Button
@@ -376,13 +396,12 @@ function AccessSecurityCard({ base, account }: { base: BaseData; account: Accoun
                 setPw({ current: "", next: "", confirm: "" });
               }}
             >
-              <Save className="h-4 w-4" aria-hidden /> Update password
-            </Button>
+              <Save className="h-4 w-4" aria-hidden />{" "}{tr("Update password")}</Button>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-medium">Two-factor authentication</p>
+              <p className="text-sm font-medium">{tr("Two-factor authentication")}</p>
               <StatusBadge status={base.profile.totpEnabled ? "ACTIVE" : "OFF"} />
             </div>
             <p className="text-xs text-muted-foreground">
@@ -395,11 +414,11 @@ function AccessSecurityCard({ base, account }: { base: BaseData; account: Accoun
                 checked={account.enforceTwoFactor}
                 disabled={!account.isAdmin || act.isPending}
                 onCheckedChange={(v) => act.mutate({ op: "enforce-2fa", data: { enabled: v } })}
-                label="Require 2FA for all members"
+                label={tr("Require 2FA for all members")}
                 desc={account.isAdmin ? "Workspace policy - members must enrol TOTP at next sign-in" : "Only workspace owners and admins can change this policy"}
               />
             </div>
-            <p className="text-xs text-muted-foreground">Recent sign-in activity:</p>
+            <p className="text-xs text-muted-foreground">{tr("Recent sign-in activity:")}</p>
             <ul className="space-y-1.5">
               {account.securityEvents.slice(0, 5).map((ev) => (
                 <li key={ev.id} className="flex items-start justify-between gap-2 text-xs">
@@ -410,20 +429,20 @@ function AccessSecurityCard({ base, account }: { base: BaseData; account: Accoun
                   <span className="shrink-0 text-muted-foreground">{fmtDate(ev.at)}</span>
                 </li>
               ))}
-              {account.securityEvents.length === 0 && <li className="text-xs text-muted-foreground">No security events recorded yet.</li>}
+              {account.securityEvents.length === 0 && <li className="text-xs text-muted-foreground">{tr("No security events recorded yet.")}</li>}
             </ul>
           </div>
         </div>
 
         <div className="space-y-3 border-t pt-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-medium">Active sessions ({account.sessions.length})</p>
+            <p className="text-sm font-medium">{tr("Active sessions (")}{account.sessions.length})</p>
             {account.sessions.length > 1 && (
               <ConfirmDialog
-                trigger={<Button variant="outline" size="sm" className="h-10"><LogOut className="h-4 w-4" aria-hidden /> Sign out everywhere else</Button>}
-                title="Sign out all other sessions?"
-                description="Every other device and API client using this account will be disconnected immediately."
-                confirmLabel="Sign out others"
+                trigger={<Button variant="outline" size="sm" className="h-10"><LogOut className="h-4 w-4" aria-hidden />{" "}{tr("Sign out everywhere else")}</Button>}
+                title={tr("Sign out all other sessions?")}
+                description={tr("Every other device and API client using this account will be disconnected immediately.")}
+                confirmLabel={tr("Sign out others")}
                 onConfirm={() => act.mutateAsync({ op: "session.revoke-others" })}
               />
             )}
@@ -437,13 +456,11 @@ function AccessSecurityCard({ base, account }: { base: BaseData; account: Accoun
                     {s.current && <span className="ml-2 rounded bg-success/15 px-1.5 py-0.5 text-[11px] font-medium text-success">THIS DEVICE</span>}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {s.ip ?? "unknown IP"} · signed in {fmtDate(s.createdAt)} · last active {fmtDate(s.lastSeenAt)}
+                    {s.ip ?? "unknown IP"}{" "}{tr("· signed in")}{" "}{fmtDate(s.createdAt)}{" "}{tr("· last active")}{" "}{fmtDate(s.lastSeenAt)}
                   </p>
                 </div>
                 {!s.current && (
-                  <Button variant="ghost" size="sm" className="h-10 text-destructive hover:text-destructive" onClick={() => act.mutate({ op: "session.revoke", id: s.id })}>
-                    Revoke
-                  </Button>
+                  <Button variant="ghost" size="sm" className="h-10 text-destructive hover:text-destructive" onClick={() => act.mutate({ op: "session.revoke", id: s.id })}>{tr("Revoke")}</Button>
                 )}
               </li>
             ))}
@@ -457,6 +474,7 @@ function AccessSecurityCard({ base, account }: { base: BaseData; account: Accoun
 // ── Regulatory compliance & 21 CFR Part 11 ───────────────────────────────────
 
 function Part11Card({ part11, consentText }: { part11: AccountData["part11"]; consentText: string }) {
+  const { tr } = useI18n();
   const act = useSettingsAct(["settings", "settings-account", "settings-esign"]);
   const [state, setState] = useState({
     part11Mode: part11.part11Mode,
@@ -473,35 +491,30 @@ function Part11Card({ part11, consentText }: { part11: AccountData["part11"]; co
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Landmark className="h-4 w-4 text-muted-foreground" aria-hidden /> Regulatory compliance &amp; 21 CFR Part 11
-        </CardTitle>
-        <CardDescription>
-          Life-sciences mode: signature manifestations, signer consent capture, re-authentication before signing and computer-generated audit trails.
-        </CardDescription>
+          <Landmark className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Regulatory compliance & 21 CFR Part 11")}</CardTitle>
+        <CardDescription>{tr("Life-sciences mode: signature manifestations, signer consent capture, re-authentication before signing and computer-generated audit trails.")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div className="grid gap-3 lg:grid-cols-2">
           <ToggleRow
             checked={state.part11Mode}
             onCheckedChange={(v) => setState({ ...state, part11Mode: v })}
-            label="21 CFR Part 11 mode"
-            desc="Enforce §11.10 controls: validated signature manifestations, consent agreement and tamper-evident audit records"
+            label={tr("21 CFR Part 11 mode")}
+            desc={tr("Enforce §11.10 controls: validated signature manifestations, consent agreement and tamper-evident audit records")}
           />
           <ToggleRow
             checked={state.requireReauth}
             onCheckedChange={(v) => setState({ ...state, requireReauth: v })}
-            label="Re-authenticate before signing"
-            desc="Signers re-enter credentials (or OTP) at the moment of signature - §11.100(c) signature uniqueness"
+            label={tr("Re-authenticate before signing")}
+            desc={tr("Signers re-enter credentials (or OTP) at the moment of signature - §11.100(c) signature uniqueness")}
             disabled={!state.part11Mode}
           />
         </div>
 
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
-            <Label htmlFor="consent">Signature agreement shown before signing ({part11.consentVersion})</Label>
-            <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setState({ ...state, consentText: DEFAULT_CONSENT_TEXT })}>
-              Reset to default
-            </Button>
+            <Label htmlFor="consent">{tr("Signature agreement shown before signing (")}{part11.consentVersion})</Label>
+            <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setState({ ...state, consentText: DEFAULT_CONSENT_TEXT })}>{tr("Reset to default")}</Button>
           </div>
           <Textarea
             id="consent"
@@ -511,13 +524,11 @@ function Part11Card({ part11, consentText }: { part11: AccountData["part11"]; co
             className="text-sm"
             aria-describedby="consent-hint"
           />
-          <p id="consent-hint" className="text-xs text-muted-foreground">
-            Every signer&apos;s acceptance is recorded with timestamp and IP. Versioned - changing the text requires signers to re-consent.
-          </p>
+          <p id="consent-hint" className="text-xs text-muted-foreground">{tr("Every signer's acceptance is recorded with timestamp and IP. Versioned - changing the text requires signers to re-consent.")}</p>
         </div>
 
         <div className="space-y-2 rounded-lg border bg-muted/40 p-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Signature manifestation - what gets affixed to every signed document</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Signature manifestation - what gets affixed to every signed document")}</p>
           <ul className="grid gap-2 sm:grid-cols-2">
             {SIGNATURE_MANIFESTATION_FIELDS.map((f) => (
               <li key={f.field} className="rounded-lg bg-card p-2.5 text-xs">
@@ -530,9 +541,7 @@ function Part11Card({ part11, consentText }: { part11: AccountData["part11"]; co
 
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
-            <ShieldCheck className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />
-            Also in scope: eIDAS level is set in Settings → eSign; audit trails are exportable from Admin → Audit Log; retention policies from Admin → Compliance.
-          </p>
+            <ShieldCheck className="mr-1 inline h-3.5 w-3.5 align-[-2px]" aria-hidden />{tr("Also in scope: eIDAS level is set in Settings → eSign; audit trails are exportable from Admin → Audit Log; retention policies from Admin → Compliance.")}</p>
           <Button
             className="h-11"
             disabled={!dirty || act.isPending || (state.part11Mode && state.consentText.trim().length < 40)}
@@ -541,8 +550,7 @@ function Part11Card({ part11, consentText }: { part11: AccountData["part11"]; co
               data: { part11Mode: state.part11Mode, requireReauth: state.requireReauth, consentText: state.consentText },
             })}
           >
-            <Save className="h-4 w-4" aria-hidden /> Save compliance settings
-          </Button>
+            <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save compliance settings")}</Button>
         </div>
       </CardContent>
     </Card>

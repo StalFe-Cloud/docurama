@@ -16,6 +16,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 
+import { useI18n } from "@/lib/i18n";
 type Lead = {
   id: string; company: string; contactName: string; email: string; phone: string | null;
   seats: number; monthlyEnvelopes: number; requirements: string;
@@ -36,6 +37,7 @@ const STATUSES = ["NEW", "CONTACTED", "QUALIFIED", "WON", "LOST"];
  * Triage statuses + notes; every change is audited server-side.
  */
 export function AdminLeads() {
+  const { tr } = useI18n();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -76,7 +78,7 @@ export function AdminLeads() {
   if (isLoading || !data) {
     return (
       <div className="space-y-6" aria-busy>
-        <PageHeader title="Enterprise leads" description="Enterprise pipeline from the /enterprise page." />
+        <PageHeader title={tr("Enterprise leads")} description={tr("Enterprise pipeline from the /enterprise page.")} />
         <div className="grid gap-4 sm:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-28 animate-pulse rounded-xl bg-muted" />)}</div>
       </div>
     );
@@ -85,39 +87,38 @@ export function AdminLeads() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Enterprise leads"
-        description="Prospects from the /enterprise onboarding page or inbound sales. Triage them through the guided-onboarding pipeline: contact → pilot → security review → rollout."
+        title={tr("Enterprise leads")}
+        description={tr("Prospects from the /enterprise onboarding page or inbound sales. Triage them through the guided-onboarding pipeline: contact → pilot → security review → rollout.")}
         actions={
           <Button size="sm" className="h-11 gap-1.5" onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" /> Add Lead
-          </Button>
+            <Plus className="h-4 w-4" />{" "}{tr("Add Lead")}</Button>
         }
       />
 
       <div className="grid gap-4 sm:grid-cols-3">
-        <KpiCard label="New, waiting for first reply" value={data.kpis.newCount} icon={Sparkles} sub="Reply within one business day (the page promises it)" />
-        <KpiCard label="In the pipeline" value={data.total} icon={Handshake} sub="All statuses except LOST" />
-        <KpiCard label="Won rollouts" value={data.kpis.wonCount} icon={Handshake} sub="Enterprise customers onboarded" />
+        <KpiCard label={tr("New, waiting for first reply")} value={data.kpis.newCount} icon={Sparkles} sub={tr("Reply within one business day (the page promises it)")} />
+        <KpiCard label={tr("In the pipeline")} value={data.total} icon={Handshake} sub={tr("All statuses except LOST")} />
+        <KpiCard label={tr("Won rollouts")} value={data.kpis.wonCount} icon={Handshake} sub={tr("Enterprise customers onboarded")} />
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Pipeline</CardTitle>
+          <CardTitle className="text-base">{tr("Pipeline")}</CardTitle>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search company, contact or email"
+                placeholder={tr("Search company, contact or email")}
                 className="pl-9"
-                aria-label="Search leads"
+                aria-label={tr("Search leads")}
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="sm:w-44" aria-label="Filter by status"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="sm:w-44" aria-label={tr("Filter by status")}><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="ALL">All statuses</SelectItem>
+                <SelectItem value="ALL">{tr("All statuses")}</SelectItem>
                 {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -125,9 +126,7 @@ export function AdminLeads() {
         </CardHeader>
         <CardContent>
           {data.leads.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              No leads yet. The public /enterprise page feeds this pipeline, or you can record inbound leads above.
-            </p>
+            <p className="py-8 text-center text-sm text-muted-foreground">{tr("No leads yet. The public /enterprise page feeds this pipeline, or you can record inbound leads above.")}</p>
           ) : (
             <ul className="divide-y rounded-lg border">
               {data.leads.map((l) => (
@@ -150,7 +149,7 @@ export function AdminLeads() {
                         value={l.status}
                         onValueChange={(v) => act.mutate({ op: "lead.status", id: l.id, data: { status: v } })}
                       >
-                        <SelectTrigger className="h-9 w-36 text-xs" aria-label={`Status for ${l.company}`}><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-9 w-36 text-xs" aria-label={tr("Status for {company}", { company: l.company })}><SelectValue /></SelectTrigger>
                         <SelectContent>
                           {STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                         </SelectContent>
@@ -173,7 +172,7 @@ export function AdminLeads() {
 
                   {openId === l.id && (
                     <div className="mt-3 space-y-2 rounded-lg border p-3">
-                      <Label htmlFor={`note-${l.id}`}>Triage notes (next step, pilot status, who replied…)</Label>
+                      <Label htmlFor={`note-${l.id}`}>{tr("Triage notes (next step, pilot status, who replied…)")}</Label>
                       <Textarea
                         id={`note-${l.id}`} rows={3} maxLength={2000}
                         value={noteDraft[l.id] ?? l.notes}
@@ -182,9 +181,7 @@ export function AdminLeads() {
                       <Button
                         size="sm" disabled={act.isPending}
                         onClick={() => act.mutate({ op: "lead.note", id: l.id, data: { notes: noteDraft[l.id] ?? l.notes } })}
-                      >
-                        Save note
-                      </Button>
+                      >{tr("Save note")}</Button>
                     </div>
                   )}
                 </li>
@@ -198,17 +195,15 @@ export function AdminLeads() {
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Add Enterprise Lead</DialogTitle>
-            <DialogDescription>
-              Record an inbound enterprise or partner prospect into the sales triage pipeline.
-            </DialogDescription>
+            <DialogTitle>{tr("Add Enterprise Lead")}</DialogTitle>
+            <DialogDescription>{tr("Record an inbound enterprise or partner prospect into the sales triage pipeline.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="lead-co">Company Name</Label>
+              <Label htmlFor="lead-co">{tr("Company Name")}</Label>
               <Input
                 id="lead-co"
-                placeholder="e.g. TotalEnergies Renewables SAS"
+                placeholder={tr("e.g. TotalEnergies Renewables SAS")}
                 value={form.company}
                 onChange={(e) => setForm({ ...form, company: e.target.value })}
                 className="h-11"
@@ -216,17 +211,17 @@ export function AdminLeads() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="lead-contact">Contact Name</Label>
+                <Label htmlFor="lead-contact">{tr("Contact Name")}</Label>
                 <Input
                   id="lead-contact"
-                  placeholder="Claire Dupont"
+                  placeholder={tr("Claire Dupont")}
                   value={form.contactName}
                   onChange={(e) => setForm({ ...form, contactName: e.target.value })}
                   className="h-11"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="lead-email">Work Email</Label>
+                <Label htmlFor="lead-email">{tr("Work Email")}</Label>
                 <Input
                   id="lead-email"
                   type="email"
@@ -239,7 +234,7 @@ export function AdminLeads() {
             </div>
             <div className="grid grid-cols-3 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="lead-phone">Phone</Label>
+                <Label htmlFor="lead-phone">{tr("Phone")}</Label>
                 <Input
                   id="lead-phone"
                   placeholder="+33 1 47 44 45 46"
@@ -249,7 +244,7 @@ export function AdminLeads() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="lead-seats">Seats</Label>
+                <Label htmlFor="lead-seats">{tr("Seats")}</Label>
                 <Input
                   id="lead-seats"
                   type="number"
@@ -260,7 +255,7 @@ export function AdminLeads() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="lead-vol">Monthly Volume</Label>
+                <Label htmlFor="lead-vol">{tr("Monthly Volume")}</Label>
                 <Input
                   id="lead-vol"
                   type="number"
@@ -272,18 +267,18 @@ export function AdminLeads() {
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="lead-req">Requirements / Notes</Label>
+              <Label htmlFor="lead-req">{tr("Requirements / Notes")}</Label>
               <Textarea
                 id="lead-req"
                 rows={2}
-                placeholder="e.g. Dedicated Azure France tenant, Entra ID SSO, eIDAS Qualified signatures."
+                placeholder={tr("e.g. Dedicated Azure France tenant, Entra ID SSO, eIDAS Qualified signatures.")}
                 value={form.requirements}
                 onChange={(e) => setForm({ ...form, requirements: e.target.value })}
               />
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setAddOpen(false)}>{tr("Cancel")}</Button>
             <Button
               disabled={act.isPending || !form.company.trim() || !form.contactName.trim() || !form.email.trim()}
               onClick={() => act.mutate({ op: "lead.create", data: form })}

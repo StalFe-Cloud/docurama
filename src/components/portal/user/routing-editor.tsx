@@ -26,6 +26,7 @@ import {
   type RecipientRole, type RoutingMode, type StepRule, type StepRules,
 } from "@/lib/routing";
 
+import { useI18n, T } from "@/lib/i18n";
 export type RoutedRecipient = { name: string; email: string; role?: string; step?: number; verification?: string };
 export type RoutingChoice = { mode: RoutingMode; rules: StepRules };
 export type RoutingPresetView = {
@@ -34,12 +35,12 @@ export type RoutingPresetView = {
 };
 
 export const MODE_LABELS: Record<RoutingMode, { title: string; hint: string }> = {
-  PARALLEL: { title: "Everyone at once", hint: "Everyone is emailed now and acts in any order." },
-  SEQUENTIAL: { title: "One after another", hint: "Each person is emailed when the one before them has finished, in the order listed." },
-  STEPS: { title: "Custom steps", hint: "Group people into steps: people in a step act at the same time, and the steps run in order." },
+  PARALLEL: { get title() { return T("Everyone at once"); }, get hint() { return T("Everyone is emailed now and acts in any order."); } },
+  SEQUENTIAL: { get title() { return T("One after another"); }, get hint() { return T("Each person is emailed when the one before them has finished, in the order listed."); } },
+  STEPS: { get title() { return T("Custom steps"); }, get hint() { return T("Group people into steps: people in a step act at the same time, and the steps run in order."); } },
 };
 
-export const ROLE_LABELS: Record<RecipientRole, string> = { SIGNER: "Signs", APPROVER: "Approves", CC: "Gets a copy" };
+export const ROLE_LABELS: Record<RecipientRole, string> = { get SIGNER() { return T("Signs"); }, get APPROVER() { return T("Approves"); }, get CC() { return T("Gets a copy"); } };
 
 const roleOf = (r: RoutedRecipient): RecipientRole => (r.role === "CC" ? "CC" : r.role === "APPROVER" ? "APPROVER" : "SIGNER");
 const label = (r: RoutedRecipient, i: number) => r.name.trim() || r.email.trim() || `Recipient ${i + 1}`;
@@ -109,6 +110,7 @@ export function RoutingEditor({
   /** The Document Builder is dark. */
   tone?: "light" | "dark";
 }) {
+  const { tr } = useI18n();
   const dark = tone === "dark";
   const [dragging, setDragging] = useState<number | null>(null);
   const [presetName, setPresetName] = useState<string | null>(null);
@@ -149,11 +151,10 @@ export function RoutingEditor({
     <div className="space-y-3" data-testid="routing-editor">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className={cn("flex items-center gap-1.5 text-sm font-medium", dark && "text-white")}>
-          <ListOrdered className="h-4 w-4" aria-hidden /> Signing order
-        </p>
+          <ListOrdered className="h-4 w-4" aria-hidden />{" "}{tr("Signing order")}</p>
         {presets.length > 0 && (
           <select
-            aria-label="Apply a routing preset" data-testid="routing-preset" defaultValue=""
+            aria-label={tr("Apply a routing preset")} data-testid="routing-preset" defaultValue=""
             className={cn("h-8 rounded-md border px-2 text-xs", dark ? "border-slate-700 bg-slate-900 text-white" : "bg-background")}
             onChange={(e) => {
               const preset = presets.find((p) => p.id === e.target.value);
@@ -164,13 +165,13 @@ export function RoutingEditor({
               onRouting(applied.routing);
             }}
           >
-            <option value="">Apply a preset…</option>
+            <option value="">{tr("Apply a preset…")}</option>
             {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         )}
       </div>
 
-      <div role="radiogroup" aria-label="Signing order" className={cn("grid grid-cols-3 gap-1 rounded-lg border p-1", dark ? "border-slate-700 bg-slate-950" : "bg-muted/40")}>
+      <div role="radiogroup" aria-label={tr("Signing order")} className={cn("grid grid-cols-3 gap-1 rounded-lg border p-1", dark ? "border-slate-700 bg-slate-950" : "bg-muted/40")}>
         {(Object.keys(MODE_LABELS) as RoutingMode[]).map((mode) => (
           <button
             key={mode} type="button" role="radio" aria-checked={routing.mode === mode} data-testid={`routing-mode-${mode}`}
@@ -231,10 +232,10 @@ export function RoutingEditor({
                       <GripVertical className={cn("h-3.5 w-3.5 shrink-0 cursor-grab", muted)} aria-hidden />
                       <span className={cn("min-w-0 flex-1 truncate", dark && "text-white")}>
                         {label(r, i)}
-                        {roleOf(r) === "APPROVER" && <span className={cn("ml-1.5 text-xs", muted)}>approves</span>}
+                        {roleOf(r) === "APPROVER" && <span className={cn("ml-1.5 text-xs", muted)}>{tr("approves")}</span>}
                       </span>
                       <select
-                        aria-label={`Step for ${label(r, i)}`} data-testid={`routing-step-${i + 1}`}
+                        aria-label={tr("Step for {r}", { r: label(r, i) })} data-testid={`routing-step-${i + 1}`}
                         value={String(lanes.indexOf(step) + 1)}
                         onChange={(e) => {
                           const target = Number(e.target.value);
@@ -257,7 +258,7 @@ export function RoutingEditor({
 
       {copies.length > 0 && (
         <p className={cn("flex items-center gap-1.5 text-xs", muted)}>
-          <Users className="h-3.5 w-3.5" aria-hidden /> Gets a copy at the end: {copies.map(({ r, i }) => label(r, i)).join(", ")}
+          <Users className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Gets a copy at the end:")}{" "}{copies.map(({ r, i }) => label(r, i)).join(", ")}
         </p>
       )}
 
@@ -272,23 +273,20 @@ export function RoutingEditor({
       {onSavePreset && summary.ok && (
         presetName === null ? (
           <Button type="button" variant="ghost" size="sm" className={cn("h-7 px-2 text-xs", dark && "text-slate-300 hover:text-white")} onClick={() => setPresetName("")}>
-            <Save className="h-3.5 w-3.5" aria-hidden /> Save as preset
-          </Button>
+            <Save className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Save as preset")}</Button>
         ) : (
           <div className="flex items-center gap-2">
             <Input
-              autoFocus value={presetName} maxLength={80} placeholder="e.g. Client, then countersign"
-              aria-label="Preset name" data-testid="routing-preset-name"
+              autoFocus value={presetName} maxLength={80} placeholder={tr("e.g. Client, then countersign")}
+              aria-label={tr("Preset name")} data-testid="routing-preset-name"
               onChange={(e) => setPresetName(e.target.value)}
               className={cn("h-8 text-xs", dark && "border-slate-700 bg-slate-900 text-white")}
             />
             <Button
               type="button" size="sm" className="h-8 text-xs" disabled={presetName.trim().length < 2}
               onClick={async () => { await onSavePreset(presetName.trim()); setPresetName(null); }}
-            >
-              Save
-            </Button>
-            <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setPresetName(null)}>Cancel</Button>
+            >{tr("Save")}</Button>
+            <Button type="button" variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setPresetName(null)}>{tr("Cancel")}</Button>
           </div>
         )
       )}

@@ -30,6 +30,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+import { useI18n, T } from "@/lib/i18n";
 // ── Status vocabulary (colour AND text - WCAG 1.4.1) ───────────────────────
 
 const STATUS_STYLES: Record<string, string> = {
@@ -103,69 +104,69 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  PARTIALLY_SIGNED: "Partially signed",
-  SIGNED: "Signed",
-  DELIVERED: "Opened",
-  WAITING: "Waiting for their turn",
-  SKIPPED: "Not needed",
-  ENDED: "Ended",
-  NOT_SEALED: "Not sealed",
-  NOT_FOUND: "Not found",
-  JOIN_REQUESTED: "Join requested",
-  PAST_DUE: "Past due",
-  TRIALING: "Trialing",
-  PENDING: "Pending",
-  SEALED: "Sealed",
-  ACTIVE: "Active",
-  TRIAL: "Trial",
-  VOIDED: "Voided",
-  DECLINED: "Declined",
-  EXPIRED: "Expired",
-  DRAFT: "Draft",
-  SENT: "Sent",
-  COMPLETED: "Completed",
-  SUSPENDED: "Suspended",
-  INVITED: "Invited",
-  VERIFIED: "Verified",
-  FAILED: "Failed",
-  OPEN: "Open",
-  RUNNING: "Running",
-  RESOLVED: "Resolved",
-  CONTAINED: "Contained",
-  IMPLEMENTED: "Implemented",
-  PARTIAL: "Partial",
-  PLANNED: "Planned",
-  GRANTED: "Granted",
-  WITHDRAWN: "Withdrawn",
-  RELEASED: "Released",
-  MITIGATED: "Mitigated",
-  ACCEPTED: "Accepted",
-  APPROVED: "Approved",
-  REJECTED: "Rejected",
-  PASS: "Pass",
-  STARTER: "Starter",
-  SMART: "Smart Team",
-  BUSINESS: "Business",
-  ENTERPRISE: "Enterprise",
+  get PARTIALLY_SIGNED() { return T("Partially signed"); },
+  get SIGNED() { return T("Signed"); },
+  get DELIVERED() { return T("Opened"); },
+  get WAITING() { return T("Waiting for their turn"); },
+  get SKIPPED() { return T("Not needed"); },
+  get ENDED() { return T("Ended"); },
+  get NOT_SEALED() { return T("Not sealed"); },
+  get NOT_FOUND() { return T("Not found"); },
+  get JOIN_REQUESTED() { return T("Join requested"); },
+  get PAST_DUE() { return T("Past due"); },
+  get TRIALING() { return T("Trialing"); },
+  get PENDING() { return T("Pending"); },
+  get SEALED() { return T("Sealed"); },
+  get ACTIVE() { return T("Active"); },
+  get TRIAL() { return T("Trial"); },
+  get VOIDED() { return T("Voided"); },
+  get DECLINED() { return T("Declined"); },
+  get EXPIRED() { return T("Expired"); },
+  get DRAFT() { return T("Draft"); },
+  get SENT() { return T("Sent"); },
+  get COMPLETED() { return T("Completed"); },
+  get SUSPENDED() { return T("Suspended"); },
+  get INVITED() { return T("Invited"); },
+  get VERIFIED() { return T("Verified"); },
+  get FAILED() { return T("Failed"); },
+  get OPEN() { return T("Open"); },
+  get RUNNING() { return T("Running"); },
+  get RESOLVED() { return T("Resolved"); },
+  get CONTAINED() { return T("Contained"); },
+  get IMPLEMENTED() { return T("Implemented"); },
+  get PARTIAL() { return T("Partial"); },
+  get PLANNED() { return T("Planned"); },
+  get GRANTED() { return T("Granted"); },
+  get WITHDRAWN() { return T("Withdrawn"); },
+  get RELEASED() { return T("Released"); },
+  get MITIGATED() { return T("Mitigated"); },
+  get ACCEPTED() { return T("Accepted"); },
+  get APPROVED() { return T("Approved"); },
+  get REJECTED() { return T("Rejected"); },
+  get PASS() { return T("Pass"); },
+  get STARTER() { return T("Starter"); },
+  get SMART() { return T("Smart Team"); },
+  get BUSINESS() { return T("Business"); },
+  get ENTERPRISE() { return T("Enterprise"); },
   SEV1: "SEV1",
   SEV2: "SEV2",
   SEV3: "SEV3",
-  HEALTHY: "Healthy",
-  DEGRADED: "Degraded",
-  OUTAGE: "Outage",
-  FAILING: "Failing",
-  PAUSED: "Paused",
-  NORMAL: "Normal",
-  HIGH: "High",
-  INFO: "Info",
-  WARNING: "Warning",
-  CRITICAL: "Critical",
+  get HEALTHY() { return T("Healthy"); },
+  get DEGRADED() { return T("Degraded"); },
+  get OUTAGE() { return T("Outage"); },
+  get FAILING() { return T("Failing"); },
+  get PAUSED() { return T("Paused"); },
+  get NORMAL() { return T("Normal"); },
+  get HIGH() { return T("High"); },
+  get INFO() { return T("Info"); },
+  get WARNING() { return T("Warning"); },
+  get CRITICAL() { return T("Critical"); },
   LOW: "Low",
-  MEDIUM: "Medium",
-  READONLY: "Read-only",
-  ENVELOPES: "Envelopes",
-  TEMPLATES: "Templates",
-  FULL: "Full access",
+  get MEDIUM() { return T("Medium"); },
+  get READONLY() { return T("Read-only"); },
+  get ENVELOPES() { return T("Envelopes"); },
+  get TEMPLATES() { return T("Templates"); },
+  get FULL() { return T("Full access"); },
 };
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
@@ -245,19 +246,19 @@ export function EmptyState({
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { tr } = useI18n();
   return (
     <div role="alert" className="flex flex-col items-center justify-center gap-3 px-6 py-14 text-center">
       <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-destructive/10">
         <TriangleAlert className="h-6 w-6 text-destructive" aria-hidden />
       </div>
       <div className="space-y-1">
-        <p className="text-sm font-semibold">Something went wrong</p>
+        <p className="text-sm font-semibold">{tr("Something went wrong")}</p>
         <p className="mx-auto max-w-sm text-sm text-muted-foreground">{message}</p>
       </div>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>
-          <RefreshCw className="h-4 w-4" aria-hidden /> Try again
-        </Button>
+          <RefreshCw className="h-4 w-4" aria-hidden />{" "}{tr("Try again")}</Button>
       )}
     </div>
   );
@@ -341,6 +342,7 @@ export function DataTable<T extends { id: string }>({
   emptyAction?: ReactNode;
   ariaLabel?: string;
 }) {
+  const { tr } = useI18n();
   const [search, setSearch] = useState("");
   const pages = total !== undefined && perPage ? Math.max(1, Math.ceil(total / perPage)) : 1;
   const current = page ?? 1;
@@ -401,16 +403,15 @@ export function DataTable<T extends { id: string }>({
         </div>
       )}
       {pages > 1 && !loading && !error && (
-        <nav className="flex items-center justify-between border-t px-4 py-3" aria-label="Table pagination">
-          <p className="text-xs text-muted-foreground">
-            Page <span className="font-medium text-foreground">{current}</span> of {pages}
-            {total !== undefined && <> · {total} total</>}
+        <nav className="flex items-center justify-between border-t px-4 py-3" aria-label={tr("Table pagination")}>
+          <p className="text-xs text-muted-foreground">{tr("Page")}{" "}<span className="font-medium text-foreground">{current}</span> of {pages}
+            {total !== undefined && <> · {total}{" "}{tr("total")}</>}
           </p>
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => onPageChange?.(current - 1)} aria-label="Previous page">
+            <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => onPageChange?.(current - 1)} aria-label={tr("Previous page")}>
               <ChevronLeft className="h-4 w-4" aria-hidden />
             </Button>
-            <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => onPageChange?.(current + 1)} aria-label="Next page">
+            <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => onPageChange?.(current + 1)} aria-label={tr("Next page")}>
               <ChevronRight className="h-4 w-4" aria-hidden />
             </Button>
           </div>
@@ -437,6 +438,7 @@ export function ConfirmDialog({
   requireReason?: boolean;
   reasonLabel?: string;
 }) {
+  const { tr } = useI18n();
   const [reason, setReason] = useState("");
   const [open, setOpen] = useState(false);
   const disabled = requireReason && !reason.trim();
@@ -467,13 +469,13 @@ export function ConfirmDialog({
               id="confirm-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder={`Provide a ${reasonLabel.toLowerCase()} - this is recorded in the audit trail`}
+              placeholder={tr("Provide a {reasonLabel} - this is recorded in the audit trail", { reasonLabel: reasonLabel.toLowerCase() })}
               aria-required="true"
             />
           </div>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{tr("Cancel")}</AlertDialogCancel>
           <AlertDialogAction
             disabled={disabled}
             onClick={(e) => {

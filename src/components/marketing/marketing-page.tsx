@@ -34,6 +34,8 @@ import { ScrollTop } from "@/components/marketing/scroll-top";
 import { CookieNotice } from "@/components/marketing/cookie-notice";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { useI18n } from "@/lib/i18n";
+import { msg } from "@/lib/locale";
+import { rich } from "@/components/i18n/rich";
 import { cn } from "@/lib/utils";
 import {
   PLAN_CATALOG, PLAN_ORDER, BILLING_TERMS, type BillingTerm,
@@ -54,118 +56,118 @@ const NAV = [
 const BENTO_FEATURES = [
   {
     icon: FileSignature,
-    title: "Send and eSign",
-    body: "Everyone at once, one after another, or custom steps where any one of two directors can countersign. Approvers, copies and reminders to whoever's turn it is. Signers never need an account.",
+    title: msg("Send and eSign"),
+    body: msg("Everyone at once, one after another, or custom steps where any one of two directors can countersign. Approvers, copies and reminders to whoever's turn it is. Signers never need an account."),
   },
   {
     icon: Fingerprint,
-    title: "Signed PDFs any reader can check",
-    body: "Every completed PDF is signed at PAdES B-LTA: certificates, revocation proofs and an archive timestamp are embedded, so it stays verifiable for decades. Bring your CA or QTSP seal certificate to show as trusted in Acrobat.",
+    title: msg("Signed PDFs any reader can check"),
+    body: msg("Every completed PDF is signed at PAdES B-LTA: certificates, revocation proofs and an archive timestamp are embedded, so it stays verifiable for decades. Bring your CA or QTSP seal certificate to show as trusted in Acrobat."),
   },
   {
     icon: Timer,
-    title: "RFC 3161 timestamps",
-    body: "Every seal and every signed PDF is timestamped by an independent authority: DigiCert by default, or your own TSA.",
+    title: msg("RFC 3161 timestamps"),
+    body: msg("Every seal and every signed PDF is timestamped by an independent authority: DigiCert by default, or your own TSA."),
   },
 ];
 
 /** Capabilities listed below the bento as a quiet two-column cluster. */
 const ALSO_INCLUDED = [
-  { icon: Mail, title: "Documents delivered, not hoarded", body: "At completion every party receives two attachments: the signed document and a separate signature certificate. Files leave our servers after 7 days by default; the code and the certificate keep proving the signatures." },
-  { icon: CalendarClock, title: "Deadlines and expiry", body: "A sign-by date on every document, reminders 3 days and 1 day before, then it expires. Choose how long files and evidence are kept, with legal holds when you need them." },
-  { icon: BellRing, title: "Smart reminders", body: "Manual nudges, per-envelope jobs or platform schedules with quiet hours and SMS escalation, sent only to the people whose turn it is." },
-  { icon: MessageSquare, title: "SMS and WhatsApp alerts", body: "Fourteen researched providers, from WhatsApp Cloud API's free tier to EU-hosted gateways." },
+  { icon: Mail, title: msg("Documents delivered, not hoarded"), body: msg("At completion every party receives two attachments: the signed document and a separate signature certificate. Files leave our servers after 7 days by default; the code and the certificate keep proving the signatures.") },
+  { icon: CalendarClock, title: msg("Deadlines and expiry"), body: msg("A sign-by date on every document, reminders 3 days and 1 day before, then it expires. Choose how long files and evidence are kept, with legal holds when you need them.") },
+  { icon: BellRing, title: msg("Smart reminders"), body: msg("Manual nudges, per-envelope jobs or platform schedules with quiet hours and SMS escalation, sent only to the people whose turn it is.") },
+  { icon: MessageSquare, title: msg("SMS and WhatsApp alerts"), body: msg("Fourteen researched providers, from WhatsApp Cloud API's free tier to EU-hosted gateways.") },
   {
     icon: ScrollText,
-    title: "Templates & Legal Contracts",
-    body: "Turn repeatedly signed documents into templates, or start instantly from our statutory French legal contracts.",
+    title: msg("Templates & Legal Contracts"),
+    body: msg("Turn repeatedly signed documents into templates, or start instantly from our statutory French legal contracts."),
     href: "/modeles-de-contrats",
-    linkText: "Explore French legal templates →",
+    linkText: msg("Explore French legal templates →"),
   },
-  { icon: BadgeCheck, title: "Sending domains", body: "Send from your own domain after live DNS verification over DNS-over-HTTPS." },
+  { icon: BadgeCheck, title: msg("Sending domains"), body: msg("Send from your own domain after live DNS verification over DNS-over-HTTPS.") },
 ];
 
 const COMPLIANCE = [
   {
     icon: ShieldCheck,
     tag: "GDPR",
-    title: "European by design",
+    title: msg("European by design"),
     points: [
-      "EU data residency. Documents are processed and stored in the European Union.",
-      "DSAR intake with access, erasure, rectification and portability workflows.",
-      "Versioned consent records captured at signup (Art. 7 proof).",
-      "Data minimised by default: files deleted 7 days after signing, evidence anonymised after 10 years.",
-      "DPO reachable at privacy@docurama.eu within statutory deadlines.",
+      msg("EU data residency. Documents are processed and stored in the European Union."),
+      msg("DSAR intake with access, erasure, rectification and portability workflows."),
+      msg("Versioned consent records captured at signup (Art. 7 proof)."),
+      msg("Data minimised by default: files deleted 7 days after signing, evidence anonymised after 10 years."),
+      msg("DPO reachable at privacy@docurama.eu within statutory deadlines."),
     ],
   },
   {
     icon: FileCheck2,
     tag: "eIDAS",
-    title: "Signature levels that mean something",
+    title: msg("Signature levels that mean something"),
     points: [
-      "Simple, Advanced and Qualified-aligned signing workflows.",
-      "Long-term PAdES B-LTA signed PDFs, verifiable in any PDF reader for decades.",
-      "Per-tenant signing certificates with revocation and thumbprints.",
-      "Honest conformance reporting. The level shown is the level applied.",
+      msg("Simple, Advanced and Qualified-aligned signing workflows."),
+      msg("Long-term PAdES B-LTA signed PDFs, verifiable in any PDF reader for decades."),
+      msg("Per-tenant signing certificates with revocation and thumbprints."),
+      msg("Honest conformance reporting. The level shown is the level applied."),
     ],
   },
   {
     icon: Lock,
     tag: "21 CFR Part 11",
-    title: "Controls for regulated teams",
+    title: msg("Controls for regulated teams"),
     points: [
-      "§11.50 signature manifestation: printed name, date and meaning on every signature.",
-      "§11.100 identity and consent records, versioned and audit-logged.",
-      "Optional re-authentication before each signing action.",
-      "Organization-wide Part 11 mode: every signer verifies with a one-time code or a matching signed-in account.",
+      msg("§11.50 signature manifestation: printed name, date and meaning on every signature."),
+      msg("§11.100 identity and consent records, versioned and audit-logged."),
+      msg("Optional re-authentication before each signing action."),
+      msg("Organization-wide Part 11 mode: every signer verifies with a one-time code or a matching signed-in account."),
     ],
   },
 ];
 
 const FAQS = [
   {
-    q: "What's the difference between Solo and Starter?",
-    a: "Solo includes one seat and 30 envelopes for €12/month. Starter includes three seats and 100 envelopes for €29/month. Both include 35 sending days and rollover; Business supports larger teams.",
+    q: msg("What's the difference between Solo and Starter?"),
+    a: msg("Solo includes one seat and 30 envelopes for €12/month. Starter includes three seats and 100 envelopes for €29/month. Both include 35 sending days and rollover; Business supports larger teams."),
   },
   {
-    q: "Is Docurama an EU company, and where is my data?",
-    a: "Docurama is a product of VOIRIA SAS (RCS Paris 131 914 012), 1 Rue Marguerin, 75014 Paris, France. Customer documents and signing evidence are processed and stored in the European Union.",
+    q: msg("Is Docurama an EU company, and where is my data?"),
+    a: msg("Docurama is a product of VOIRIA SAS (RCS Paris 131 914 012), 1 Rue Marguerin, 75014 Paris, France. Customer documents and signing evidence are processed and stored in the European Union."),
   },
   {
-    q: "Are the signatures legally valid?",
-    a: "Docurama implements eIDAS-aligned electronic signature workflows (Simple and Advanced) with cryptographic sealing and RFC 3161 timestamps. For most B2B contracts across the EU, Simple and Advanced eSignatures are sufficient and fully enforceable. The signing level applied to each document is reported honestly in its evidence record.",
+    q: msg("Are the signatures legally valid?"),
+    a: msg("Docurama implements eIDAS-aligned electronic signature workflows (Simple and Advanced) with cryptographic sealing and RFC 3161 timestamps. For most B2B contracts across the EU, Simple and Advanced eSignatures are sufficient and fully enforceable. The signing level applied to each document is reported honestly in its evidence record."),
   },
   {
-    q: "We're a regulated company. Can you support 21 CFR Part 11?",
-    a: "Yes. Organizations can enable Part 11 mode, which enforces signature manifestation under §11.50 (printed name, date/time and meaning of signature), versioned signer-consent records under §11.100, optional re-authentication before signing, and audit events on every mutation.",
+    q: msg("We're a regulated company. Can you support 21 CFR Part 11?"),
+    a: msg("Yes. Organizations can enable Part 11 mode, which enforces signature manifestation under §11.50 (printed name, date/time and meaning of signature), versioned signer-consent records under §11.100, optional re-authentication before signing, and audit events on every mutation."),
   },
   {
-    q: "Can we send from our own domain?",
-    a: "Yes. Add your domain in Settings, then Account, and Docurama verifies it over live DNS (TXT) before any mail is sent from it, protecting both deliverability and your brand.",
+    q: msg("Can we send from our own domain?"),
+    a: msg("Yes. Add your domain in Settings, then Account, and Docurama verifies it over live DNS (TXT) before any mail is sent from it, protecting both deliverability and your brand."),
   },
   {
-    q: "Is there an API?",
-    a: "Business and Enterprise plans include a REST API with X-API-Key authentication, envelope and template endpoints, a public verification endpoint and signed webhooks. An MCP server is also available for AI-agent integrations. See the API documentation at docs.docurama.eu.",
+    q: msg("Is there an API?"),
+    a: msg("Business and Enterprise plans include a REST API with X-API-Key authentication, envelope and template endpoints, a public verification endpoint and signed webhooks. An MCP server is also available for AI-agent integrations. See the API documentation at docs.docurama.eu."),
   },
   {
-    q: "How long do you keep our documents?",
-    a: "Every party receives the signed document and its signature certificate by email when signing completes. Docurama keeps the files 7 days by default, and you choose: 1, 7, 30 or 90 days on every plan, up to 1 year on Business, and up to 10 years or until you delete them on Enterprise. The evidence record (who signed, when and how, and the seal) is kept 10 years, then anonymised. Anyone can still check the seal with the document's code or the certificate after that. Documents nobody finished signing expire at their deadline, 30 days after sending unless you set another date.",
+    q: msg("How long do you keep our documents?"),
+    a: msg("Every party receives the signed document and its signature certificate by email when signing completes. Docurama keeps the files 7 days by default, and you choose: 1, 7, 30 or 90 days on every plan, up to 1 year on Business, and up to 10 years or until you delete them on Enterprise. The evidence record (who signed, when and how, and the seal) is kept 10 years, then anonymised. Anyone can still check the seal with the document's code or the certificate after that. Documents nobody finished signing expire at their deadline, 30 days after sending unless you set another date."),
   },
   {
-    q: "Can people sign in a set order?",
-    a: "Yes, on every plan. Choose everyone at once, one after another, or custom steps: people in a step sign together, steps run in order, and a step can need everyone or any one of them. Each person is emailed when it is their turn, approvers approve without signing, and the order is part of what the seal protects.",
+    q: msg("Can people sign in a set order?"),
+    a: msg("Yes, on every plan. Choose everyone at once, one after another, or custom steps: people in a step sign together, steps run in order, and a step can need everyone or any one of them. Each person is emailed when it is their turn, approvers approve without signing, and the order is part of what the seal protects."),
   },
   {
-    q: "What is the signature certificate?",
-    a: "A separate PDF that comes with every signed document. It lists each participant, how they proved who they were, when they acted and in which step, the full event timeline, the fingerprints of the original and signed documents, and the seal with its RFC 3161 timestamp. It is digitally signed, and it carries the seal record inside, so it can be checked on our verify page or offline, even after the files are deleted.",
+    q: msg("What is the signature certificate?"),
+    a: msg("A separate PDF that comes with every signed document. It lists each participant, how they proved who they were, when they acted and in which step, the full event timeline, the fingerprints of the original and signed documents, and the seal with its RFC 3161 timestamp. It is digitally signed, and it carries the seal record inside, so it can be checked on our verify page or offline, even after the files are deleted."),
   },
   {
-    q: "Is there a free month?",
-    a: "Solo starts with a 14-day free trial. When we run an offer, a code gives one to three free months on any plan: some codes need no card at all, others take your card at checkout and charge nothing until the free months end. Enter a code at signup, from a link, or in Settings, Billing.",
+    q: msg("Is there a free month?"),
+    a: msg("Solo starts with a 14-day free trial. When we run an offer, a code gives one to three free months on any plan: some codes need no card at all, others take your card at checkout and charge nothing until the free months end. Enter a code at signup, from a link, or in Settings, Billing."),
   },
   {
-    q: "How do we exercise GDPR rights?",
-    a: "Write to privacy@docurama.eu or use the DSAR tooling available to workspace administrators. Access, erasure, rectification and portability requests are tracked with statutory due dates and completion records.",
+    q: msg("How do we exercise GDPR rights?"),
+    a: msg("Write to privacy@docurama.eu or use the DSAR tooling available to workspace administrators. Access, erasure, rectification and portability requests are tracked with statutory due dates and completion records."),
   },
 ];
 
@@ -176,7 +178,7 @@ export function MarketingPage() {
   const [termChoice, setTermChoice] = useState<BillingTerm>(BILLING_TERMS[0]);
   // The hero is a clickable product; the replay movie stays one click away.
   const [heroMode, setHeroMode] = useState<"try" | "watch">("try");
-  const { t, locale } = useI18n();
+  const { t, tr, trPlural, locale } = useI18n();
   // ?code= free-month coupon (src/lib/promo.ts): a banner above the plans, and the code on every plan link.
   const [promo, setPromo] = useState<Promo | null>(null);
   useEffect(() => {
@@ -219,7 +221,7 @@ export function MarketingPage() {
           </div>
           <button
             type="button" className="flex h-10 w-10 items-center justify-center rounded-lg border md:hidden"
-            aria-expanded={menuOpen} aria-label="Toggle menu"
+            aria-expanded={menuOpen} aria-label={tr("Toggle menu")}
             onClick={() => setMenuOpen((v) => !v)}
           >
             {menuOpen ? <X className="h-5 w-5" aria-hidden /> : <Menu className="h-5 w-5" aria-hidden />}
@@ -313,11 +315,10 @@ export function MarketingPage() {
       <section id="product" className="reveal border-b">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-24">
           <h2 className="max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
-            A complete evidence pipeline, not just a signature in a corner
+            {tr("A complete evidence pipeline, not just a signature in a corner")}
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            From the first invitation email to the sealed archive, every step is
-            recorded, hashed and reportable.
+            {tr("From the first invitation email to the sealed archive, every step is recorded, hashed and reportable.")}
           </p>
 
           <div className="mt-10 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
@@ -328,8 +329,7 @@ export function MarketingPage() {
                   <TableDemo />
                 </div>
                 <figcaption className="px-5 py-4 text-xs leading-relaxed text-muted-foreground">
-                  Signer progress, status and the evidence digest for every
-                  envelope in the workspace, replayed live.
+                  {tr("Signer progress, status and the evidence digest for every envelope in the workspace, replayed live.")}
                 </figcaption>
               </div>
             </figure>
@@ -339,8 +339,8 @@ export function MarketingPage() {
                 <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-primary-soft text-primary">
                   <f.icon className="h-5 w-5" aria-hidden />
                 </span>
-                <h3 className="text-sm font-semibold">{f.title}</h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{f.body}</p>
+                <h3 className="text-sm font-semibold">{tr(f.title)}</h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{tr(f.body)}</p>
               </div>
             ))}
 
@@ -349,8 +349,8 @@ export function MarketingPage() {
               <span className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-card text-primary">
                 <Timer className="h-5 w-5" aria-hidden />
               </span>
-              <h3 className="text-sm font-semibold">{BENTO_FEATURES[2].title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{BENTO_FEATURES[2].body}</p>
+              <h3 className="text-sm font-semibold">{tr(BENTO_FEATURES[2].title)}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{tr(BENTO_FEATURES[2].body)}</p>
             </div>
 
             {/* Public verify portal: live demo, wide cell to close the grid */}
@@ -360,8 +360,7 @@ export function MarketingPage() {
                   <VerifyDemo />
                 </div>
                 <figcaption className="px-5 py-4 text-xs leading-relaxed text-muted-foreground">
-                  Anyone can check a completed document's code on the public
-                  portal. Proof without exposing the file.
+                  {tr("Anyone can check a completed document's code on the public portal. Proof without exposing the file.")}
                 </figcaption>
               </div>
             </figure>
@@ -373,14 +372,14 @@ export function MarketingPage() {
               <div key={f.title} className="flex gap-3.5">
                 <f.icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
                 <div>
-                  <h3 className="text-sm font-semibold">{f.title}</h3>
-                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{f.body}</p>
+                  <h3 className="text-sm font-semibold">{tr(f.title)}</h3>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{tr(f.body)}</p>
                   {"href" in f && f.href && (
                     <a
                       href={f.href}
                       className="mt-1.5 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
                     >
-                      {("linkText" in f && f.linkText) || "Learn more →"}
+                      {("linkText" in f && f.linkText) ? tr(f.linkText) : tr("Learn more →")}
                     </a>
                   )}
                 </div>
@@ -396,13 +395,12 @@ export function MarketingPage() {
       {/* Compliance: three framework rows, tag and title left, points right */}
       <section id="compliance" className="reveal border-b bg-muted/40">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-24">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">Compliance</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-primary">{tr("Compliance")}</p>
           <h2 className="mt-3 max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
-            Evidence you can show an auditor
+            {tr("Evidence you can show an auditor")}
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Three frameworks, each backed by real mechanisms in the product
-            rather than badges on a page.
+            {tr("Three frameworks, each backed by real mechanisms in the product rather than badges on a page.")}
           </p>
 
           <div className="mt-14 space-y-16">
@@ -415,11 +413,11 @@ export function MarketingPage() {
                   <span className="mt-4 inline-block rounded-md border bg-card px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-muted-foreground">
                     {c.tag}
                   </span>
-                  <h3 className="mt-3 text-lg font-semibold tracking-tight">{c.title}</h3>
+                  <h3 className="mt-3 text-lg font-semibold tracking-tight">{tr(c.title)}</h3>
                 </div>
                 <ul className="grid gap-x-10 gap-y-4 self-center sm:grid-cols-2 lg:col-span-8">
                   {c.points.map((p) => (
-                    <li key={p} className="text-sm leading-relaxed text-muted-foreground">{p}</li>
+                    <li key={p} className="text-sm leading-relaxed text-muted-foreground">{tr(p)}</li>
                   ))}
                 </ul>
               </div>
@@ -432,18 +430,16 @@ export function MarketingPage() {
       <section className="reveal border-b">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
           <h2 className="max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
-            Three moves to a sealed contract
+            {tr("Three moves to a sealed contract")}
           </h2>
           <div className="mt-10 grid gap-10 lg:grid-cols-2">
             <div className="space-y-4 rounded-xl border bg-card p-6 sm:p-8">
               <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
                 <PenTool className="h-5 w-5" aria-hidden />
               </span>
-              <h3 className="text-lg font-semibold tracking-tight">Prepare and send</h3>
+              <h3 className="text-lg font-semibold tracking-tight">{tr("Prepare and send")}</h3>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Upload your document, drop in signers, set routing and
-                reminders. Invitations go out from notifications@docurama.eu
-                or your own verified domain.
+                {tr("Upload your document, add the people who sign or approve, choose the signing order and a deadline. Invitations go out from notifications@docurama.eu or your own verified domain, to each person when it is their turn.")}
               </p>
             </div>
             <div className="grid gap-6">
@@ -451,22 +447,18 @@ export function MarketingPage() {
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
                   <FileSignature className="h-5 w-5" aria-hidden />
                 </span>
-                <h3 className="text-lg font-semibold tracking-tight">Sign anywhere</h3>
+                <h3 className="text-lg font-semibold tracking-tight">{tr("Sign anywhere")}</h3>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  Signers draw, type or upload a signature on any device.
-                  Identity is captured, consent is versioned, and every action
-                  lands in the event ledger.
+                  {tr("Signers draw, type or upload a signature on any device, in English or French. Identity is captured, consent is versioned, and every action lands in the event ledger.")}
                 </p>
               </div>
               <div className="space-y-3 border-t pt-6">
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
                   <BadgeCheck className="h-5 w-5" aria-hidden />
                 </span>
-                <h3 className="text-lg font-semibold tracking-tight">Seal and prove</h3>
+                <h3 className="text-lg font-semibold tracking-tight">{tr("Seal and prove")}</h3>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  On completion the document is sealed with your certificate,
-                  timestamped via RFC 3161, and gets a public verification code
-                  anyone can check.
+                  {tr("On completion the document is sealed with your certificate and timestamped via RFC 3161. Everyone receives the signed document and its signature certificate by email, and a public verification code anyone can check.")}
                 </p>
               </div>
             </div>
@@ -478,30 +470,26 @@ export function MarketingPage() {
       <section id="pricing" className="reveal border-b bg-muted/40">
         <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
           <h2 className="max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
-            Simple, EU-priced plans
+            {tr("Simple, EU-priced plans")}
           </h2>
           <p className="mt-3 max-w-xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Solo starts with a 14-day free trial, no credit card required.
-            Starter and Business start the moment you check out. Monthly
-            billing has no engagement, cancel anytime. Commit to a term and
-            the discount grows: 3 months −5%, 6 months −10%, 12 months −20%.
-            Enterprise is priced to your contract. Prices exclude VAT.
+            {tr("Solo starts with a 14-day free trial, no credit card required. Starter and Business start the moment you check out. Monthly billing has no engagement, cancel anytime. Commit to a term and the discount grows: 3 months −5%, 6 months −10%, 12 months −20%. Enterprise is priced to your contract. Prices exclude VAT.")}
           </p>
 
           {promo && (
             <p className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-primary/40 bg-primary-soft/40 px-4 py-3 text-sm" role="status" data-testid="pricing-promo">
               <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
               <span>
-                <span className="font-semibold">{promo.label}</span>: {promo.freeMonths} free month{promo.freeMonths > 1 ? "s" : ""} on {promo.planNames}
-                {promo.cardRequired ? ". Add your card at checkout; nothing is charged until the free period ends." : ", no card needed."}
-                {" "}Code <span className="font-mono">{promo.code}</span> is applied when you sign up below.
+                <span className="font-semibold">{promo.label}</span>: {trPlural(promo.freeMonths, "{count} free month", "{count} free months")} · {promo.plans === "ALL" ? tr("all plans") : promo.planNames}
+                {" · "}{promo.cardRequired ? tr("Add your card at checkout; nothing is charged until the free period ends.") : tr("No card needed.")}
+                {" "}{rich(tr("Code {code} is applied when you sign up below."), { code: <span className="font-mono">{promo.code}</span> })}
               </span>
             </p>
           )}
 
           {/* Promotional billing-term switch */}
           <div className="mt-8">
-            <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border bg-card p-1" role="tablist" aria-label="Billing term">
+            <div className="inline-flex max-w-full flex-wrap gap-1 rounded-xl border bg-card p-1" role="tablist" aria-label={tr("Billing term")}>
               {BILLING_TERMS.map((bt) => {
                 const active = bt.months === termChoice.months;
                 return (
@@ -516,7 +504,7 @@ export function MarketingPage() {
                       active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
-                    {bt.label}
+                    {tr(bt.label)}
                     {bt.discountPct > 0 && (
                       <span className={cn("ml-1.5 rounded-full px-1.5 py-0.5 text-[10px] font-semibold", active ? "bg-primary-foreground/20 text-primary-foreground" : "bg-emerald-100 text-emerald-800")}>
                         −{bt.discountPct}%
@@ -528,8 +516,8 @@ export function MarketingPage() {
             </div>
             <p className="mt-2.5 text-xs text-muted-foreground">
               {termChoice.months === 1
-                ? "No engagement. Pay monthly and cancel anytime."
-                : `Committed ${termChoice.months}-month term: −${termChoice.discountPct}% off list price, billed once for the term.`}
+                ? tr("No engagement. Pay monthly and cancel anytime.")
+                : tr("Committed {months}-month term: −{pct}% off list price, billed once for the term.", { months: termChoice.months, pct: termChoice.discountPct })}
             </p>
           </div>
 
@@ -539,14 +527,12 @@ export function MarketingPage() {
             ))}
           </div>
           <p className="mt-6 text-xs text-muted-foreground">
-            <strong className="font-semibold text-foreground">Choose the allowance your team needs.</strong>{" "}
-            Solo includes 30 envelopes and one seat; Starter includes 100 envelopes and three seats.
+            <strong className="font-semibold text-foreground">{tr("Choose the allowance your team needs.")}</strong>{" "}
+            {tr("Solo includes 30 envelopes and one seat; Starter includes 100 envelopes and three seats.")}
           </p>
           <p className="mt-3 text-xs text-muted-foreground">
-            Unused envelopes roll over to the next period on renewal (up to one
-            monthly allowance), so a quiet month is never a lost month. Need more
-            envelopes, self-hosting or on-premises deployment?{" "}
-            <Link className="font-medium underline underline-offset-2" href="/enterprise">Talk to sales about Enterprise</Link>.
+            {tr("Unused envelopes roll over to the next period on renewal (up to one monthly allowance), so a quiet month is never a lost month. Need more envelopes, self-hosting or on-premises deployment?")}{" "}
+            <Link className="font-medium underline underline-offset-2" href="/enterprise">{tr("Talk to sales about Enterprise")}</Link>.
           </p>
         </div>
       </section>
@@ -554,15 +540,15 @@ export function MarketingPage() {
       {/* FAQ */}
       <section id="faq" className="reveal border-b bg-muted/40">
         <div className="mx-auto max-w-3xl px-4 py-16 sm:px-6 lg:py-20">
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">Frequently asked</h2>
+          <h2 className="text-2xl font-semibold tracking-tight sm:text-3xl">{tr("Frequently asked")}</h2>
           <div className="mt-8 space-y-3">
             {FAQS.map((f) => (
               <details key={f.q} className="group rounded-xl border bg-card px-5 py-4">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium">
-                  {f.q}
+                  {tr(f.q)}
                   <span className="text-muted-foreground transition-transform group-open:rotate-45" aria-hidden>+</span>
                 </summary>
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{f.a}</p>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{tr(f.a)}</p>
               </details>
             ))}
           </div>
@@ -574,17 +560,16 @@ export function MarketingPage() {
         <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-16 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:py-20">
           <div>
             <h2 className="max-w-xl text-2xl font-semibold tracking-tight sm:text-3xl">
-              Your next contract deserves better than a scanned PDF
+              {tr("Your next contract deserves better than a scanned PDF")}
             </h2>
             <p className="mt-3 max-w-md text-sm leading-relaxed text-muted-foreground">
-              Set up a compliant eSignature workspace in about two minutes.
-              Free for 14 days, no credit card required.
+              {tr("Set up a compliant eSignature workspace in about two minutes. Free for 14 days, no credit card required.")}
             </p>
           </div>
           <div className="shrink-0">
             <Button size="lg" asChild>
               <Link href="/welcome">
-                Start free trial <ArrowRight className="h-4 w-4" aria-hidden />
+                {tr("Start free trial")} <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
             </Button>
           </div>
@@ -599,46 +584,42 @@ export function MarketingPage() {
           <div className="space-y-4">
             <a href="#top" aria-label="Docurama home" className="inline-flex"><BrandLogo tagline size="sm" /></a>
             <p className="text-xs leading-relaxed text-muted-foreground">
-              {BRAND_LEGAL_NAME}<br />{BRAND_ADDRESS}<br />EU data residency. Paris, France.
+              {BRAND_LEGAL_NAME}<br />{BRAND_ADDRESS}<br />{tr("EU data residency. Paris, France.")}
             </p>
           </div>
           <nav aria-label="Product">
-            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Product</p>
+            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("Product")}</p>
             <ul className="space-y-2.5 text-sm">
-              {[["Features", "#product"], ["Live examples", "#examples"], ["Compliance", "#compliance"], ["Pricing", "#pricing"], ["Contract templates", "/modeles-de-contrats"], ["Developers", "/developers"], ["Verify a document", "/verify"], ["Documentation", "/docs"], ["Blog", "/blog"], ["Create account", "/welcome"]].map(([l, h]) => (
-                <li key={l}><a className="text-muted-foreground transition-colors hover:text-foreground" href={h}>{l}</a></li>
+              {[[msg("Features"), "#product"], [msg("Live examples"), "#examples"], [msg("Compliance"), "#compliance"], [msg("Pricing"), "#pricing"], [msg("Contract templates"), "/modeles-de-contrats"], [msg("Developers"), "/developers"], [msg("Verify a document"), "/verify"], [msg("Documentation"), "/docs"], [msg("Blog"), "/blog"], [msg("Create account"), "/welcome"]].map(([l, h]) => (
+                <li key={l}><a className="text-muted-foreground transition-colors hover:text-foreground" href={h}>{tr(l)}</a></li>
               ))}
             </ul>
           </nav>
           <nav aria-label="Contact">
-            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Contact</p>
+            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("Contact")}</p>
             <ul className="space-y-2.5 text-sm">
-              {[["Support", "support@docurama.eu"], ["Sales and enterprise", "sales@docurama.eu"], ["Billing", "billing@docurama.eu"], ["Privacy and DPO", "privacy@docurama.eu"], ["Legal", "legal@docurama.eu"], ["Security disclosure", "security@docurama.eu"], ["Abuse report", "abuse@docurama.eu"], ["Postmaster", "postmaster@docurama.eu"]].map(([l, m]) => (
-                <li key={m}><a className="text-muted-foreground transition-colors hover:text-foreground" href={`mailto:${m}`}>{l}</a></li>
+              {[[msg("Support"), "support@docurama.eu"], [msg("Sales and enterprise"), "sales@docurama.eu"], [msg("Billing"), "billing@docurama.eu"], [msg("Privacy and DPO"), "privacy@docurama.eu"], [msg("Legal"), "legal@docurama.eu"], [msg("Security disclosure"), "security@docurama.eu"], [msg("Abuse report"), "abuse@docurama.eu"], [msg("Postmaster"), "postmaster@docurama.eu"]].map(([l, m]) => (
+                <li key={m}><a className="text-muted-foreground transition-colors hover:text-foreground" href={`mailto:${m}`}>{tr(l)}</a></li>
               ))}
             </ul>
           </nav>
           <nav aria-label="Legal and trust">
-            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">Legal and trust</p>
+            <p className="mb-4 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">{tr("Legal and trust")}</p>
             <ul className="space-y-2.5 text-sm">
-              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/terms">Terms of Service</a></li>
-              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/privacy">Privacy Policy</a></li>
-              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="mailto:legal@docurama.eu">Data Processing Agreement (on request)</a></li>
-              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/privacy">Subprocessor list (Privacy Policy, §5)</a></li>
-              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/modeles-de-contrats">French legal templates</a></li>
-              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/security">Security policy</a></li>
-              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/status">Platform status</a></li>
+              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/terms">{tr("Terms of Service")}</a></li>
+              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/privacy">{tr("Privacy Policy")}</a></li>
+              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="mailto:legal@docurama.eu">{tr("Data Processing Agreement (on request)")}</a></li>
+              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/privacy">{tr("Subprocessor list (Privacy Policy, §5)")}</a></li>
+              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/modeles-de-contrats">{tr("French legal templates")}</a></li>
+              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/security">{tr("Security policy")}</a></li>
+              <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/status">{tr("Platform status")}</a></li>
               <li><a className="text-muted-foreground transition-colors hover:text-foreground" href="/.well-known/security.txt">security.txt</a></li>
             </ul>
           </nav>
         </div>
         <div className="border-t">
           <p className="mx-auto max-w-6xl px-4 py-5 text-[11px] leading-relaxed text-muted-foreground sm:px-6">
-            © 2026 {BRAND_LEGAL_NAME}, {BRAND_ADDRESS}. All transactional mail
-            is sent from notifications@docurama.eu. Docurama implements
-            GDPR-, eIDAS- and 21 CFR Part 11-aligned workflows; it is not an
-            accredited Qualified Trust Service Provider. For QES, pair
-            Docurama with an EU QTSP.
+            © 2026 {BRAND_LEGAL_NAME}, {BRAND_ADDRESS}. {tr("All transactional mail is sent from notifications@docurama.eu. Docurama implements GDPR-, eIDAS- and 21 CFR Part 11-aligned workflows; it is not an accredited Qualified Trust Service Provider. For QES, pair Docurama with an EU QTSP.")}
           </p>
         </div>
       </footer>
@@ -658,6 +639,7 @@ export function MarketingPage() {
 type Promo = { code: string; label: string; freeMonths: number; cardRequired: boolean; plans: string[] | "ALL"; planNames: string };
 
 function PricingCard({ code, term, promo = null }: { code: string; term: BillingTerm; promo?: Promo | null }) {
+  const { tr, trPlural } = useI18n();
   const promoHere = promo && (promo.plans === "ALL" || promo.plans.includes(code)) ? promo : null;
   const p = PLAN_CATALOG[code as keyof typeof PLAN_CATALOG];
   if (!p) return null;
@@ -679,21 +661,21 @@ function PricingCard({ code, term, promo = null }: { code: string; term: Billing
           <span className="text-3xl font-semibold tracking-tight">
             €{monthly.toFixed(2).replace(/\.00$/, "")}
           </span>
-          <span className="text-sm text-muted-foreground">/mo</span>
+          <span className="text-sm text-muted-foreground">{tr("/mo")}</span>
         </p>
         <p className="mt-1 text-xs font-medium text-muted-foreground">
           {discounted
-            ? `€${total.toFixed(2)} billed for ${term.months} months · save €${savings.toFixed(2)}`
-            : "Billed monthly · no engagement"}
+            ? tr("€{total} billed for {months} months · save €{savings}", { total: total.toFixed(2), months: term.months, savings: savings.toFixed(2) })
+            : tr("Billed monthly · no engagement")}
         </p>
-        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{p.bestFor}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{tr(p.bestFor)}</p>
       </div>
 
       <ul className="mt-5 flex-1 space-y-2.5">
         {p.features.map((f) => (
           <li key={f} className="flex items-start gap-2 text-xs leading-relaxed">
             <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
-            {f}
+            {tr(f)}
           </li>
         ))}
       </ul>
@@ -701,13 +683,13 @@ function PricingCard({ code, term, promo = null }: { code: string; term: Billing
       {/* What this plan helps you achieve — replaces the "most popular" badge */}
       <div className="mt-5 rounded-lg bg-muted/60 p-3.5">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          With {p.name} you&apos;ll
+          {tr("With {plan} you'll", { plan: p.name })}
         </p>
         <ul className="mt-2 space-y-1.5">
           {p.outcomes.map((o) => (
             <li key={o} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
               <BadgeCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-              {o}
+              {tr(o)}
             </li>
           ))}
         </ul>
@@ -715,7 +697,7 @@ function PricingCard({ code, term, promo = null }: { code: string; term: Billing
 
       <Button className="mt-5 w-full" variant="outline" asChild>
         <Link href={`/welcome?plan=${p.code}${promoHere ? `&code=${encodeURIComponent(promoHere.code)}` : ""}`}>
-          {promoHere ? `Start ${promoHere.freeMonths} free month${promoHere.freeMonths > 1 ? "s" : ""}` : planHasFreeTrial(p.code) ? "Start free trial" : `Get ${p.name}`}
+          {promoHere ? trPlural(promoHere.freeMonths, "Start {count} free month", "Start {count} free months") : planHasFreeTrial(p.code) ? tr("Start free trial") : tr("Get {plan}", { plan: p.name })}
         </Link>
       </Button>
     </div>
@@ -725,34 +707,35 @@ function PricingCard({ code, term, promo = null }: { code: string; term: Billing
 // Sales-negotiated plan: no list price, seat count or envelope number is
 // published — everything is sized per contract.
 function CustomPricingCard({ code }: { code: string }) {
+  const { tr } = useI18n();
   const p = PLAN_CATALOG[code as keyof typeof PLAN_CATALOG];
   return (
     <div className="flex flex-col rounded-xl border bg-card p-6">
       <div className="min-h-[128px]">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{p.name}</h3>
-        <p className="mt-2 text-3xl font-semibold tracking-tight">Custom</p>
-        <p className="mt-1 text-xs font-medium text-muted-foreground">Seats, envelopes, storage and price set per contract</p>
-        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{p.bestFor}</p>
+        <p className="mt-2 text-3xl font-semibold tracking-tight">{tr("Custom")}</p>
+        <p className="mt-1 text-xs font-medium text-muted-foreground">{tr("Seats, envelopes, storage and price set per contract")}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">{tr(p.bestFor)}</p>
       </div>
 
       <ul className="mt-5 flex-1 space-y-2.5">
         {p.features.map((f) => (
           <li key={f} className="flex items-start gap-2 text-xs leading-relaxed">
             <span className="mt-[5px] h-1 w-1 shrink-0 rounded-full bg-primary" aria-hidden />
-            {f}
+            {tr(f)}
           </li>
         ))}
       </ul>
 
       <div className="mt-5 rounded-lg bg-muted/60 p-3.5">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          With {p.name} you&apos;ll
+          {tr("With {plan} you'll", { plan: p.name })}
         </p>
         <ul className="mt-2 space-y-1.5">
           {p.outcomes.map((o) => (
             <li key={o} className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
               <BadgeCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden />
-              {o}
+              {tr(o)}
             </li>
           ))}
         </ul>

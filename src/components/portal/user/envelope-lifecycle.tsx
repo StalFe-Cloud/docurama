@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmDialog, fmtDate } from "@/components/portal/shared";
 import { DAY_MS, nextLifecycleStep } from "@/lib/retention";
 
+import { useI18n } from "@/lib/i18n";
 export type LifecycleEnvelope = {
   id: string; title: string; status: string;
   signingDeadline?: string | null; filesDeleteAt?: string | null; filesDeletedAt?: string | null;
@@ -48,6 +49,7 @@ export function EnvelopeLifecycle({ env, busy, onExtend, onDeleteFiles }: {
   onExtend: (signBy: string) => Promise<unknown>;
   onDeleteFiles: () => Promise<unknown>;
 }) {
+  const { tr } = useI18n();
   const [signBy, setSignBy] = useState("");
   const open = ["SENT", "PARTIALLY_SIGNED"].includes(env.status);
   const ended = ["COMPLETED", "DECLINED", "VOIDED", "EXPIRED"].includes(env.status);
@@ -57,14 +59,14 @@ export function EnvelopeLifecycle({ env, busy, onExtend, onDeleteFiles }: {
   const max = new Date(Date.now() + 120 * DAY_MS).toISOString().slice(0, 10);
 
   const rows: { icon: typeof Hourglass; label: string; value: string }[] = [];
-  if (open) rows.push({ icon: Hourglass, label: "Signing deadline", value: deadline ? fmtDate(deadline.toISOString(), true) : "None (sent before deadlines existed)" });
+  if (open) rows.push({ icon: Hourglass, label: tr("Signing deadline"), value: deadline ? fmtDate(deadline.toISOString(), true) : "None (sent before deadlines existed)" });
   if (ended) {
     rows.push({
-      icon: Trash2, label: "Files",
+      icon: Trash2, label: tr("Files"),
       value: env.filesDeletedAt ? `Deleted ${fmtDate(env.filesDeletedAt)}` : env.filesDeleteAt ? `Kept until ${fmtDate(env.filesDeleteAt)}, then deleted` : "Kept until you delete them",
     });
     rows.push({
-      icon: UserX, label: "Evidence record",
+      icon: UserX, label: tr("Evidence record"),
       value: env.anonymisedAt ? `Anonymised ${fmtDate(env.anonymisedAt)}` : env.anonymiseAt ? `Kept until ${fmtDate(env.anonymiseAt)}, then anonymised` : "Kept (rules apply to envelopes ended after the update)",
     });
   }
@@ -73,8 +75,7 @@ export function EnvelopeLifecycle({ env, busy, onExtend, onDeleteFiles }: {
   return (
     <section aria-labelledby="lifecycle" className="space-y-3 rounded-xl border bg-card p-4" data-testid="envelope-lifecycle">
       <h3 id="lifecycle" className="flex items-center gap-2 text-sm font-semibold">
-        <CalendarClock className="h-4 w-4 text-primary" aria-hidden /> Deadline and retention
-      </h3>
+        <CalendarClock className="h-4 w-4 text-primary" aria-hidden />{" "}{tr("Deadline and retention")}</h3>
       <dl className="space-y-1.5 text-sm">
         {rows.map((r) => (
           <div key={r.label} className="flex items-center justify-between gap-2">
@@ -89,7 +90,7 @@ export function EnvelopeLifecycle({ env, busy, onExtend, onDeleteFiles }: {
           onSubmit={(ev) => { ev.preventDefault(); if (signBy) void onExtend(signBy).then(() => setSignBy("")); }}
         >
           <div className="space-y-1">
-            <Label htmlFor="extend-deadline" className="text-xs">New deadline</Label>
+            <Label htmlFor="extend-deadline" className="text-xs">{tr("New deadline")}</Label>
             <Input id="extend-deadline" type="date" min={min} max={max} value={signBy} onChange={(e) => setSignBy(e.target.value)} className="h-10 w-44" />
           </div>
           <Button type="submit" variant="outline" className="h-10" disabled={busy || !signBy} data-testid="extend-deadline">
@@ -99,10 +100,10 @@ export function EnvelopeLifecycle({ env, busy, onExtend, onDeleteFiles }: {
       )}
       {hasFiles && (
         <ConfirmDialog
-          trigger={<Button variant="outline" className="h-10 text-destructive" disabled={busy} data-testid="delete-files-now"><Trash2 className="h-4 w-4" aria-hidden /> Delete files now</Button>}
-          title="Delete this envelope's files now?"
-          description={`${env.title}: the uploaded document, the signed document, the signature certificate and drawn signatures are deleted from Docurama, and links in emails stop working. The evidence record stays, so the verification code still proves the signatures. This cannot be undone.`}
-          confirmLabel="Delete files"
+          trigger={<Button variant="outline" className="h-10 text-destructive" disabled={busy} data-testid="delete-files-now"><Trash2 className="h-4 w-4" aria-hidden />{" "}{tr("Delete files now")}</Button>}
+          title={tr("Delete this envelope's files now?")}
+          description={tr("{title}: the uploaded document, the signed document, the signature certificate and drawn signatures are deleted from Docurama, and links in emails stop working. The evidence record stays, so the verification code still proves the signatures. This cannot be undone.", { title: env.title })}
+          confirmLabel={tr("Delete files")}
           onConfirm={() => onDeleteFiles()}
         />
       )}

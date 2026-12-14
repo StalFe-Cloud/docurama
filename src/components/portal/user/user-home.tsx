@@ -15,6 +15,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SessionUser } from "@/lib/auth";
 import type { UserSectionKey } from "@/components/portal/user-shell";
 
+import { T, useI18n } from "@/lib/i18n";
 type OverviewData = {
   plan: { name: string; code: string; envelopeLimit: number } | null;
   tenant: { name: string };
@@ -27,6 +28,7 @@ type OverviewData = {
 };
 
 export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: (k: UserSectionKey) => void }) {
+  const { tr, trPlural } = useI18n();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["workspace", "overview"],
     queryFn: () => apiGet<OverviewData>("/api/workspace/overview"),
@@ -36,7 +38,7 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
   if (isLoading || !data) {
     return (
       <div className="space-y-6" aria-busy>
-        <PageHeader title={`Welcome back, ${user.firstName}`} />
+        <PageHeader title={tr("Welcome back, {firstName}", { firstName: user.firstName })} />
         <CardsSkeleton cards={4} />
       </div>
     );
@@ -48,12 +50,11 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome back, ${user.firstName}`}
-        description={`${data.tenant.name} · ${data.plan?.name ?? "custom"} plan. Here is what needs your attention today.`}
+        title={tr("Welcome back, {firstName}", { firstName: user.firstName })}
+        description={tr("{workspace} · {plan} plan. Here is what needs your attention today.", { workspace: data.tenant.name, plan: data.plan?.name ?? tr("custom") })}
         actions={
           <Button className="h-11" onClick={() => onNavigate("documents")}>
-            <PenLine className="h-4 w-4" aria-hidden /> New document
-          </Button>
+            <PenLine className="h-4 w-4" aria-hidden />{" "}{tr("New document")}</Button>
         }
       />
 
@@ -62,8 +63,7 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
         <Card className="border-warning/40 bg-warning-soft/30">
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Bell className="h-4 w-4 text-warning" aria-hidden /> Action required - {data.mySignQueue.length} document{data.mySignQueue.length > 1 ? "s" : ""} waiting for your signature
-            </CardTitle>
+              <Bell className="h-4 w-4 text-warning" aria-hidden />{" "}{trPlural(data.mySignQueue.length, "Action required: {count} document waiting for your signature", "Action required: {count} documents waiting for your signature")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             {data.mySignQueue.map((e) => (
@@ -75,10 +75,9 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
               >
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{e.title}</p>
-                  <p className="font-mono text-xs text-muted-foreground">{e.publicCode} · from {e.tenantName} · sent {fmtRelative(e.createdAt)}</p>
+                  <p className="font-mono text-xs text-muted-foreground">{e.publicCode}{" "}{tr("· from")}{" "}{e.tenantName}{" "}{tr("· sent")}{" "}{fmtRelative(e.createdAt)}</p>
                 </div>
-                <span className="flex shrink-0 items-center gap-2 text-sm font-medium text-primary">
-                  Review &amp; sign <ArrowRight className="h-4 w-4" aria-hidden />
+                <span className="flex shrink-0 items-center gap-2 text-sm font-medium text-primary">{tr("Review & sign")}{" "}<ArrowRight className="h-4 w-4" aria-hidden />
                 </span>
               </button>
             ))}
@@ -91,24 +90,24 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
 
       {/* KPIs */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="Sent this period" value={data.kpis.sentThisMonth} icon={Files} sub={`of ${quotaTotal} envelopes${data.quota.carriedForward > 0 ? ` (incl. ${data.quota.carriedForward} rolled over)` : ""}`} />
-        <KpiCard label="Awaiting others" value={data.kpis.pending} icon={Clock} tone={data.kpis.pending ? "warning" : "default"} sub="Out for signature" />
-        <KpiCard label="Completed" value={data.kpis.completed} icon={CheckCircle2} tone="success" sub="Sealed with certificate" />
-        <KpiCard label="Awaiting me" value={data.kpis.awaitingMe} icon={PenLine} tone={data.kpis.awaitingMe ? "primary" : "default"} sub="Documents to sign" />
+        <KpiCard label={tr("Sent this period")} value={data.kpis.sentThisMonth} icon={Files} sub={data.quota.carriedForward > 0 ? tr("of {total} envelopes (incl. {carried} rolled over)", { total: quotaTotal, carried: data.quota.carriedForward }) : tr("of {total} envelopes", { total: quotaTotal })} />
+        <KpiCard label={tr("Awaiting others")} value={data.kpis.pending} icon={Clock} tone={data.kpis.pending ? "warning" : "default"} sub={tr("Out for signature")} />
+        <KpiCard label={tr("Completed")} value={data.kpis.completed} icon={CheckCircle2} tone="success" sub={tr("Sealed with certificate")} />
+        <KpiCard label={tr("Awaiting me")} value={data.kpis.awaitingMe} icon={PenLine} tone={data.kpis.awaitingMe ? "primary" : "default"} sub={tr("Documents to sign")} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Quota */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Envelope quota</CardTitle>
+            <CardTitle className="text-base">{tr("Envelope quota")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="flex items-center justify-between text-sm">
-              <span className="text-muted-foreground">{data.plan?.name} plan</span>
+              <span className="text-muted-foreground">{data.plan?.name}{" "}{tr("plan")}</span>
               <span className="tabular-nums font-medium">{data.quota.used}/{quotaTotal}</span>
             </div>
-            <Progress value={quotaPct} aria-label={`${data.quota.used} of ${quotaTotal} envelopes used this period`} />
+            <Progress value={quotaPct} aria-label={tr("{used} of {quotaTotal} envelopes used this period", { used: data.quota.used, quotaTotal })} />
             <p className="text-xs text-muted-foreground">
               {quotaPct >= 100
                 ? "Quota reached — unused envelopes roll over on renewal, or upgrade to continue sending."
@@ -116,26 +115,21 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
             </p>
             {data.quota.carriedForward > 0 && (
               <p className="rounded-md bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
-                +{data.quota.carriedForward} carried over from last period — they roll forward on renewal, up to one monthly allowance.
-              </p>
+                +{data.quota.carriedForward}{" "}{tr("carried over from last period — they roll forward on renewal, up to one monthly allowance.")}</p>
             )}
-            <Button variant="outline" size="sm" className="h-11 w-full" onClick={() => onNavigate("settings")}>
-              View plan &amp; billing
-            </Button>
+            <Button variant="outline" size="sm" className="h-11 w-full" onClick={() => onNavigate("settings")}>{tr("View plan & billing")}</Button>
           </CardContent>
         </Card>
 
         {/* Recent */}
         <Card className="lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between">
-            <CardTitle className="text-base">Recent documents</CardTitle>
-            <Button variant="ghost" size="sm" onClick={() => onNavigate("documents")}>View all</Button>
+            <CardTitle className="text-base">{tr("Recent documents")}</CardTitle>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("documents")}>{tr("View all")}</Button>
           </CardHeader>
           <CardContent className="p-0">
             {data.recent.length === 0 ? (
-              <div className="p-6 text-sm text-muted-foreground">
-                No documents yet - create your first envelope from a template.
-              </div>
+              <div className="p-6 text-sm text-muted-foreground">{tr("No documents yet - create your first envelope from a template.")}</div>
             ) : (
               <ul className="divide-y">
                 {data.recent.map((e) => {
@@ -150,7 +144,7 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{e.title}</p>
                           <p className="truncate text-xs text-muted-foreground">
-                            {e.publicCode} · {signed}/{signers.length} signed · {fmtRelative(e.createdAt)}
+                            {e.publicCode} · {signed}/{signers.length}{" "}{tr("signed ·")}{" "}{fmtRelative(e.createdAt)}
                           </p>
                         </div>
                       </div>
@@ -169,17 +163,14 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
         <Card>
           <CardHeader className="flex-row items-center justify-between">
             <CardTitle className="flex items-center gap-2 text-base">
-              <LayoutTemplate className="h-4 w-4 text-muted-foreground" aria-hidden /> Start from a template
-            </CardTitle>
-            <Button variant="ghost" size="sm" onClick={() => onNavigate("templates")}>Browse</Button>
+              <LayoutTemplate className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Start from a template")}</CardTitle>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate("templates")}>{tr("Browse")}</Button>
           </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            Reusable, pre-approved documents keep signature fields consistent across your organisation.
-          </CardContent>
+          <CardContent className="text-sm text-muted-foreground">{tr("Reusable, pre-approved documents keep signature fields consistent across your organisation.")}</CardContent>
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Team</CardTitle>
+            <CardTitle className="text-base">{tr("Team")}</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2">
@@ -231,6 +222,7 @@ function useGuideDismissed(storageKey: string): boolean {
 }
 
 function PlanGuideCard({ planCode }: { planCode: string }) {
+  const { tr } = useI18n();
   const storageKey = `docurama.guide.dismissed.${planCode}`;
   const dismissed = useGuideDismissed(storageKey);
 
@@ -247,33 +239,33 @@ function PlanGuideCard({ planCode }: { planCode: string }) {
     <Card className="border-primary/30 bg-primary-soft/20">
       <CardHeader className="flex-row items-start justify-between">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Sparkles className="h-4 w-4 text-primary" aria-hidden /> Getting started with {plan.name}
+          <Sparkles className="h-4 w-4 text-primary" aria-hidden />{" "}{tr("Getting started with")}{" "}{plan.name}
         </CardTitle>
-        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={dismiss} aria-label="Dismiss the plan guide" title="Dismiss — you can reopen it from Settings">
+        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={dismiss} aria-label={tr("Dismiss the plan guide")} title={tr("Dismiss — you can reopen it from Settings")}>
           <X className="h-4 w-4" aria-hidden />
         </Button>
       </CardHeader>
       <CardContent className="grid gap-5 sm:grid-cols-2">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Guided first steps</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tr("Guided first steps")}</p>
           <ol className="mt-2 space-y-2">
             {guide.steps.map((s, i) => (
               <li key={s.label} className="flex items-start gap-2 text-sm leading-relaxed">
                 <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">{i + 1}</span>
-                <a className="underline-offset-2 hover:underline" href={s.href}>{s.label}</a>
+                <a className="underline-offset-2 hover:underline" href={s.href}>{T(s.label)}</a>
               </li>
             ))}
           </ol>
         </div>
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">See it in action</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tr("See it in action")}</p>
           <ul className="mt-2 space-y-2.5">
             {guide.demos.map((d) => (
               <li key={d.label} className="text-sm leading-relaxed">
                 <a className="flex items-start gap-2 font-medium underline-offset-2 hover:underline" href={d.href}>
-                  <PlayCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /> {d.label}
+                  <PlayCircle className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden /> {T(d.label)}
                 </a>
-                <p className="ml-6 text-xs text-muted-foreground">{d.desc}</p>
+                <p className="ml-6 text-xs text-muted-foreground">{T(d.desc)}</p>
               </li>
             ))}
           </ul>

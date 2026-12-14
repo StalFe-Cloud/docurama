@@ -166,8 +166,15 @@ describe("data lifecycle and completion delivery", () => {
       await seeText(page, /saved/i, 15_000);
 
       const reason = `E2E hold ${crypto.randomUUID().slice(0, 8)}`;
-      await page.locator("#hold-reason").fill(reason);
-      await page.locator("#hold-code").fill("DOC-E2E0001");
+      // Under load the inputs can be filled before React has hydrated them, and
+      // hydration then clears them: type again until the button accepts the reason.
+      const placeHold = page.getByRole("button", { name: /Place hold/ });
+      for (let attempt = 0; attempt < 20; attempt++) {
+        await page.locator("#hold-reason").fill(reason);
+        await page.locator("#hold-code").fill("DOC-E2E0001");
+        if (await placeHold.isEnabled()) break;
+        await page.waitForTimeout(500);
+      }
       await clickByName(page, /Place hold/);
       const row = page.locator("li", { hasText: reason });
       await row.waitFor({ timeout: 15_000 });

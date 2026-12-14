@@ -20,6 +20,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+import { useI18n } from "@/lib/i18n";
 type DomainRow = {
   id: string;
   tenantName: string;
@@ -40,6 +41,7 @@ type TenantOption = {
 };
 
 export function AdminDomains() {
+  const { tr } = useI18n();
   const queryClient = useQueryClient();
   const [addOpen, setAddOpen] = useState(false);
   const [newDomain, setNewDomain] = useState("");
@@ -72,21 +74,21 @@ export function AdminDomains() {
   const allTenants = data?.allTenants ?? [];
 
   const methodHint: Record<string, string> = {
-    TXT: "TXT record _docurama-verify",
-    CNAME: "CNAME pointer subdomain",
-    HTTP: "HTTP /.well-known/docurama.txt",
+    TXT: tr("TXT record _docurama-verify"),
+    CNAME: tr("CNAME pointer subdomain"),
+    HTTP: tr("HTTP /.well-known/docurama.txt"),
   };
 
   const handleAddSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = newDomain.trim().toLowerCase().replace(/^@+/, "");
     if (!clean || !clean.includes(".")) {
-      toast.error("Please enter a valid domain name (e.g. singa.fr)");
+      toast.error(tr("Please enter a valid domain name (e.g. singa.fr)"));
       return;
     }
     const tenantId = targetTenantId || allTenants[0]?.id;
     if (!tenantId) {
-      toast.error("Please select a target company workspace");
+      toast.error(tr("Please select a target company workspace"));
       return;
     }
     act.mutate({
@@ -102,46 +104,39 @@ export function AdminDomains() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Domains & Corporate Access"
-        description="Corporate domain attestation and automated company enrollment. Approved domains allow employees to create an account at /welcome and join their shared workspace without individual billing."
+        title={tr("Domains & Corporate Access")}
+        description={tr("Corporate domain attestation and automated company enrollment. Approved domains allow employees to create an account at /welcome and join their shared workspace without individual billing.")}
         actions={
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" className="h-11" onClick={() => refetch()}>
-              Refresh
-            </Button>
+            <Button variant="outline" size="sm" className="h-11" onClick={() => refetch()}>{tr("Refresh")}</Button>
             <Dialog open={addOpen} onOpenChange={setAddOpen}>
               <DialogTrigger asChild>
                 <Button size="sm" className="h-11">
-                  <Plus className="mr-1.5 h-4 w-4" /> Add Company Domain
-                </Button>
+                  <Plus className="mr-1.5 h-4 w-4" />{" "}{tr("Add Company Domain")}</Button>
               </DialogTrigger>
               <DialogContent className="sm:max-w-md">
                 <form onSubmit={handleAddSubmit}>
                   <DialogHeader>
-                    <DialogTitle>Add Approved Company Domain</DialogTitle>
-                    <DialogDescription>
-                      Grant automatic workspace enrollment to users registering with a specific corporate domain (e.g. singa.fr).
-                    </DialogDescription>
+                    <DialogTitle>{tr("Add Approved Company Domain")}</DialogTitle>
+                    <DialogDescription>{tr("Grant automatic workspace enrollment to users registering with a specific corporate domain (e.g. singa.fr).")}</DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4 py-4">
                     <div className="space-y-1.5">
-                      <Label htmlFor="domain-input">Corporate email domain</Label>
+                      <Label htmlFor="domain-input">{tr("Corporate email domain")}</Label>
                       <Input
                         id="domain-input"
-                        placeholder="singa.fr"
+                        placeholder={tr("singa.fr")}
                         value={newDomain}
                         onChange={(e) => setNewDomain(e.target.value)}
                         required
                         className="h-11"
                         autoFocus
                       />
-                      <p className="text-xs text-muted-foreground">
-                        Users registering with @{newDomain.replace(/^@/, '') || "company.com"} will automatically join the workspace.
-                      </p>
+                      <p className="text-xs text-muted-foreground">{tr("Users registering with @")}{newDomain.replace(/^@/, '') || "company.com"}{" "}{tr("will automatically join the workspace.")}</p>
                     </div>
 
                     <div className="space-y-1.5">
-                      <Label htmlFor="workspace-select">Target Company Workspace</Label>
+                      <Label htmlFor="workspace-select">{tr("Target Company Workspace")}</Label>
                       <select
                         id="workspace-select"
                         value={targetTenantId || (allTenants[0]?.id ?? "")}
@@ -165,15 +160,11 @@ export function AdminDomains() {
                         className="mt-0.5 h-4 w-4 accent-primary"
                       />
                       <span className="text-xs leading-relaxed text-muted-foreground">
-                        <strong className="block text-foreground font-medium">Bypass billing & auto-join</strong>
-                        Users signing up with this email domain at /welcome automatically join this shared workspace with active membership. No individual invoice or credit card required.
-                      </span>
+                        <strong className="block text-foreground font-medium">{tr("Bypass billing & auto-join")}</strong>{tr("Users signing up with this email domain at /welcome automatically join this shared workspace with active membership. No individual invoice or credit card required.")}</span>
                     </label>
                   </div>
                   <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
-                      Cancel
-                    </Button>
+                    <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>{tr("Cancel")}</Button>
                     <Button type="submit" disabled={act.isPending || !newDomain.trim()}>
                       {act.isPending ? "Adding…" : "Approve Domain"}
                     </Button>
@@ -192,7 +183,7 @@ export function AdminDomains() {
           {/* Join requests */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Pending Join Requests ({joins.length})</CardTitle>
+              <CardTitle className="text-base">{tr("Pending Join Requests (")}{joins.length})</CardTitle>
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -204,8 +195,8 @@ export function AdminDomains() {
               ) : joins.length === 0 ? (
                 <EmptyState
                   icon={Globe}
-                  title="No pending join requests"
-                  description="Workspaces requesting to claim an existing verified domain will appear here."
+                  title={tr("No pending join requests")}
+                  description={tr("Workspaces requesting to claim an existing verified domain will appear here.")}
                 />
               ) : (
                 <ul className="space-y-2">
@@ -216,22 +207,19 @@ export function AdminDomains() {
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{j.domain}</p>
-                        <p className="text-xs text-muted-foreground">
-                          Requested by {j.tenantName} · {fmtDate(j.requestedAt)} · {methodHint[j.method]}
+                        <p className="text-xs text-muted-foreground">{tr("Requested by")}{" "}{j.tenantName} · {fmtDate(j.requestedAt)} · {methodHint[j.method]}
                         </p>
                       </div>
                       <div className="flex shrink-0 gap-2">
                         <Button size="sm" className="h-11" onClick={() => act.mutate({ op: "approve-join", id: j.id })}>
-                          <Check className="h-4 w-4" aria-hidden /> Approve
-                        </Button>
+                          <Check className="h-4 w-4" aria-hidden />{" "}{tr("Approve")}</Button>
                         <Button
                           size="sm"
                           variant="outline"
                           className="h-11 text-destructive hover:text-destructive"
                           onClick={() => act.mutate({ op: "reject-join", id: j.id })}
                         >
-                          <X className="h-4 w-4" aria-hidden /> Reject
-                        </Button>
+                          <X className="h-4 w-4" aria-hidden />{" "}{tr("Reject")}</Button>
                       </div>
                     </li>
                   ))}
@@ -243,7 +231,7 @@ export function AdminDomains() {
           {/* All domains */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Attested & Approved Company Domains ({rows.length})</CardTitle>
+              <CardTitle className="text-base">{tr("Attested & Approved Company Domains (")}{rows.length})</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
               {loading ? (
@@ -255,8 +243,8 @@ export function AdminDomains() {
               ) : rows.length === 0 ? (
                 <EmptyState
                   icon={Globe}
-                  title="No domains registered"
-                  description="Click 'Add Company Domain' above to approve corporate domains for your tenant workspaces."
+                  title={tr("No domains registered")}
+                  description={tr("Click 'Add Company Domain' above to approve corporate domains for your tenant workspaces.")}
                 />
               ) : (
                 <ul className="divide-y">
@@ -271,16 +259,14 @@ export function AdminDomains() {
                             <p className="truncate text-sm font-medium">{d.domain}</p>
                             {d.autoJoin && (
                               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-600 border border-emerald-500/20">
-                                <ShieldCheck className="h-3 w-3" /> Auto-Join Workspace
-                              </span>
+                                <ShieldCheck className="h-3 w-3" />{" "}{tr("Auto-Join Workspace")}</span>
                             )}
                           </div>
-                          <p className="truncate text-xs text-muted-foreground mt-0.5">
-                            Workspace: <strong className="text-foreground">{d.tenantName}</strong> · {methodHint[d.method]}
+                          <p className="truncate text-xs text-muted-foreground mt-0.5">{tr("Workspace:")}{" "}<strong className="text-foreground">{d.tenantName}</strong> · {methodHint[d.method]}
                             {d.verifiedAt ? ` · verified ${fmtDate(d.verifiedAt)}` : ""}
                           </p>
                           <div className="mt-1 flex items-center gap-1">
-                            <span className="text-[11px] text-muted-foreground">token:</span>
+                            <span className="text-[11px] text-muted-foreground">{tr("token:")}</span>
                             <CopyableCode value={d.token} max={24} />
                           </div>
                         </div>
@@ -295,8 +281,7 @@ export function AdminDomains() {
                             disabled={act.isPending}
                             onClick={() => act.mutate({ op: "verify", id: d.id })}
                           >
-                            <RefreshCw className="h-4 w-4" aria-hidden /> Run verification
-                          </Button>
+                            <RefreshCw className="h-4 w-4" aria-hidden />{" "}{tr("Run verification")}</Button>
                         )}
                         <Button
                           size="sm"
@@ -317,7 +302,7 @@ export function AdminDomains() {
                               act.mutate({ op: "delete", id: d.id });
                             }
                           }}
-                          title="Delete domain"
+                          title={tr("Delete domain")}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils";
 import { bindFieldsToSigners } from "@/lib/placed-fields";
 import { MODE_LABELS, RoutingEditor, type RoutingChoice } from "./routing-editor";
 
+import { useI18n, T } from "@/lib/i18n";
 export type FieldKind = "signature" | "initials" | "date" | "text" | "number" | "select" | "radio" | "checkbox";
 
 /** Palette order. Rules for what signers enter: src/lib/field-kinds.ts. */
@@ -95,14 +96,14 @@ export const SIGNER_COLORS = [
 ];
 
 const FIELD_DEFAULTS: Record<FieldKind, { width: number; height: number; icon: React.ElementType; label: string }> = {
-  signature: { width: 25, height: 6.5, icon: PenLine, label: "Signature" },
-  initials: { width: 14, height: 5.5, icon: FileSignature, label: "Initials" },
-  date: { width: 18, height: 4.8, icon: Calendar, label: "Date" },
-  text: { width: 22, height: 4.8, icon: Type, label: "Text Field" },
-  number: { width: 14, height: 4.8, icon: Hash, label: "Number" },
-  select: { width: 22, height: 4.8, icon: ChevronsUpDown, label: "Dropdown" },
-  radio: { width: 22, height: 4.8, icon: CircleDot, label: "Radio" },
-  checkbox: { width: 4.5, height: 3.5, icon: CheckSquare, label: "Checkbox" },
+  signature: { width: 25, height: 6.5, icon: PenLine, get label() { return T("Signature"); } },
+  initials: { width: 14, height: 5.5, icon: FileSignature, get label() { return T("Initials"); } },
+  date: { width: 18, height: 4.8, icon: Calendar, get label() { return T("Date"); } },
+  text: { width: 22, height: 4.8, icon: Type, get label() { return T("Text Field"); } },
+  number: { width: 14, height: 4.8, icon: Hash, get label() { return T("Number"); } },
+  select: { width: 22, height: 4.8, icon: ChevronsUpDown, get label() { return T("Dropdown"); } },
+  radio: { width: 22, height: 4.8, icon: CircleDot, get label() { return T("Radio"); } },
+  checkbox: { width: 4.5, height: 3.5, icon: CheckSquare, get label() { return T("Checkbox"); } },
 };
 
 interface DocumentAnalysis {
@@ -173,6 +174,7 @@ export function DocumentBuilder({
   onSend: (fields: PlacedField[], recipients: BuilderRecipient[], title: string, routing: RoutingChoice) => void;
   isSending?: boolean;
 }) {
+  const { tr } = useI18n();
   const [routing, setRouting] = useState<RoutingChoice>(initialRouting);
   // Approvers and copy recipients get no fields: kept aside, in their places.
   const [others, setOthers] = useState<Kept[]>(() => (recipients ?? []).flatMap((r, at) => (isSignerRole(r) ? [] : [{ r, at }])));
@@ -267,10 +269,10 @@ export function DocumentBuilder({
           const skipped = newFields.length - fresh.length;
           toast.success(`AI Auto-Detect added ${fresh.length} field${fresh.length === 1 ? "" : "s"}${skipped ? ` (${skipped} already placed)` : ""}`);
         } else {
-          toast.info("Every detected field is already placed.");
+          toast.info(tr("Every detected field is already placed."));
         }
       } else {
-        toast.info("No interactive fields detected automatically. Click anywhere on the document to place a signature holder.");
+        toast.info(tr("No interactive fields detected automatically. Click anywhere on the document to place a signature holder."));
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to run AI detection");
@@ -427,7 +429,7 @@ export function DocumentBuilder({
         `Notice: ${missingSigners.map((s) => s.name).join(", ")} does not have a Signature holder placed. You can still send, but placing signature holders is recommended.`,
         {
           action: {
-            label: "Send Anyway",
+            label: tr("Send Anyway"),
             onClick: () => onSend(bindFieldsToSigners(fields, signers), everyone, docTitle, routing),
           },
         }
@@ -450,14 +452,13 @@ export function DocumentBuilder({
             onClick={() => onClose({ fields, recipients: everyone, title: docTitle, routing })}
             className="h-9 shrink-0 gap-1.5 text-slate-300 hover:text-white hover:bg-slate-800"
           >
-            <ArrowLeft className="h-4 w-4" /> Back
-          </Button>
+            <ArrowLeft className="h-4 w-4" />{" "}{tr("Back")}</Button>
           <div className="h-5 w-px shrink-0 bg-slate-800" />
           <div className="min-w-0 flex-1">
             {editingTitle ? (
               <input
                 type="text"
-                aria-label="Document title"
+                aria-label={tr("Document title")}
                 value={docTitle}
                 maxLength={500}
                 onChange={(e) => setDocTitle(e.target.value)}
@@ -471,7 +472,7 @@ export function DocumentBuilder({
                 <button
                   type="button"
                   onClick={() => setEditingTitle(true)}
-                  title="Rename document"
+                  title={tr("Rename document")}
                   className="group flex max-w-full items-center gap-1.5 text-left"
                 >
                   <span className="truncate">{docTitle}</span>
@@ -480,7 +481,7 @@ export function DocumentBuilder({
               </h1>
             )}
             <p className="truncate text-xs text-slate-400">
-              {pageCount} page{pageCount > 1 ? "s" : ""} · {fields.length} placed field{fields.length !== 1 ? "s" : ""}
+              {pageCount}{" "}{tr("page")}{pageCount > 1 ? "s" : ""} · {fields.length}{" "}{tr("placed field")}{fields.length !== 1 ? "s" : ""}
             </p>
           </div>
 
@@ -490,7 +491,7 @@ export function DocumentBuilder({
               size="sm"
               onClick={handleAutoDetect}
               disabled={isDetecting}
-              aria-label="AI Auto-Detect"
+              aria-label={tr("AI Auto-Detect")}
               className="h-9 gap-1.5 border-purple-500/30 bg-purple-950/30 text-purple-300 hover:bg-purple-900/40 hover:text-white hover:border-purple-500/60"
             >
               {isDetecting ? (
@@ -498,7 +499,7 @@ export function DocumentBuilder({
               ) : (
                 <Sparkles className="h-3.5 w-3.5 text-purple-400" />
               )}
-              <span className="hidden md:inline">AI Auto-Detect</span>
+              <span className="hidden md:inline">{tr("AI Auto-Detect")}</span>
             </Button>
 
             {analysis && (
@@ -506,11 +507,11 @@ export function DocumentBuilder({
                 variant="outline"
                 size="sm"
                 onClick={() => setIntelOpen(true)}
-                aria-label="AI Insights"
+                aria-label={tr("AI Insights")}
                 className="h-9 gap-1.5 border-slate-800 bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white"
               >
                 <Bot className="h-3.5 w-3.5 text-sky-400" />
-                <span className="hidden md:inline">AI Insights</span>
+                <span className="hidden md:inline">{tr("AI Insights")}</span>
               </Button>
             )}
 
@@ -521,15 +522,15 @@ export function DocumentBuilder({
               className="h-9 gap-1.5 bg-primary text-primary-foreground font-semibold hover:bg-primary/90"
             >
               {isSending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              <span>Send<span className="hidden sm:inline"> Envelope</span></span>
+              <span>{tr("Send")}<span className="hidden sm:inline">{" "}{tr("Envelope")}</span></span>
             </Button>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 border-t border-slate-800/70 px-4 py-2">
           {/* Signer switcher */}
-          <div role="group" aria-label="Signer" className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
-            <span className="px-2 text-xs font-medium text-slate-400">Signer:</span>
+          <div role="group" aria-label={tr("Signer")} className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
+            <span className="px-2 text-xs font-medium text-slate-400">{tr("Signer:")}</span>
             {signers.map((s, idx) => {
               const col = SIGNER_COLORS[idx % SIGNER_COLORS.length];
               const isCurrent = activeSignerIdx === idx;
@@ -558,23 +559,22 @@ export function DocumentBuilder({
               size="sm"
               onClick={() => setRecipientsModalOpen(true)}
               className="h-7 gap-1 px-2 text-xs text-slate-300 hover:text-white hover:bg-slate-800"
-              title="Manage and configure signers"
+              title={tr("Manage and configure signers")}
             >
               <Users className="h-3 w-3" />
-              <span>Signers</span>
+              <span>{tr("Signers")}</span>
             </Button>
             <Button
               variant="ghost" size="sm" data-testid="builder-routing"
               onClick={() => setRecipientsModalOpen(true)}
               className="h-7 gap-1 px-2 text-xs text-slate-400 hover:text-white hover:bg-slate-800"
-              title="Signing order"
-            >
-              Order: {MODE_LABELS[routing.mode].title}
+              title={tr("Signing order")}
+            >{tr("Order:")}{" "}{MODE_LABELS[routing.mode].title}
             </Button>
           </div>
 
           {/* Field palette */}
-          <div role="toolbar" aria-label="Field to place" className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
+          <div role="toolbar" aria-label={tr("Field to place")} className="flex max-w-full flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-950/70 p-1">
             {FIELD_KINDS.map((kind) => {
               const def = FIELD_DEFAULTS[kind];
               const Icon = def.icon;
@@ -614,8 +614,8 @@ export function DocumentBuilder({
             return (
               <div key={pageNum} className="space-y-2">
                 <div className="flex items-center justify-between text-xs text-slate-400 px-1">
-                  <span className="font-medium">Page {pageNum} of {pageCount}</span>
-                  <span>Click anywhere on page to place {FIELD_DEFAULTS[activeTool].label}</span>
+                  <span className="font-medium">{tr("Page")}{" "}{pageNum} of {pageCount}</span>
+                  <span>{tr("Click anywhere on page to place")}{" "}{FIELD_DEFAULTS[activeTool].label}</span>
                 </div>
 
                 {/* Page Canvas Container */}
@@ -628,7 +628,7 @@ export function DocumentBuilder({
                   {/* High-res Rendered PDF Page */}
                   <img
                     src={`/api/workspace/documents/${encodeURIComponent(documentId)}/pages/${pageNum}?dpi=150`}
-                    alt={`Document page ${pageNum}`}
+                    alt={tr("Document page {pageNum}", { pageNum })}
                     className="block w-full h-auto rounded-lg select-none pointer-events-none"
                     loading={pageNum === 1 ? "eager" : "lazy"}
                   />
@@ -673,8 +673,8 @@ export function DocumentBuilder({
                               type="button"
                               onClick={(e) => handleDeleteField(f.id, e)}
                               className="rounded p-0.5 text-slate-700 hover:bg-red-500 hover:text-white transition-colors"
-                              title="Delete field"
-                              aria-label="Delete field"
+                              title={tr("Delete field")}
+                              aria-label={tr("Delete field")}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -701,17 +701,17 @@ export function DocumentBuilder({
       {selectedField && selectedField.type !== "signature" && selectedField.type !== "initials" && selectedField.type !== "date" && (
         <div
           className="fixed bottom-4 right-4 z-40 w-72 select-text space-y-3 rounded-xl border border-slate-700 bg-slate-900/95 p-4 text-sm shadow-2xl backdrop-blur"
-          role="dialog" aria-label="Field settings"
+          role="dialog" aria-label={tr("Field settings")}
           onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}
         >
           <div className="flex items-center justify-between">
-            <p className="font-semibold text-white">{FIELD_DEFAULTS[selectedField.type].label} settings</p>
-            <button type="button" onClick={() => setSelectedFieldId(null)} className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="Close field settings">
+            <p className="font-semibold text-white">{FIELD_DEFAULTS[selectedField.type].label}{" "}{tr("settings")}</p>
+            <button type="button" onClick={() => setSelectedFieldId(null)} className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label={tr("Close field settings")}>
               <X className="h-4 w-4" />
             </button>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="field-label" className="text-xs text-slate-300">Label shown to the signer</Label>
+            <Label htmlFor="field-label" className="text-xs text-slate-300">{tr("Label shown to the signer")}</Label>
             <Input
               id="field-label" value={selectedField.label ?? ""} maxLength={80}
               onChange={(e) => updateField(selectedField.id, { label: e.target.value })}
@@ -720,7 +720,7 @@ export function DocumentBuilder({
           </div>
           {(selectedField.type === "select" || selectedField.type === "radio") && (
             <div className="space-y-1.5">
-              <Label htmlFor="field-options" className="text-xs text-slate-300">Options, one per line</Label>
+              <Label htmlFor="field-options" className="text-xs text-slate-300">{tr("Options, one per line")}</Label>
               <Textarea
                 id="field-options" rows={4}
                 value={(selectedField.options ?? []).join("\n")}
@@ -732,14 +732,10 @@ export function DocumentBuilder({
             </div>
           )}
           {selectedField.type === "checkbox" ? (
-            <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
-              The signer must tick it
-              <Switch checked={selectedField.mustTick === true} onCheckedChange={(v) => updateField(selectedField.id, { mustTick: v })} aria-label="The signer must tick it" />
+            <label className="flex items-center justify-between gap-3 text-xs text-slate-300">{tr("The signer must tick it")}<Switch checked={selectedField.mustTick === true} onCheckedChange={(v) => updateField(selectedField.id, { mustTick: v })} aria-label={tr("The signer must tick it")} />
             </label>
           ) : (
-            <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
-              Required
-              <Switch checked={selectedField.required !== false} onCheckedChange={(v) => updateField(selectedField.id, { required: v })} aria-label="Required" />
+            <label className="flex items-center justify-between gap-3 text-xs text-slate-300">{tr("Required")}<Switch checked={selectedField.required !== false} onCheckedChange={(v) => updateField(selectedField.id, { required: v })} aria-label={tr("Required")} />
             </label>
           )}
         </div>
@@ -751,7 +747,7 @@ export function DocumentBuilder({
           <SheetHeader className="border-b border-slate-800 pb-4">
             <div className="flex items-center gap-2">
               <Bot className="h-5 w-5 text-sky-400" />
-              <SheetTitle className="text-white">AI Document Intelligence</SheetTitle>
+              <SheetTitle className="text-white">{tr("AI Document Intelligence")}</SheetTitle>
             </div>
           </SheetHeader>
 
@@ -760,7 +756,7 @@ export function DocumentBuilder({
               {/* Classification Card */}
               <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs text-slate-400 font-medium uppercase tracking-wider">Classification</span>
+                  <span className="text-xs text-slate-400 font-medium uppercase tracking-wider">{tr("Classification")}</span>
                   <Badge
                     variant="outline"
                     className={cn(
@@ -775,30 +771,29 @@ export function DocumentBuilder({
                 </div>
                 <p className="text-base font-semibold text-white">{analysis.document_type}</p>
                 <div className="flex items-center gap-3 text-xs text-slate-400 pt-1">
-                  <span>{analysis.page_count} pages</span>
+                  <span>{analysis.page_count}{" "}{tr("pages")}</span>
                   <span>·</span>
-                  <span>{analysis.word_count.toLocaleString()} words</span>
+                  <span>{analysis.word_count.toLocaleString()}{" "}{tr("words")}</span>
                   <span>·</span>
-                  <span>~{analysis.estimated_read_minutes} min read</span>
+                  <span>~{analysis.estimated_read_minutes}{" "}{tr("min read")}</span>
                 </div>
               </div>
 
               {/* Commercial Terms */}
               <div className="space-y-3">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                  <Scale className="h-3.5 w-3.5 text-sky-400" /> Key Legal Terms
-                </h4>
+                  <Scale className="h-3.5 w-3.5 text-sky-400" />{" "}{tr("Key Legal Terms")}</h4>
                 <div className="grid gap-2 text-xs">
                   <div className="rounded border border-slate-800 bg-slate-950/40 p-2.5">
-                    <p className="text-slate-400">Governing Law</p>
+                    <p className="text-slate-400">{tr("Governing Law")}</p>
                     <p className="font-medium text-white">{analysis.key_commercial_terms.governing_law || "Not specified"}</p>
                   </div>
                   <div className="rounded border border-slate-800 bg-slate-950/40 p-2.5">
-                    <p className="text-slate-400">Termination Notice</p>
+                    <p className="text-slate-400">{tr("Termination Notice")}</p>
                     <p className="font-medium text-white">{analysis.key_commercial_terms.termination_notice || "Not specified"}</p>
                   </div>
                   <div className="rounded border border-slate-800 bg-slate-950/40 p-2.5">
-                    <p className="text-slate-400">Dispute Resolution</p>
+                    <p className="text-slate-400">{tr("Dispute Resolution")}</p>
                     <p className="font-medium text-white">{analysis.key_commercial_terms.dispute_resolution || "Competent jurisdiction"}</p>
                   </div>
                 </div>
@@ -808,8 +803,7 @@ export function DocumentBuilder({
               {analysis.risk_flags && analysis.risk_flags.length > 0 && (
                 <div className="space-y-3">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                    <ShieldAlert className="h-3.5 w-3.5 text-amber-400" /> Risk Flags & Observations
-                  </h4>
+                    <ShieldAlert className="h-3.5 w-3.5 text-amber-400" />{" "}{tr("Risk Flags & Observations")}</h4>
                   <div className="space-y-2">
                     {analysis.risk_flags.map((flag, idx) => (
                       <div key={idx} className="rounded border border-amber-900/30 bg-amber-950/20 p-3 text-xs space-y-1">
@@ -833,11 +827,8 @@ export function DocumentBuilder({
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg bg-slate-900 border-slate-800 text-slate-100">
           <DialogHeader>
             <DialogTitle className="text-white flex items-center gap-2">
-              <Users className="h-5 w-5 text-primary" /> Manage Signers
-            </DialogTitle>
-            <DialogDescription className="text-slate-400 text-xs">
-              Each signer receives their own secure signing link, when it is their turn in the signing order below.
-            </DialogDescription>
+              <Users className="h-5 w-5 text-primary" />{" "}{tr("Manage Signers")}</DialogTitle>
+            <DialogDescription className="text-slate-400 text-xs">{tr("Each signer receives their own secure signing link, when it is their turn in the signing order below.")}</DialogDescription>
           </DialogHeader>
 
           <div className="space-y-3 py-2">
@@ -889,13 +880,13 @@ export function DocumentBuilder({
                       }}
                     >
                       <SelectTrigger className="col-span-2 h-8 bg-slate-900 border-slate-700 text-xs text-white" aria-label={`Verification for ${r.name || `Signer ${idx + 1}`}`}>
-                        <SelectValue placeholder="Verification" />
+                        <SelectValue placeholder={tr("Verification")} />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="EMAIL">Email link only</SelectItem>
-                        <SelectItem value="EMAIL_OTP">Email link + email code</SelectItem>
-                        <SelectItem value="SMS_OTP">Email link + SMS code</SelectItem>
-                        <SelectItem value="EMAIL_AND_SMS_OTP">Email link + email and SMS codes</SelectItem>
+                        <SelectItem value="EMAIL">{tr("Email link only")}</SelectItem>
+                        <SelectItem value="EMAIL_OTP">{tr("Email link + email code")}</SelectItem>
+                        <SelectItem value="SMS_OTP">{tr("Email link + SMS code")}</SelectItem>
+                        <SelectItem value="EMAIL_AND_SMS_OTP">{tr("Email link + email and SMS codes")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -932,15 +923,11 @@ export function DocumentBuilder({
                 onClick={() => setBuilderRecipients([...builderRecipients, { name: "", email: "", verification: defaultVerification }])}
                 className="w-full h-8 gap-1.5 border-dashed border-slate-700 bg-transparent text-xs text-slate-300 hover:text-white hover:bg-slate-800"
               >
-                <Plus className="h-3.5 w-3.5" /> Add another signer
-              </Button>
+                <Plus className="h-3.5 w-3.5" />{" "}{tr("Add another signer")}</Button>
             )}
 
             {others.length > 0 && (
-              <p className="text-[11px] text-slate-400">
-                Also on this envelope: {others.map(({ r }) => `${r.name || r.email} (${r.role === "CC" ? "gets a copy" : "approves"})`).join(", ")}.
-                Change them in the send dialog.
-              </p>
+              <p className="text-[11px] text-slate-400">{tr("Also on this envelope:")}{" "}{others.map(({ r }) => `${r.name || r.email} (${r.role === "CC" ? "gets a copy" : "approves"})`).join(", ")}{tr(". Change them in the send dialog.")}</p>
             )}
             <div className="rounded-lg border border-slate-800 p-3">
               <RoutingEditor tone="dark" recipients={everyone} onRecipients={setEveryone} routing={routing} onRouting={setRouting} />
@@ -951,9 +938,7 @@ export function DocumentBuilder({
             <Button
               className="h-9 w-full bg-primary text-primary-foreground font-medium text-xs"
               onClick={() => setRecipientsModalOpen(false)}
-            >
-              Done
-            </Button>
+            >{tr("Done")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

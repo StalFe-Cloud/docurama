@@ -32,6 +32,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
+import { useI18n, T } from "@/lib/i18n";
 type EmailRow = {
   address: string; displayName: string;
   kind: "MAILBOX_SMTP" | "MAILBOX" | "SHARED_INBOX" | "ALIAS" | "REPORTS";
@@ -73,11 +74,11 @@ type ProvisioningData = {
 };
 
 const KIND_LABEL: Record<EmailRow["kind"], string> = {
-  MAILBOX_SMTP: "Real mailbox · SMTP credentials",
-  MAILBOX: "Real mailbox",
-  SHARED_INBOX: "Shared inbox",
-  ALIAS: "Alias / forwarder",
-  REPORTS: "Report destination",
+  get MAILBOX_SMTP() { return T("Real mailbox · SMTP credentials"); },
+  get MAILBOX() { return T("Real mailbox"); },
+  get SHARED_INBOX() { return T("Shared inbox"); },
+  get ALIAS() { return T("Alias / forwarder"); },
+  get REPORTS() { return T("Report destination"); },
 };
 
 const PRIORITY_STYLE: Record<EmailRow["priority"], string> = {
@@ -93,6 +94,7 @@ type ActMutation = {
 };
 
 export function AdminProvisioning() {
+  const { tr } = useI18n();
   const queryClient = useQueryClient();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["admin", "provisioning"],
@@ -112,7 +114,7 @@ export function AdminProvisioning() {
   if (error) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Email & DNS" description="Domain provisioning for docurama.eu." />
+        <PageHeader title={tr("Email & DNS")} description={tr("Domain provisioning for docurama.eu.")} />
         <ErrorState message={(error as Error).message} onRetry={() => refetch()} />
       </div>
     );
@@ -123,34 +125,33 @@ export function AdminProvisioning() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Email & DNS"
-        description="VOIRIA SAS (Docurama) digital identity on docurama.eu - mailboxes, sub-domains, DNS deliverability records (SPF, DKIM, DMARC, MTA-STS) and the exportable zone file."
+        title={tr("Email & DNS")}
+        description={tr("VOIRIA SAS (Docurama) digital identity on docurama.eu - mailboxes, sub-domains, DNS deliverability records (SPF, DKIM, DMARC, MTA-STS) and the exportable zone file.")}
         actions={
           <Button
             variant="outline" size="sm" className="h-11"
             onClick={() => refetch()} disabled={isLoading}
           >
-            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} aria-hidden /> Refresh
-          </Button>
+            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} aria-hidden />{" "}{tr("Refresh")}</Button>
         }
       />
 
       {/* Provisioning KPIs */}
       <div className="grid gap-4 sm:grid-cols-3">
         <KpiCard
-          label="Mailboxes provisioned"
+          label={tr("Mailboxes provisioned")}
           value={isLoading ? "…" : `${s?.emailsProvisioned ?? 0} / ${s?.emailsTotal ?? 0}`}
-          sub="P0 addresses are live for signing, admin and RFC compliance"
+          sub={tr("P0 addresses are live for signing, admin and RFC compliance")}
           icon={Mail}
         />
         <KpiCard
-          label="Sub-domains live"
+          label={tr("Sub-domains live")}
           value={isLoading ? "…" : `${s?.subdomainsLive ?? 0} / ${s?.subdomainsTotal ?? 0}`}
-          sub="app · verify · api · mail · mta-sts · status · docs · staging"
+          sub={tr("app · verify · api · mail · mta-sts · status · docs · staging")}
           icon={Globe2}
         />
         <KpiCard
-          label="DNS records verified"
+          label={tr("DNS records verified")}
           value={isLoading ? "…" : `${s?.recordsVerified ?? 0} / ${s?.recordsTotal ?? 0}`}
           sub="MX · SPF · DKIM · DMARC · MTA-STS · TLS-RPT · CAA · PTR"
           icon={ShieldCheck}
@@ -160,17 +161,13 @@ export function AdminProvisioning() {
       <Tabs defaultValue="mailboxes">
         <TabsList className="h-12">
           <TabsTrigger value="mailboxes" className="gap-2 px-4">
-            <Mail className="h-4 w-4" aria-hidden /> Mailboxes & aliases
-          </TabsTrigger>
+            <Mail className="h-4 w-4" aria-hidden />{" "}{tr("Mailboxes & aliases")}</TabsTrigger>
           <TabsTrigger value="subdomains" className="gap-2 px-4">
-            <Globe2 className="h-4 w-4" aria-hidden /> Sub-domains
-          </TabsTrigger>
+            <Globe2 className="h-4 w-4" aria-hidden />{" "}{tr("Sub-domains")}</TabsTrigger>
           <TabsTrigger value="dns" className="gap-2 px-4">
-            <ShieldCheck className="h-4 w-4" aria-hidden /> DNS & deliverability
-          </TabsTrigger>
+            <ShieldCheck className="h-4 w-4" aria-hidden />{" "}{tr("DNS & deliverability")}</TabsTrigger>
           <TabsTrigger value="zone" className="gap-2 px-4">
-            <FileCode2 className="h-4 w-4" aria-hidden /> Zone file & identity
-          </TabsTrigger>
+            <FileCode2 className="h-4 w-4" aria-hidden />{" "}{tr("Zone file & identity")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="mailboxes" className="mt-4">
@@ -199,7 +196,8 @@ function MailboxesTab({
   act: ActMutation;
   loading: boolean;
 }) {
-  if (loading) return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">Loading mailboxes…</CardContent></Card>;
+  const { tr } = useI18n();
+  if (loading) return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">{tr("Loading mailboxes…")}</CardContent></Card>;
 
   const categories = Array.from(new Set(emails.map((e) => e.category)));
   const order: Record<string, number> = {
@@ -214,11 +212,9 @@ function MailboxesTab({
     <div className="space-y-6">
       <Card>
         <CardContent className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4 text-sm">
-          <span className="font-medium">Sender identity:</span>
+          <span className="font-medium">{tr("Sender identity:")}</span>
           <CopyableCode value="Docurama Sign <notifications@docurama.eu>" />
-          <span className="text-muted-foreground">
-            configured in Platform Settings → SMTP - the display name improves deliverability and user trust.
-          </span>
+          <span className="text-muted-foreground">{tr("configured in Platform Settings → SMTP - the display name improves deliverability and user trust.")}</span>
         </CardContent>
       </Card>
 
@@ -245,12 +241,12 @@ function MailboxesTab({
                     <span className="font-medium text-foreground">{e.displayName}</span>
                     {" · "}{KIND_LABEL[e.kind]}
                     {e.forwardsTo && (
-                      <>{" · "}<span className="inline-flex items-center gap-1">forwards <ArrowRight className="h-3 w-3" aria-hidden /> <span className="font-mono text-xs">{e.forwardsTo}</span></span></>
+                      <>{" · "}<span className="inline-flex items-center gap-1">{tr("forwards")}{" "}<ArrowRight className="h-3 w-3" aria-hidden /> <span className="font-mono text-xs">{e.forwardsTo}</span></span></>
                     )}
                   </p>
                   <p className="max-w-3xl text-sm leading-relaxed">{e.purpose}</p>
                   {e.notes && <p className="max-w-3xl text-xs text-muted-foreground">{e.notes}</p>}
-                  {e.rfc && <p className="text-xs text-muted-foreground">Standard: {e.rfc}</p>}
+                  {e.rfc && <p className="text-xs text-muted-foreground">{tr("Standard:")}{" "}{e.rfc}</p>}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <Button
@@ -258,24 +254,20 @@ function MailboxesTab({
                     disabled={act.isPending || !e.provisioned}
                     onClick={() => act.mutate({ op: "email.test", id: e.address })}
                   >
-                    <Send className="h-3.5 w-3.5" aria-hidden /> Test
-                  </Button>
+                    <Send className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Test")}</Button>
                   {e.provisioned ? (
                     <Button
                       variant="outline" size="sm" className="h-10 text-destructive hover:text-destructive"
                       disabled={act.isPending}
                       onClick={() => act.mutate({ op: "email.deprovision", id: e.address })}
-                    >
-                      Deprovision
-                    </Button>
+                    >{tr("Deprovision")}</Button>
                   ) : (
                     <Button
                       size="sm" className="h-10"
                       disabled={act.isPending}
                       onClick={() => act.mutate({ op: "email.provision", id: e.address })}
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden /> Provision
-                    </Button>
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Provision")}</Button>
                   )}
                 </div>
               </div>
@@ -296,24 +288,25 @@ function SubdomainsTab({
   act: ActMutation;
   loading: boolean;
 }) {
-  if (loading) return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">Loading sub-domains…</CardContent></Card>;
+  const { tr } = useI18n();
+  if (loading) return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">{tr("Loading sub-domains…")}</CardContent></Card>;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">DNS sub-domains on docurama.eu</CardTitle>
+        <CardTitle className="text-base">{tr("DNS sub-domains on docurama.eu")}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="relative overflow-x-auto">
           <table className="w-full min-w-[900px] text-sm">
             <thead>
               <tr className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
-                <th className="py-3 pr-4 font-medium">Host</th>
-                <th className="py-3 pr-4 font-medium">Purpose</th>
-                <th className="py-3 pr-4 font-medium">Record</th>
-                <th className="py-3 pr-4 font-medium">Audience</th>
-                <th className="py-3 pr-4 font-medium">Status</th>
-                <th className="py-3 pr-4 font-medium text-right">Action</th>
+                <th className="py-3 pr-4 font-medium">{tr("Host")}</th>
+                <th className="py-3 pr-4 font-medium">{tr("Purpose")}</th>
+                <th className="py-3 pr-4 font-medium">{tr("Record")}</th>
+                <th className="py-3 pr-4 font-medium">{tr("Audience")}</th>
+                <th className="py-3 pr-4 font-medium">{tr("Status")}</th>
+                <th className="py-3 pr-4 font-medium text-right">{tr("Action")}</th>
               </tr>
             </thead>
             <tbody>
@@ -339,15 +332,13 @@ function SubdomainsTab({
                   </td>
                   <td className="py-3 pr-4 text-right">
                     {r.live ? (
-                      <span className="text-xs text-muted-foreground">Live</span>
+                      <span className="text-xs text-muted-foreground">{tr("Live")}</span>
                     ) : (
                       <Button
                         variant="outline" size="sm" className="h-9"
                         disabled={act.isPending}
                         onClick={() => act.mutate({ op: "subdomain.verify", id: r.fqdn })}
-                      >
-                        Verify DNS
-                      </Button>
+                      >{tr("Verify DNS")}</Button>
                     )}
                   </td>
                 </tr>
@@ -369,7 +360,8 @@ function DnsTab({
   act: ActMutation;
   loading: boolean;
 }) {
-  if (loading) return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">Loading DNS records…</CardContent></Card>;
+  const { tr } = useI18n();
+  if (loading) return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">{tr("Loading DNS records…")}</CardContent></Card>;
 
   const groups = Array.from(new Set(rows.map((r) => r.group)));
 
@@ -377,24 +369,20 @@ function DnsTab({
     <div className="space-y-6">
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <p className="max-w-xl text-sm text-muted-foreground">
-            These records are mandatory for GDPR/eIDAS-grade email operations and healthy deliverability of signing links.
-            Missing SPF, DKIM alignment or postmaster/abuse mailboxes get the domain penalised by Gmail, Outlook and Yahoo.
-          </p>
+          <p className="max-w-xl text-sm text-muted-foreground">{tr("These records are mandatory for GDPR/eIDAS-grade email operations and healthy deliverability of signing links. Missing SPF, DKIM alignment or postmaster/abuse mailboxes get the domain penalised by Gmail, Outlook and Yahoo.")}</p>
           <Button
             size="sm" className="h-11"
             disabled={act.isPending}
             onClick={() => act.mutate({ op: "dns.check-all" })}
           >
-            <ShieldCheck className="h-4 w-4" aria-hidden /> Re-run all checks
-          </Button>
+            <ShieldCheck className="h-4 w-4" aria-hidden />{" "}{tr("Re-run all checks")}</Button>
         </CardContent>
       </Card>
 
       {groups.map((g) => (
         <Card key={g}>
           <CardHeader>
-            <CardTitle className="text-base">{g} records</CardTitle>
+            <CardTitle className="text-base">{g}{" "}{tr("records")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {rows.filter((r) => r.group === g).map((r) => (
@@ -404,7 +392,7 @@ function DnsTab({
                     <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{r.type}</span>
                     <span className="font-mono text-sm font-medium">{r.name}</span>
                     {r.priority !== undefined && (
-                      <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">prio {r.priority}</span>
+                      <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">{tr("prio")}{" "}{r.priority}</span>
                     )}
                     <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-xs">TTL {r.ttl}</span>
                     <StatusBadge status={r.verified ? "VERIFIED" : "PENDING"} />
@@ -413,21 +401,18 @@ function DnsTab({
                   <p className="max-w-3xl text-sm">{r.purpose}{r.rfc && <span className="text-muted-foreground"> · {r.rfc}</span>}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <CopyButton value={r.value} label="Copy value" />
+                  <CopyButton value={r.value} label={tr("Copy value")} />
                   {r.verified ? (
                     <Button
                       variant="ghost" size="sm" className="h-10 text-muted-foreground" disabled
                     >
-                      <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden /> Verified
-                    </Button>
+                      <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden />{" "}{tr("Verified")}</Button>
                   ) : (
                     <Button
                       variant="outline" size="sm" className="h-10"
                       disabled={act.isPending}
                       onClick={() => act.mutate({ op: "dns.check", id: r.id })}
-                    >
-                      Verify record
-                    </Button>
+                    >{tr("Verify record")}</Button>
                   )}
                 </div>
               </div>
@@ -442,6 +427,7 @@ function DnsTab({
 // ─── Tab: Zone file & company identity ───────────────────────────────────────
 
 function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMutation }) {
+  const { tr } = useI18n();
   const [open, setOpen] = useState(false);
   const [formData, setFormData] = useState({
     legalName: "",
@@ -459,7 +445,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
   });
 
   if (!data) {
-    return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">Loading zone file…</CardContent></Card>;
+    return <Card><CardContent className="p-10 text-center text-sm text-muted-foreground">{tr("Loading zone file…")}</CardContent></Card>;
   }
 
   const c = data.company;
@@ -498,27 +484,26 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
   };
 
   const identity: { icon: React.ReactNode; label: string; value: string; mono?: boolean }[] = [
-    { icon: <Landmark className="h-4 w-4" aria-hidden />, label: "Legal name", value: c.legalName },
-    { icon: <MapPin className="h-4 w-4" aria-hidden />, label: "Registered address", value: c.address },
-    { icon: <Building2 className="h-4 w-4" aria-hidden />, label: "Registration", value: c.registrationNumber },
-    { icon: <Hash className="h-4 w-4" aria-hidden />, label: "VAT number", value: c.vatNumber },
-    { icon: <Hash className="h-4 w-4" aria-hidden />, label: "Share capital", value: c.shareCapital },
-    { icon: <Phone className="h-4 w-4" aria-hidden />, label: "Phone", value: c.phone },
-    { icon: <Mail className="h-4 w-4" aria-hidden />, label: "DPO / privacy", value: c.dpoEmail, mono: true },
-    { icon: <Mail className="h-4 w-4" aria-hidden />, label: "Legal", value: c.legalEmail, mono: true },
-    { icon: <Mail className="h-4 w-4" aria-hidden />, label: "Security", value: c.securityEmail, mono: true },
-    { icon: <Mail className="h-4 w-4" aria-hidden />, label: "Platform Admin", value: c.adminEmail, mono: true },
-    { icon: <Globe2 className="h-4 w-4" aria-hidden />, label: "Data residency", value: c.dataResidency },
+    { icon: <Landmark className="h-4 w-4" aria-hidden />, label: tr("Legal name"), value: c.legalName },
+    { icon: <MapPin className="h-4 w-4" aria-hidden />, label: tr("Registered address"), value: c.address },
+    { icon: <Building2 className="h-4 w-4" aria-hidden />, label: tr("Registration"), value: c.registrationNumber },
+    { icon: <Hash className="h-4 w-4" aria-hidden />, label: tr("VAT number"), value: c.vatNumber },
+    { icon: <Hash className="h-4 w-4" aria-hidden />, label: tr("Share capital"), value: c.shareCapital },
+    { icon: <Phone className="h-4 w-4" aria-hidden />, label: tr("Phone"), value: c.phone },
+    { icon: <Mail className="h-4 w-4" aria-hidden />, label: tr("DPO / privacy"), value: c.dpoEmail, mono: true },
+    { icon: <Mail className="h-4 w-4" aria-hidden />, label: tr("Legal"), value: c.legalEmail, mono: true },
+    { icon: <Mail className="h-4 w-4" aria-hidden />, label: tr("Security"), value: c.securityEmail, mono: true },
+    { icon: <Mail className="h-4 w-4" aria-hidden />, label: tr("Platform Admin"), value: c.adminEmail, mono: true },
+    { icon: <Globe2 className="h-4 w-4" aria-hidden />, label: tr("Data residency"), value: c.dataResidency },
   ];
 
   return (
     <div className="space-y-6">
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-base">Company identity - {c.legalName}</CardTitle>
+          <CardTitle className="text-base">{tr("Company identity -")}{" "}{c.legalName}</CardTitle>
           <Button variant="outline" size="sm" className="h-10 gap-1.5" onClick={onOpenEdit}>
-            <Pencil className="h-3.5 w-3.5" aria-hidden /> Edit Identity
-          </Button>
+            <Pencil className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Edit Identity")}</Button>
         </CardHeader>
         <CardContent>
           <div className="grid gap-x-8 gap-y-4 sm:grid-cols-2">
@@ -534,31 +519,24 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               </div>
             ))}
           </div>
-          <p className="mt-4 text-xs text-muted-foreground">
-            Complete and update with real French registry values (SIREN, VAT, capital, phone) from the company's Kbis;
-            these flow dynamically into the legal footer, invoices, zone file, and DSAR responses.
-          </p>
+          <p className="mt-4 text-xs text-muted-foreground">{tr("Complete and update with real French registry values (SIREN, VAT, capital, phone) from the company's Kbis; these flow dynamically into the legal footer, invoices, zone file, and DSAR responses.")}</p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-base">BIND zone file - docurama.eu</CardTitle>
+          <CardTitle className="text-base">{tr("BIND zone file - docurama.eu")}</CardTitle>
           <div className="flex items-center gap-2">
-            <CopyButton value={data.zoneFile} label="Copy zone" />
+            <CopyButton value={data.zoneFile} label={tr("Copy zone")} />
             <Button variant="outline" size="sm" className="h-10" onClick={downloadZone}>
-              <Download className="h-3.5 w-3.5" aria-hidden /> Download .zone
-            </Button>
+              <Download className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Download .zone")}</Button>
           </div>
         </CardHeader>
         <CardContent>
           <pre className="docurama-scroll max-h-[520px] overflow-auto rounded-xl bg-muted/60 p-4 font-mono text-xs leading-relaxed">
             {data.zoneFile}
           </pre>
-          <p className="mt-3 text-xs text-muted-foreground">
-            Apply at the registrar (or Infoblox/Cloudflare via API) - the zone regenerates live from the provisioning state above.
-            Origin IPs and mail-relay targets are updated dynamically when company details or records change.
-          </p>
+          <p className="mt-3 text-xs text-muted-foreground">{tr("Apply at the registrar (or Infoblox/Cloudflare via API) - the zone regenerates live from the provisioning state above. Origin IPs and mail-relay targets are updated dynamically when company details or records change.")}</p>
         </CardContent>
       </Card>
 
@@ -566,15 +544,13 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Edit Company Identity</DialogTitle>
-            <DialogDescription>
-              Update official corporate registry and contact details. Changes immediately reflect in DNS zone generation, legal notices, and email headers.
-            </DialogDescription>
+            <DialogTitle>{tr("Edit Company Identity")}</DialogTitle>
+            <DialogDescription>{tr("Update official corporate registry and contact details. Changes immediately reflect in DNS zone generation, legal notices, and email headers.")}</DialogDescription>
           </DialogHeader>
 
           <div className="grid gap-4 py-3 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="c-name">Legal Name</Label>
+              <Label htmlFor="c-name">{tr("Legal Name")}</Label>
               <Input
                 id="c-name"
                 value={formData.legalName}
@@ -583,7 +559,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="c-addr">Registered Address</Label>
+              <Label htmlFor="c-addr">{tr("Registered Address")}</Label>
               <Input
                 id="c-addr"
                 value={formData.address}
@@ -592,17 +568,17 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-siren">Registration (SIREN / RCS)</Label>
+              <Label htmlFor="c-siren">{tr("Registration (SIREN / RCS)")}</Label>
               <Input
                 id="c-siren"
                 value={formData.registrationNumber}
                 onChange={(e) => setFormData({ ...formData, registrationNumber: e.target.value })}
-                placeholder="e.g. 912 345 678 R.C.S. Paris"
+                placeholder={tr("e.g. 912 345 678 R.C.S. Paris")}
                 className="h-10 font-mono text-xs"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-vat">EU VAT Number</Label>
+              <Label htmlFor="c-vat">{tr("EU VAT Number")}</Label>
               <Input
                 id="c-vat"
                 value={formData.vatNumber}
@@ -612,7 +588,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-capital">Share Capital</Label>
+              <Label htmlFor="c-capital">{tr("Share Capital")}</Label>
               <Input
                 id="c-capital"
                 value={formData.shareCapital}
@@ -622,7 +598,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-phone">Phone Number</Label>
+              <Label htmlFor="c-phone">{tr("Phone Number")}</Label>
               <Input
                 id="c-phone"
                 value={formData.phone}
@@ -632,7 +608,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-admin">Platform Admin Email</Label>
+              <Label htmlFor="c-admin">{tr("Platform Admin Email")}</Label>
               <Input
                 id="c-admin"
                 value={formData.adminEmail}
@@ -642,7 +618,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-dpo">DPO / Privacy Email</Label>
+              <Label htmlFor="c-dpo">{tr("DPO / Privacy Email")}</Label>
               <Input
                 id="c-dpo"
                 value={formData.dpoEmail}
@@ -651,7 +627,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-legal">Legal Email</Label>
+              <Label htmlFor="c-legal">{tr("Legal Email")}</Label>
               <Input
                 id="c-legal"
                 value={formData.legalEmail}
@@ -660,7 +636,7 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="c-sec">Security Email</Label>
+              <Label htmlFor="c-sec">{tr("Security Email")}</Label>
               <Input
                 id="c-sec"
                 value={formData.securityEmail}
@@ -669,20 +645,20 @@ function ZoneTab({ data, act }: { data: ProvisioningData | undefined; act: ActMu
               />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="c-residency">Data Residency Statement</Label>
+              <Label htmlFor="c-residency">{tr("Data Residency Statement")}</Label>
               <Input
                 id="c-residency"
                 value={formData.dataResidency}
                 onChange={(e) => setFormData({ ...formData, dataResidency: e.target.value })}
-                placeholder="EU (Paris / Gravelines)"
+                placeholder={tr("EU (Paris / Gravelines)")}
                 className="h-10"
               />
             </div>
           </div>
 
           <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-            <Button onClick={handleSave} disabled={act.isPending}>Save Changes</Button>
+            <Button variant="outline" onClick={() => setOpen(false)}>{tr("Cancel")}</Button>
+            <Button onClick={handleSave} disabled={act.isPending}>{tr("Save Changes")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

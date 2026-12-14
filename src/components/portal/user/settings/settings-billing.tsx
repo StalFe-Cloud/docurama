@@ -25,6 +25,7 @@ import { ErrorState } from "@/components/portal/shared";
 import { BILLING_TERMS, PLAN_CATALOG, PLAN_ORDER, planDef, planPriceLabel } from "@/lib/plans";
 import { cn } from "@/lib/utils";
 
+import { useI18n } from "@/lib/i18n";
 type Overview = {
   mode: "stripe" | "manual";
   plan: {
@@ -57,6 +58,7 @@ const eur = (cents: number) => `€${(cents / 100).toFixed(2)}`;
 const fmtLong = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "the end of the free period");
 
 export function BillingTab() {
+  const { tr } = useI18n();
   const queryClient = useQueryClient();
   const [planChoice, setPlanChoice] = useState("");
   const [termChoice, setTermChoice] = useState("1");
@@ -73,7 +75,7 @@ export function BillingTab() {
   });
   useEffect(() => {
     if (!returnedFromCheckout) return;
-    if (returnedFromCheckout === "canceled") toast.info("Checkout canceled — nothing was charged.");
+    if (returnedFromCheckout === "canceled") toast.info(tr("Checkout canceled — nothing was charged."));
     window.history.replaceState(null, "", window.location.pathname);
   }, [returnedFromCheckout]);
 
@@ -121,7 +123,7 @@ export function BillingTab() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-40 items-center justify-center" role="status" aria-label="Loading billing">
+      <div className="flex min-h-40 items-center justify-center" role="status" aria-label={tr("Loading billing")}>
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
       </div>
     );
@@ -161,7 +163,7 @@ export function BillingTab() {
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" aria-hidden />
           <div className="text-sm">
             <p className="font-semibold">{data.billingBlock.reason === "payment_required" ? `Activate your ${data.plan.name} plan` : "Sending is paused"}</p>
-            <p className="mt-1 text-muted-foreground">{data.billingBlock.message} Existing envelopes can still be signed and verified.</p>
+            <p className="mt-1 text-muted-foreground">{data.billingBlock.message}{" "}{tr("Existing envelopes can still be signed and verified.")}</p>
           </div>
         </div>
       )}
@@ -169,9 +171,8 @@ export function BillingTab() {
         <div className="flex items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/10 p-4" role="alert">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-destructive" aria-hidden />
           <div className="text-sm">
-            <p className="font-semibold text-destructive">Payment failed — action needed</p>
-            <p className="mt-1 text-muted-foreground">
-              The last charge for this workspace failed. {data.mode === "stripe" ? "Update your payment method below, then we retry automatically." : "Contact billing@docurama.eu to settle the open invoice."}
+            <p className="font-semibold text-destructive">{tr("Payment failed — action needed")}</p>
+            <p className="mt-1 text-muted-foreground">{tr("The last charge for this workspace failed.")}{" "}{data.mode === "stripe" ? "Update your payment method below, then we retry automatically." : "Contact billing@docurama.eu to settle the open invoice."}
               {data.billingBlock?.reason === "past_due" && " Sending new envelopes is paused until the payment succeeds."}
             </p>
           </div>
@@ -181,11 +182,8 @@ export function BillingTab() {
         <div className="flex items-start gap-3 rounded-xl border border-info/40 bg-info-soft/40 p-4">
           <Banknote className="mt-0.5 h-5 w-5 shrink-0 text-info" aria-hidden />
           <div className="text-sm">
-            <p className="font-semibold">Bank transfer pending confirmation</p>
-            <p className="mt-1 text-muted-foreground">
-              Reference <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{pendingManual.reference}</code> · {eur(pendingManual.amountCents)} —
-              quote this reference on your transfer. Your plan activates as soon as billing confirms it.
-            </p>
+            <p className="font-semibold">{tr("Bank transfer pending confirmation")}</p>
+            <p className="mt-1 text-muted-foreground">{tr("Reference")}{" "}<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">{pendingManual.reference}</code> · {eur(pendingManual.amountCents)}{" "}{tr("— quote this reference on your transfer. Your plan activates as soon as billing confirms it.")}</p>
           </div>
         </div>
       )}
@@ -193,7 +191,7 @@ export function BillingTab() {
         <div className="flex items-start gap-3 rounded-xl border border-primary/40 bg-primary-soft/40 p-4" data-testid="coupon-banner">
           <Gift className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
           <div className="text-sm">
-            <p className="font-semibold">{data.coupon.label}: {data.coupon.freeMonths} free month{data.coupon.freeMonths > 1 ? "s" : ""} (code {data.coupon.code})</p>
+            <p className="font-semibold">{data.coupon.label}: {data.coupon.freeMonths}{" "}{tr("free month")}{data.coupon.freeMonths > 1 ? "s" : ""}{" "}{tr("(code")}{" "}{data.coupon.code})</p>
             <p className="mt-1 text-muted-foreground">
               {data.coupon.status === "PENDING"
                 ? `Choose a term below and add your card at checkout: nothing is charged for the first ${data.coupon.freeMonths} month${data.coupon.freeMonths > 1 ? "s" : ""}.`
@@ -208,10 +206,8 @@ export function BillingTab() {
         <div className="flex items-start gap-3 rounded-xl border border-primary/40 bg-primary-soft/40 p-4">
           <CalendarClock className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
           <div className="text-sm">
-            <p className="font-semibold">You&apos;re on a trial</p>
-            <p className="mt-1 text-muted-foreground">
-              Trial ends {new Date(data.trial.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}. Pick a plan below to keep every feature — your envelopes and templates stay exactly as they are.
-            </p>
+            <p className="font-semibold">{tr("You're on a trial")}</p>
+            <p className="mt-1 text-muted-foreground">{tr("Trial ends")}{" "}{new Date(data.trial.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}{tr(". Pick a plan below to keep every feature — your envelopes and templates stay exactly as they are.")}</p>
           </div>
         </div>
       )}
@@ -222,36 +218,36 @@ export function BillingTab() {
           <CardContent className="p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Current plan</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tr("Current plan")}</p>
                 <h3 className="mt-1 text-xl font-semibold">{data.plan.name}</h3>
                 <p className="mt-1 text-sm text-muted-foreground">{data.plan.bestFor}</p>
               </div>
               <div className="text-right">
                 {data.plan.custom && !data.plan.monthlyEur
-                  ? <p className="text-2xl font-semibold">Custom</p>
+                  ? <p className="text-2xl font-semibold">{tr("Custom")}</p>
                   : <p className="text-2xl font-semibold">€{data.plan.monthlyEur}<span className="text-sm font-normal text-muted-foreground">/mo</span></p>}
                 {data.subscription && data.subscription.discountPct > 0 && (
-                  <p className="text-xs text-muted-foreground">−{data.subscription.discountPct}% term discount</p>
+                  <p className="text-xs text-muted-foreground">−{data.subscription.discountPct}{tr("% term discount")}</p>
                 )}
               </div>
             </div>
             <dl className="mt-5 grid grid-cols-2 gap-4 text-sm">
               <div>
-                <dt className="text-xs text-muted-foreground">Term</dt>
+                <dt className="text-xs text-muted-foreground">{tr("Term")}</dt>
                 <dd className="mt-0.5 font-medium">{data.subscription ? `${data.subscription.termMonths} month(s)` : "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Renews</dt>
+                <dt className="text-xs text-muted-foreground">{tr("Renews")}</dt>
                 <dd className="mt-0.5 font-medium">
                   {data.subscription ? new Date(data.subscription.renewalAt).toLocaleDateString("en-GB") : "—"}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Payment method</dt>
+                <dt className="text-xs text-muted-foreground">{tr("Payment method")}</dt>
                 <dd className="mt-0.5 font-medium">{data.subscription?.paymentMethod ?? "—"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Status</dt>
+                <dt className="text-xs text-muted-foreground">{tr("Status")}</dt>
                 <dd className="mt-0.5 font-medium">{data.subscription?.status ?? (data.trial ? "TRIAL" : "—")}</dd>
               </div>
             </dl>
@@ -266,9 +262,7 @@ export function BillingTab() {
                 {data.mode === "stripe" ? "Manage payment method & invoices" : "Billing contact"}
               </Button>
               {data.mode === "manual" && (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  This instance handles payments out-of-band (bank transfer / SEPA). Invoices and cancellations: billing@docurama.eu.
-                </p>
+                <p className="mt-2 text-xs text-muted-foreground">{tr("This instance handles payments out-of-band (bank transfer / SEPA). Invoices and cancellations: billing@docurama.eu.")}</p>
               )}
             </div>
           </CardContent>
@@ -276,37 +270,36 @@ export function BillingTab() {
 
         <Card>
           <CardContent className="p-6">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Usage this period</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tr("Usage this period")}</p>
             <div className="mt-4 space-y-5">
               <div>
                 <div className="flex items-baseline justify-between text-sm">
-                  <span className="font-medium">Envelopes</span>
+                  <span className="font-medium">{tr("Envelopes")}</span>
                   <span className="text-muted-foreground">
                     {data.allowance.used} / {data.allowance.total}
                     {data.allowance.carriedForward > 0 && (
-                      <span className="ml-1 text-xs">(+{data.allowance.carriedForward} rolled over)</span>
+                      <span className="ml-1 text-xs">(+{data.allowance.carriedForward}{" "}{tr("rolled over)")}</span>
                     )}
                   </span>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={allowancePct} aria-valuemin={0} aria-valuemax={100} aria-label="Envelope allowance used">
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={allowancePct} aria-valuemin={0} aria-valuemax={100} aria-label={tr("Envelope allowance used")}>
                   <div className={cn("h-full rounded-full", allowancePct >= 90 ? "bg-warning" : "bg-primary")} style={{ width: `${allowancePct}%` }} />
                 </div>
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {data.allowance.remaining} remaining · unused envelopes roll over on renewal (up to one monthly allowance)
-                </p>
+                  {data.allowance.remaining}{" "}{tr("remaining · unused envelopes roll over on renewal (up to one monthly allowance)")}</p>
               </div>
               <div>
                 <div className="flex items-baseline justify-between text-sm">
-                  <span className="font-medium">Seats</span>
+                  <span className="font-medium">{tr("Seats")}</span>
                   <span className="text-muted-foreground">
                     {data.seats.used} / {data.seats.seatLimit}
-                    {data.seats.pendingInvites > 0 && <span className="ml-1 text-xs">({data.seats.pendingInvites} invited)</span>}
+                    {data.seats.pendingInvites > 0 && <span className="ml-1 text-xs">({data.seats.pendingInvites}{" "}{tr("invited)")}</span>}
                   </span>
                 </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={seatsPct} aria-valuemin={0} aria-valuemax={100} aria-label="Seats used">
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={seatsPct} aria-valuemin={0} aria-valuemax={100} aria-label={tr("Seats used")}>
                   <div className={cn("h-full rounded-full", seatsPct >= 90 ? "bg-warning" : "bg-primary")} style={{ width: `${seatsPct}%` }} />
                 </div>
-                <p className="mt-1.5 text-xs text-muted-foreground">{data.seats.remaining} seats free — recipients never need a seat</p>
+                <p className="mt-1.5 text-xs text-muted-foreground">{data.seats.remaining}{" "}{tr("seats free — recipients never need a seat")}</p>
               </div>
             </div>
           </CardContent>
@@ -316,7 +309,7 @@ export function BillingTab() {
       {/* Plan / term picker */}
       <Card>
         <CardContent className="p-6">
-          <p className="text-sm font-semibold">Change plan</p>
+          <p className="text-sm font-semibold">{tr("Change plan")}</p>
           <p className="mt-1 text-sm text-muted-foreground">
             {data.mode === "stripe"
               ? "Checkout runs on Stripe — card, SEPA and Apple/Google Pay where available. Upgrades apply immediately; your allowance and rollover carry over."
@@ -324,10 +317,10 @@ export function BillingTab() {
           </p>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
-              <Label htmlFor="billing-plan">Plan</Label>
+              <Label htmlFor="billing-plan">{tr("Plan")}</Label>
               <Select value={planSelection} onValueChange={setPlanChoice}>
                 <SelectTrigger id="billing-plan" className="mt-1.5">
-                  <SelectValue placeholder="Choose a plan" />
+                  <SelectValue placeholder={tr("Choose a plan")} />
                 </SelectTrigger>
                 <SelectContent>
                   {PLAN_ORDER.map((code) => (
@@ -339,10 +332,10 @@ export function BillingTab() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="billing-term">Term</Label>
+              <Label htmlFor="billing-term">{tr("Term")}</Label>
               <Select value={termChoice} onValueChange={setTermChoice}>
                 <SelectTrigger id="billing-term" className="mt-1.5">
-                  <SelectValue placeholder="Choose a term" />
+                  <SelectValue placeholder={tr("Choose a term")} />
                 </SelectTrigger>
                 <SelectContent>
                   {TERMS.map((t) => (
@@ -360,35 +353,32 @@ export function BillingTab() {
               {checkout.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ArrowUpRight className="h-4 w-4" aria-hidden />}
               {data.mode === "stripe" ? "Continue to checkout" : "Request activation"}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              Enterprise rollouts (SSO, BYO certificates, self-hosting) go through sales — <a className="underline underline-offset-2" href="/enterprise">talk to us</a>.
+            <p className="text-xs text-muted-foreground">{tr("Enterprise rollouts (SSO, BYO certificates, self-hosting) go through sales —")}{" "}<a className="underline underline-offset-2" href="/enterprise">{tr("talk to us")}</a>.
             </p>
           </div>
 
           {!data.coupon && !(data.subscription && ["ACTIVE", "TRIALING", "PAST_DUE"].includes(data.subscription.status)) && (
             <div className="mt-5 border-t pt-4" data-testid="have-a-code">
-              <Label htmlFor="promo-code" className="flex items-center gap-1.5"><Gift className="h-4 w-4" aria-hidden /> Have a code?</Label>
+              <Label htmlFor="promo-code" className="flex items-center gap-1.5"><Gift className="h-4 w-4" aria-hidden />{" "}{tr("Have a code?")}</Label>
               <div className="mt-1.5 flex flex-wrap gap-2">
                 <Input id="promo-code" value={codeInput} maxLength={32} placeholder="e.g. LAUNCH2027" className="w-56 font-mono uppercase"
                   onChange={(e) => setCodeInput(e.target.value.toUpperCase())} />
                 <Button variant="outline" disabled={redeem.isPending || codeInput.trim().length < 4 || !planSelection}
                   onClick={() => redeem.mutate({ code: codeInput.trim(), planCode: planSelection })}>
-                  {redeem.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null} Apply to {planDef(planSelection || data.plan.code).name}
+                  {redeem.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}{" "}{tr("Apply to")}{" "}{planDef(planSelection || data.plan.code).name}
                 </Button>
               </div>
-              <p className="mt-1 text-xs text-muted-foreground">One code per workspace. It applies to the plan chosen above.</p>
+              <p className="mt-1 text-xs text-muted-foreground">{tr("One code per workspace. It applies to the plan chosen above.")}</p>
             </div>
           )}
 
           {manualResult && (
             <div className="mt-4 rounded-xl border border-primary/40 bg-primary-soft/40 p-4" role="status">
               <p className="flex items-center gap-2 text-sm font-semibold">
-                <MailWarning className="h-4 w-4 text-primary" aria-hidden />
-                Transfer {manualResult.amountEur} and quote this reference
-              </p>
+                <MailWarning className="h-4 w-4 text-primary" aria-hidden />{tr("Transfer")}{" "}{manualResult.amountEur}{" "}{tr("and quote this reference")}</p>
               <p className="mt-2 font-mono text-lg tracking-wide">{manualResult.reference}</p>
               <p className="mt-2 text-xs leading-relaxed text-muted-foreground">{manualResult.instructions}</p>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => setManualResult(null)}>Close</Button>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => setManualResult(null)}>{tr("Close")}</Button>
             </div>
           )}
         </CardContent>
@@ -398,21 +388,19 @@ export function BillingTab() {
       <Card>
         <CardContent className="p-6">
           <p className="flex items-center gap-2 text-sm font-semibold">
-            <History className="h-4 w-4 text-muted-foreground" aria-hidden />
-            Payment history
-          </p>
+            <History className="h-4 w-4 text-muted-foreground" aria-hidden />{tr("Payment history")}</p>
           {data.payments.length === 0 ? (
-            <p className="mt-3 text-sm text-muted-foreground">No payments yet — your history will appear here after your first checkout.</p>
+            <p className="mt-3 text-sm text-muted-foreground">{tr("No payments yet — your history will appear here after your first checkout.")}</p>
           ) : (
             <div className="relative docurama-scroll mt-3 overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs text-muted-foreground">
-                    <th scope="col" className="pb-2 pr-4 font-medium">Date</th>
-                    <th scope="col" className="pb-2 pr-4 font-medium">Description</th>
-                    <th scope="col" className="pb-2 pr-4 font-medium">Amount</th>
-                    <th scope="col" className="pb-2 pr-4 font-medium">Provider</th>
-                    <th scope="col" className="pb-2 font-medium">Status</th>
+                    <th scope="col" className="pb-2 pr-4 font-medium">{tr("Date")}</th>
+                    <th scope="col" className="pb-2 pr-4 font-medium">{tr("Description")}</th>
+                    <th scope="col" className="pb-2 pr-4 font-medium">{tr("Amount")}</th>
+                    <th scope="col" className="pb-2 pr-4 font-medium">{tr("Provider")}</th>
+                    <th scope="col" className="pb-2 font-medium">{tr("Status")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -443,9 +431,7 @@ export function BillingTab() {
             </div>
           )}
           <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Receipt className="h-3.5 w-3.5" aria-hidden />
-            Every payment is ledger-recorded; receipts are emailed and archived with your workspace audit trail.
-          </p>
+            <Receipt className="h-3.5 w-3.5" aria-hidden />{tr("Every payment is ledger-recorded; receipts are emailed and archived with your workspace audit trail.")}</p>
         </CardContent>
       </Card>
     </div>

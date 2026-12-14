@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+import { useI18n } from "@/lib/i18n";
 type IntegrationsData = {
   apiKeys: { id: string; tenantName: string; name: string; prefix: string; scope: string; status: string; createdBy: string; lastUsedAt: string | null; createdAt: string }[];
   webhooks: { id: string; tenantName: string; url: string; events: string; status: string; secretMasked: string; successRate: number; lastDeliveryAt: string | null; createdAt: string }[];
@@ -26,6 +27,7 @@ type IntegrationsData = {
 const EVENT_TYPES = ["envelope.created", "envelope.sent", "recipient.signed", "envelope.completed", "envelope.declined", "envelope.voided", "template.used"];
 
 export function AdminIntegrations() {
+  const { tr } = useI18n();
   const [tab, setTab] = useState("keys");
   const [keyDialog, setKeyDialog] = useState(false);
   const [keyName, setKeyName] = useState("");
@@ -77,7 +79,7 @@ export function AdminIntegrations() {
     onSuccess: (res) => {
       toast.success(res.message);
       if (res.rawSecret) {
-        toast.info(`Signing secret: ${res.rawSecret}`, { duration: 10000 });
+        toast.info(tr("Signing secret: {rawSecret}", { rawSecret: res.rawSecret }), { duration: 10000 });
       }
       setWebhookDialog(false);
       setWebhookUrl("");
@@ -93,25 +95,23 @@ export function AdminIntegrations() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="API & Webhooks"
-        description="Per-key credential lifecycle and webhook delivery operations. Revocation is per-key - never a destructive bulk rotation."
+        title={tr("API & Webhooks")}
+        description={tr("Per-key credential lifecycle and webhook delivery operations. Revocation is per-key - never a destructive bulk rotation.")}
         actions={
           <div className="flex items-center gap-2">
             <Button variant="outline" size="sm" className="h-11" onClick={() => setWebhookDialog(true)}>
-              <Webhook className="h-4 w-4" aria-hidden /> Register endpoint
-            </Button>
+              <Webhook className="h-4 w-4" aria-hidden />{" "}{tr("Register endpoint")}</Button>
             <Button size="sm" className="h-11" onClick={() => setKeyDialog(true)}>
-              <KeyRound className="h-4 w-4" aria-hidden /> New API key
-            </Button>
+              <KeyRound className="h-4 w-4" aria-hidden />{" "}{tr("New API key")}</Button>
           </div>
         }
       />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-11">
-          <TabsTrigger value="keys" className="min-h-9">API keys</TabsTrigger>
-          <TabsTrigger value="webhooks" className="min-h-9">Webhook endpoints</TabsTrigger>
-          <TabsTrigger value="deliveries" className="min-h-9">Delivery log</TabsTrigger>
+          <TabsTrigger value="keys" className="min-h-9">{tr("API keys")}</TabsTrigger>
+          <TabsTrigger value="webhooks" className="min-h-9">{tr("Webhook endpoints")}</TabsTrigger>
+          <TabsTrigger value="deliveries" className="min-h-9">{tr("Delivery log")}</TabsTrigger>
         </TabsList>
 
         {/* API keys */}
@@ -127,7 +127,7 @@ export function AdminIntegrations() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{k.name}</p>
                         <p className="truncate text-xs text-muted-foreground">
-                          {k.tenantName} · by {k.createdBy} · created {fmtRelative(k.createdAt)} · last used {fmtRelative(k.lastUsedAt)}
+                          {k.tenantName} · by {k.createdBy}{" "}{tr("· created")}{" "}{fmtRelative(k.createdAt)}{" "}{tr("· last used")}{" "}{fmtRelative(k.lastUsedAt)}
                         </p>
                         <div className="mt-1 flex flex-wrap items-center gap-2">
                           <CopyableCode value={k.prefix} max={16} />
@@ -139,13 +139,11 @@ export function AdminIntegrations() {
                         {k.status === "ACTIVE" && (
                           <ConfirmDialog
                             trigger={
-                              <Button variant="outline" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={`Revoke key ${k.prefix}`}>
-                                Revoke
-                              </Button>
+                              <Button variant="outline" size="sm" className="h-11 text-destructive hover:text-destructive" aria-label={tr("Revoke key {prefix}", { prefix: k.prefix })}>{tr("Revoke")}</Button>
                             }
-                            title={`Revoke ${k.prefix}?`}
-                            description="API requests signed with this key are rejected immediately. Other keys for this workspace are unaffected."
-                            confirmLabel="Revoke key"
+                            title={tr("Revoke {prefix}?", { prefix: k.prefix })}
+                            description={tr("API requests signed with this key are rejected immediately. Other keys for this workspace are unaffected.")}
+                            confirmLabel={tr("Revoke key")}
                             onConfirm={() => act.mutateAsync({ op: "revoke-key", id: k.id })}
                           />
                         )}
@@ -162,16 +160,15 @@ export function AdminIntegrations() {
         <TabsContent value="webhooks">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-3">
-              <CardTitle className="text-base">Configured Webhook Endpoints</CardTitle>
+              <CardTitle className="text-base">{tr("Configured Webhook Endpoints")}</CardTitle>
               <Button size="sm" className="h-9 gap-1.5" onClick={() => setWebhookDialog(true)}>
-                <Plus className="h-4 w-4" /> Register Endpoint
-              </Button>
+                <Plus className="h-4 w-4" />{" "}{tr("Register Endpoint")}</Button>
             </CardHeader>
             <CardContent className="p-0">
               {isLoading ? (
                 <div className="space-y-2 p-6" aria-busy>{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-20 animate-pulse rounded-lg bg-muted" />)}</div>
               ) : (data?.webhooks ?? []).length === 0 ? (
-                <p className="p-6 text-sm text-muted-foreground">No webhook endpoints registered.</p>
+                <p className="p-6 text-sm text-muted-foreground">{tr("No webhook endpoints registered.")}</p>
               ) : (
                 <ul className="divide-y">
                   {data!.webhooks.map((h) => (
@@ -183,7 +180,7 @@ export function AdminIntegrations() {
                             <span className="truncate">{h.url}</span>
                           </p>
                           <p className="mt-0.5 text-xs text-muted-foreground">
-                            {h.tenantName} · {h.successRate}% success · last delivery {fmtRelative(h.lastDeliveryAt)} · secret {h.secretMasked}
+                            {h.tenantName} · {h.successRate}{tr("% success · last delivery")}{" "}{fmtRelative(h.lastDeliveryAt)}{" "}{tr("· secret")}{" "}{h.secretMasked}
                           </p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             {h.events.split("|").map((ev) => (
@@ -197,28 +194,25 @@ export function AdminIntegrations() {
                             size="sm" variant="outline" className="h-11"
                             onClick={() => act.mutate({ op: "test-webhook", id: h.id })}
                             disabled={act.isPending}
-                            aria-label={`Send test event to ${h.url}`}
+                            aria-label={tr("Send test event to {url}", { url: h.url })}
                           >
-                            <Send className="h-4 w-4" aria-hidden /> Test
-                          </Button>
+                            <Send className="h-4 w-4" aria-hidden />{" "}{tr("Test")}</Button>
                           {h.status === "ACTIVE" ? (
                             <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "pause-webhook", id: h.id })}>
-                              <Pause className="h-4 w-4" aria-hidden /> Pause
-                            </Button>
+                              <Pause className="h-4 w-4" aria-hidden />{" "}{tr("Pause")}</Button>
                           ) : h.status !== "DELETED" ? (
                             <Button size="sm" variant="outline" className="h-11" onClick={() => act.mutate({ op: "resume-webhook", id: h.id })}>
-                              <Play className="h-4 w-4" aria-hidden /> Resume
-                            </Button>
+                              <Play className="h-4 w-4" aria-hidden />{" "}{tr("Resume")}</Button>
                           ) : null}
                           <ConfirmDialog
                             trigger={
-                              <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label={`Delete webhook ${h.url}`} title="Delete endpoint">
+                              <Button variant="ghost" size="icon" className="h-11 w-11 text-destructive" aria-label={tr("Delete webhook {url}", { url: h.url })} title={tr("Delete endpoint")}>
                                 <Trash2 className="h-4 w-4" aria-hidden />
                               </Button>
                             }
-                            title="Delete this endpoint?"
-                            description={`${h.url} stops receiving events immediately. Delivery history is retained for audit purposes.`}
-                            confirmLabel="Delete endpoint"
+                            title={tr("Delete this endpoint?")}
+                            description={tr("{url} stops receiving events immediately. Delivery history is retained for audit purposes.", { url: h.url })}
+                            confirmLabel={tr("Delete endpoint")}
                             onConfirm={() => act.mutateAsync({ op: "delete-webhook", id: h.id })}
                           />
                         </div>
@@ -239,14 +233,14 @@ export function AdminIntegrations() {
                 <div className="space-y-2 p-6" aria-busy>{Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-12 animate-pulse rounded-lg bg-muted" />)}</div>
               ) : (
                 <div className="relative docurama-scroll overflow-x-auto">
-                  <table className="w-full text-sm" aria-label="Webhook delivery log">
+                  <table className="w-full text-sm" aria-label={tr("Webhook delivery log")}>
                     <thead>
                       <tr className="border-b bg-muted/50 text-left">
-                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">When</th>
-                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Event</th>
-                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Endpoint</th>
-                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Result</th>
-                        <th scope="col" className="px-4 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">Latency</th>
+                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("When")}</th>
+                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Event")}</th>
+                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Endpoint")}</th>
+                        <th scope="col" className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Result")}</th>
+                        <th scope="col" className="px-4 py-2.5 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{tr("Latency")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -276,31 +270,29 @@ export function AdminIntegrations() {
       <Dialog open={keyDialog} onOpenChange={setKeyDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create platform API key</DialogTitle>
-            <DialogDescription>
-              Scope the key to the minimum needed. The full secret is shown once at creation.
-            </DialogDescription>
+            <DialogTitle>{tr("Create platform API key")}</DialogTitle>
+            <DialogDescription>{tr("Scope the key to the minimum needed. The full secret is shown once at creation.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="key-name">Key name</Label>
-              <Input id="key-name" value={keyName} onChange={(e) => setKeyName(e.target.value)} placeholder="e.g. Internal ops tooling" />
+              <Label htmlFor="key-name">{tr("Key name")}</Label>
+              <Input id="key-name" value={keyName} onChange={(e) => setKeyName(e.target.value)} placeholder={tr("e.g. Internal ops tooling")} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="key-scope">Scope</Label>
+              <Label htmlFor="key-scope">{tr("Scope")}</Label>
               <Select value={keyScope} onValueChange={setKeyScope}>
                 <SelectTrigger id="key-scope" className="h-11"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="READONLY">Read-only - list and verify</SelectItem>
-                  <SelectItem value="ENVELOPES">Envelopes - create and manage</SelectItem>
-                  <SelectItem value="TEMPLATES">Templates - manage templates</SelectItem>
-                  <SelectItem value="FULL">Full access - everything</SelectItem>
+                  <SelectItem value="READONLY">{tr("Read-only - list and verify")}</SelectItem>
+                  <SelectItem value="ENVELOPES">{tr("Envelopes - create and manage")}</SelectItem>
+                  <SelectItem value="TEMPLATES">{tr("Templates - manage templates")}</SelectItem>
+                  <SelectItem value="FULL">{tr("Full access - everything")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setKeyDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setKeyDialog(false)}>{tr("Cancel")}</Button>
             <Button onClick={() => createKey.mutate()} disabled={!keyName.trim() || createKey.isPending}>
               {createKey.isPending ? "Creating…" : "Create key"}
             </Button>
@@ -312,14 +304,12 @@ export function AdminIntegrations() {
       <Dialog open={webhookDialog} onOpenChange={setWebhookDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Register Webhook Endpoint</DialogTitle>
-            <DialogDescription>
-              Receive real-time HTTPS HMAC-signed event notifications for signing activities and workflow events.
-            </DialogDescription>
+            <DialogTitle>{tr("Register Webhook Endpoint")}</DialogTitle>
+            <DialogDescription>{tr("Receive real-time HTTPS HMAC-signed event notifications for signing activities and workflow events.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="space-y-1.5">
-              <Label htmlFor="hook-tenant">Target Workspace</Label>
+              <Label htmlFor="hook-tenant">{tr("Target Workspace")}</Label>
               <select
                 id="hook-tenant"
                 value={webhookTenantId || (tenants[0]?.id ?? "")}
@@ -332,7 +322,7 @@ export function AdminIntegrations() {
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hook-url">Payload HTTPS URL</Label>
+              <Label htmlFor="hook-url">{tr("Payload HTTPS URL")}</Label>
               <Input
                 id="hook-url"
                 placeholder="https://api.yourcompany.com/webhooks/docurama"
@@ -342,21 +332,21 @@ export function AdminIntegrations() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hook-events">Events to Subscribe</Label>
+              <Label htmlFor="hook-events">{tr("Events to Subscribe")}</Label>
               <Input
                 id="hook-events"
-                placeholder="* or envelope.completed|recipient.signed"
+                placeholder={tr("* or envelope.completed|recipient.signed")}
                 value={webhookEvents}
                 onChange={(e) => setWebhookEvents(e.target.value)}
                 className="h-11 font-mono text-xs"
               />
               <p className="text-xs text-muted-foreground">
-                Use <code className="text-foreground font-mono">*</code> for all events, or pipe-separate types like <code className="text-foreground font-mono">envelope.completed|recipient.signed</code>.
+                Use <code className="text-foreground font-mono">*</code>{" "}{tr("for all events, or pipe-separate types like")}{" "}<code className="text-foreground font-mono">envelope.completed|recipient.signed</code>.
               </p>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setWebhookDialog(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setWebhookDialog(false)}>{tr("Cancel")}</Button>
             <Button
               disabled={createWebhook.isPending || !webhookUrl.trim() || !webhookUrl.startsWith("https://")}
               onClick={() => createWebhook.mutate()}

@@ -22,6 +22,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 
+import { useI18n } from "@/lib/i18n";
 type Template = {
   id: string; name: string; description: string | null; category: string;
   folder: string; pages: number; usageCount: number; lastUsedAt: string | null; publicSlug: string;
@@ -31,6 +32,7 @@ type Template = {
 const CATEGORIES = ["Legal", "HR", "Sales", "Operations", "Compliance", "General"];
 
 export function UserTemplates() {
+  const { tr } = useI18n();
   const [search, setSearch] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState({ name: "", description: "", category: "General", pages: 3 });
@@ -59,20 +61,18 @@ export function UserTemplates() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Templates"
-        description="Reusable documents with pre-configured fields. Only your workspace's real templates are shown - never sample data."
+        title={tr("Templates")}
+        description={tr("Reusable documents with pre-configured fields. Only your workspace's real templates are shown - never sample data.")}
         actions={
           <Button className="h-11" onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" aria-hidden /> New template
-          </Button>
+            <Plus className="h-4 w-4" aria-hidden />{" "}{tr("New template")}</Button>
         }
       />
 
       {/* Folder summary */}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" className="h-11" onClick={() => setSearch("")}>
-          <FolderOpen className="h-4 w-4" aria-hidden /> All templates
-          <span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums">{rows.length}</span>
+          <FolderOpen className="h-4 w-4" aria-hidden />{" "}{tr("All templates")}<span className="ml-1.5 rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums">{rows.length}</span>
         </Button>
         {(data?.folders ?? []).map((f) => (
           <Button key={f.name} variant="ghost" size="sm" className="h-11" onClick={() => setSearch(f.name)}>
@@ -99,8 +99,7 @@ export function UserTemplates() {
                 : "Upload a PDF to create your first reusable template. Fields can be placed automatically or manually."}
               action={
                 <Button className="h-11" onClick={() => setCreateOpen(true)}>
-                  <FileUp className="h-4 w-4" aria-hidden /> Create template
-                </Button>
+                  <FileUp className="h-4 w-4" aria-hidden />{" "}{tr("Create template")}</Button>
               }
             />
           </CardContent>
@@ -121,8 +120,7 @@ export function UserTemplates() {
                   <div className="flex items-center gap-1.5 flex-wrap justify-end">
                     {t.isBuiltIn && (
                       <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 border border-primary/20 px-2 py-0.5 text-xs font-semibold text-primary">
-                        <Scale className="h-3 w-3" /> Droit Français
-                      </span>
+                        <Scale className="h-3 w-3" />{" "}{tr("French law")}</span>
                     )}
                     <span className="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{t.category}</span>
                   </div>
@@ -131,22 +129,20 @@ export function UserTemplates() {
                   <p className="truncate font-medium">{t.name}</p>
                   <p className="mt-0.5 line-clamp-2 min-h-[2rem] text-xs text-muted-foreground">{t.description ?? "No description"}</p>
                   {t.sourceNotes && (
-                    <p className="mt-1 text-[11px] font-mono text-muted-foreground/80 truncate">
-                      Statut: {t.sourceNotes}
+                    <p className="mt-1 text-[11px] font-mono text-muted-foreground/80 truncate">{tr("Status:")}{" "}{t.sourceNotes}
                     </p>
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {t.pages} pages · used {t.usageCount}× · last {fmtRelative(t.lastUsedAt)}
+                  {t.pages}{" "}{tr("pages · used")}{" "}{t.usageCount}{tr("× · last")}{" "}{fmtRelative(t.lastUsedAt)}
                 </p>
                 <div className="flex items-center gap-2">
                   <Button size="sm" className="h-11 flex-1" onClick={() => act.mutate({ op: "use", id: t.id })}>
-                    <PenLine className="h-4 w-4" aria-hidden /> Use template
-                  </Button>
+                    <PenLine className="h-4 w-4" aria-hidden />{" "}{tr("Use template")}</Button>
                   {!t.isBuiltIn && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="outline" size="icon" className="h-11 w-11" aria-label={`More actions for ${t.name}`}>
+                        <Button variant="outline" size="icon" className="h-11 w-11" aria-label={tr("More actions for {name}", { name: t.name })}>
                           ⋯
                         </Button>
                       </DropdownMenuTrigger>
@@ -155,8 +151,7 @@ export function UserTemplates() {
                           variant="destructive"
                           onClick={() => act.mutate({ op: "delete", id: t.id })}
                         >
-                          <Trash2 className="h-4 w-4" aria-hidden /> Delete template
-                        </DropdownMenuItem>
+                          <Trash2 className="h-4 w-4" aria-hidden />{" "}{tr("Delete template")}</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   )}
@@ -171,23 +166,21 @@ export function UserTemplates() {
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Create a template</DialogTitle>
-            <DialogDescription>
-              Templates keep signature fields consistent. In production this wizard accepts a PDF upload; here you register the template metadata.
-            </DialogDescription>
+            <DialogTitle>{tr("Create a template")}</DialogTitle>
+            <DialogDescription>{tr("Templates keep signature fields consistent. In production this wizard accepts a PDF upload; here you register the template metadata.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="tpl-name">Template name</Label>
-              <Input id="tpl-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Consulting Agreement 2026" className="h-11" />
+              <Label htmlFor="tpl-name">{tr("Template name")}</Label>
+              <Input id="tpl-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={tr("e.g. Consulting Agreement 2026")} className="h-11" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="tpl-desc">Description</Label>
-              <Textarea id="tpl-desc" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What this template is used for" />
+              <Label htmlFor="tpl-desc">{tr("Description")}</Label>
+              <Textarea id="tpl-desc" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder={tr("What this template is used for")} />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="tpl-cat">Category</Label>
+                <Label htmlFor="tpl-cat">{tr("Category")}</Label>
                 <Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}>
                   <SelectTrigger id="tpl-cat" className="h-11"><SelectValue /></SelectTrigger>
                   <SelectContent>
@@ -196,13 +189,13 @@ export function UserTemplates() {
                 </Select>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="tpl-pages">Pages</Label>
+                <Label htmlFor="tpl-pages">{tr("Pages")}</Label>
                 <Input id="tpl-pages" type="number" min={1} max={200} value={form.pages} onChange={(e) => setForm({ ...form, pages: Number(e.target.value) })} className="h-11" />
               </div>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>{tr("Cancel")}</Button>
             <Button onClick={() => act.mutate({ op: "create", data: form })} disabled={!form.name.trim() || act.isPending}>
               {act.isPending && act.variables?.op === "create" ? "Creating…" : "Create template"}
             </Button>

@@ -71,7 +71,7 @@ describe("workspace and signer surfaces", () => {
       await signIn(page);
       await clickByName(page, /Templates/);
       await seeText(page, /Use template/);
-      await seeText(page, /Droit Français/);
+      await seeText(page, /French law/);
     }));
 
   /* ── settings-billing.yaml ─────────────────────────────────────────────── */

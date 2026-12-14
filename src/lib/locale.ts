@@ -47,6 +47,13 @@ export function translate(locale: Locale, text: string, vars?: Vars): string {
   return fill(locale === "fr" ? FR[text] ?? text : text, vars);
 }
 
+/**
+ * Marks text kept in data (feature lists, FAQ, plan catalogue) for
+ * translation: it is translated where it is shown, with tr(item.title).
+ * The catalogue check (e2e/i18n.test.ts) sees msg("…") like tr("…").
+ */
+export const msg = (text: string) => text;
+
 /** A translator bound to a language: trFor("fr")("Signed"). */
 export const trFor = (locale: Locale) => (text: string, vars?: Vars) => translate(locale, text, vars);
 
