@@ -1,30 +1,49 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BLOG_PAGE_SIZE, blogTagCloud, formatDate, listBlogPosts, postsForBlogTag, getBlogTopic } from "@/lib/blog";
+import { BLOG_PAGE_SIZE, BLOG_SEARCH_MAX, blogTagCloud, formatDate, listBlogPosts, postsForBlogTag, getBlogTopic, searchBlogPosts } from "@/lib/blog";
 import { safeJsonLd, SITE_URL } from "@/lib/seo";
 import { BlogLayout } from "./blog-layout";
-export function blogListPath(page: number, tag?: string): string {
+export function blogListPath(page: number, tag?: string, q?: string): string {
+  if (q !== undefined) {
+    const params = new URLSearchParams({ q });
+    if (page > 1) params.set("page", String(page));
+    return `/blog/search?${params}`;
+  }
   const base = tag ? `/blog/topics/${tag}` : "/blog";
   return page === 1 ? base : `${base}/page/${page}`;
 }
-export function BlogList({ page = 1, tag }: { page?: number; tag?: string }) {
-  const all = tag ? postsForBlogTag(tag) : listBlogPosts();
+/** A plain GET form: search works without JavaScript and results have a shareable URL. */
+export function BlogSearchForm({ q = "" }: { q?: string }) {
+  return <form role="search" action="/blog/search" method="get" className="mt-8 flex max-w-2xl gap-2">
+    <label htmlFor="blog-q" className="sr-only">Search the knowledge library</label>
+    <input id="blog-q" name="q" type="search" defaultValue={q} maxLength={BLOG_SEARCH_MAX} data-testid="blog-search"
+      placeholder="Search 100,000 guides, e.g. consent withdrawal, scanned contract, eIDAS"
+      className="h-11 min-w-0 flex-1 rounded-lg border bg-background px-4 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+    <button type="submit" className="h-11 rounded-lg bg-primary px-5 text-sm font-medium text-primary-foreground">Search</button>
+  </form>;
+}
+export function BlogList({ page = 1, tag, q }: { page?: number; tag?: string; q?: string }) {
+  const searching = q !== undefined;
+  const all = searching ? searchBlogPosts(q) : tag ? postsForBlogTag(tag) : listBlogPosts();
   const totalPages = Math.max(1, Math.ceil(all.length / BLOG_PAGE_SIZE));
-  if (!Number.isSafeInteger(page) || page < 1 || page > totalPages || (tag && !all.length)) notFound();
+  if (!Number.isSafeInteger(page) || page < 1 || (!searching && page > totalPages) || (tag && !all.length)) notFound();
   const posts = all.slice((page-1)*BLOG_PAGE_SIZE, page*BLOG_PAGE_SIZE);
-  const path = blogListPath(page, tag);
-  const heading = tag ? `${getBlogTopic(tag).title}: workflow guides` : "Document signing, explained.";
+  const path = blogListPath(page, tag, q);
+  const heading = searching ? (q.trim() ? `Results for “${q.trim().slice(0, BLOG_SEARCH_MAX)}”` : "Search the knowledge library")
+    : tag ? `${getBlogTopic(tag).title}: workflow guides` : "Document signing, explained.";
   return <BlogLayout>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html:safeJsonLd({
+    {!searching && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html:safeJsonLd({
       "@context":"https://schema.org", "@type":"CollectionPage", name:heading, url:SITE_URL+path,
       mainEntity:{"@type":"ItemList", itemListElement:posts.map((p,i) => ({"@type":"ListItem",position:(page-1)*BLOG_PAGE_SIZE+i+1,name:p.title,url:`${SITE_URL}/blog/${p.slug}`}))},
-    }) }} />
-    <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground"><Link href="/">Home</Link> / <Link href="/blog">Knowledge</Link>{tag ? ` / ${tag.replace(/-/g," ")}` : ""}</nav>
+    }) }} />}
+    <nav aria-label="Breadcrumb" className="text-sm text-muted-foreground"><Link href="/">Home</Link> / <Link href="/blog">Knowledge</Link>{tag ? ` / ${tag.replace(/-/g," ")}` : searching ? " / Search" : ""}</nav>
     <div className="mt-6 max-w-3xl"><p className="text-xs font-semibold uppercase tracking-widest text-primary">Docurama Knowledge</p>
       <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-5xl">{heading}</h1>
-      <p className="mt-5 text-base leading-7 text-muted-foreground">{tag ? getBlogTopic(tag).description : "Practical guides to preparing documents, collecting signatures, understanding evidence and running reliable workflows. Start with the question you need to answer."}</p>
-      <p className="mt-4 text-sm text-muted-foreground">{all.length} articles{totalPages > 1 ? ` / Page ${page} of ${totalPages}` : ""}</p>
+      <p className="mt-5 text-base leading-7 text-muted-foreground">{searching ? "Every guide whose title, summary or topics contain all of your words. Titles that match come first." : tag ? getBlogTopic(tag).description : "Practical guides to preparing documents, collecting signatures, understanding evidence and running reliable workflows. Start with the question you need to answer."}</p>
+      <p className="mt-4 text-sm text-muted-foreground" data-testid="blog-count">{all.length.toLocaleString("en")} {all.length === 1 ? "article" : "articles"}{totalPages > 1 ? ` / Page ${page} of ${totalPages}` : ""}</p>
     </div>
+    <BlogSearchForm q={q} />
+    {searching && q.trim() && !all.length && <p className="mt-8 rounded-2xl border p-6 text-sm leading-7">No guide matches every word. Try fewer or more general words, or <Link className="underline" href="/blog/topics">browse every topic</Link>.</p>}
     <nav aria-label="Knowledge topics" className="mt-8 flex flex-wrap gap-2">
       <Link href="/blog" className="rounded-full border px-3 py-2 text-sm">All topics</Link>
       {blogTagCloud().slice(0, 12).map(({tag:t,count}) => <Link key={t} href={`/blog/topics/${t}`} aria-current={tag===t ? "page" : undefined} className="rounded-full border px-3 py-2 text-sm hover:border-primary">{getBlogTopic(t).title} <span className="text-muted-foreground">({count})</span></Link>)}

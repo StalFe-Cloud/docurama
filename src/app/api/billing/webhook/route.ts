@@ -7,6 +7,7 @@ import {
   retireSupersededStripeSubscriptions, recordSubscriptionUpdate, recordRefund, recordDispute, isDocuramaCustomer,
 } from "@/lib/payments";
 import { isDocuramaMetadata } from "@/lib/stripe-catalog";
+import { applyInvoiceToWallet } from "@/lib/referrals";
 
 export const dynamic = "force-dynamic";
 
@@ -143,9 +144,11 @@ async function handleEvent(stripe: Stripe, event: Stripe.Event): Promise<boolean
 
     case "invoice.paid": {
       const invoice = event.data.object as Stripe.Invoice;
+      // Wallet credit (src/lib/referrals.ts) used by any of our invoices, first or renewal.
+      const usedCredit = await applyInvoiceToWallet(invoice);
       // Checkout owns the initial paid term. One-off invoices, prorations and
       // subscription creation must not add another whole term.
-      if (invoice.billing_reason !== "subscription_cycle") return false;
+      if (invoice.billing_reason !== "subscription_cycle") return usedCredit > 0;
       const subRef = invoiceSubscriptionRef(invoice);
       if (!subRef) return false;
       const sub = await db.subscription.findFirst({ where: { provider: "stripe", providerRef: subRef } });

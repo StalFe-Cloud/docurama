@@ -133,6 +133,7 @@ export async function getSettingsSection(
           name: tenant!.name, slug: tenant!.slug, planCode: tenant!.planCode,
           billingEmail: tenant!.billingEmail, createdAt: tenant!.createdAt.toISOString(),
           storageUsedMb: tenant!.storageUsedMb, locale: tenant!.locale,
+          accountType: tenant!.accountType, industry: tenant!.industry, companySize: tenant!.companySize,
         },
         orgs: me.orgs,
         activeTenantId: me.tenantId,
@@ -483,10 +484,34 @@ export async function postSettingsOp(
     const name = String(data.name ?? "").trim();
     const billingEmail = String(data.billingEmail ?? "").trim();
     if (!name) return jsonError("Organisation name is required");
+    if (name.length > 80) return jsonError("Organisation name must be 80 characters or fewer");
+    if (billingEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(billingEmail)) return jsonError("Enter a valid billing email address");
     // The default language of documents sent from this workspace (src/lib/locale.ts).
     const locale = data.locale === "fr" || data.locale === "en" ? data.locale : undefined;
-    await db.tenant.update({ where: { id: tenantId }, data: { name, billingEmail: billingEmail || null, ...(locale ? { locale } : {}) } });
-    return jsonOk({ ok: true, message: "Organisation updated" });
+    // Organisation or individual: how the workspace presents itself to signers.
+    const accountType = data.accountType === "INDIVIDUAL" || data.accountType === "ORGANIZATION" ? data.accountType : undefined;
+    // Industry and size describe a company; an individual account carries neither.
+    const profile = accountType === "INDIVIDUAL" ? { industry: null, companySize: null }
+      : {
+          ...(data.industry !== undefined ? { industry: String(data.industry ?? "").trim().slice(0, 60) || null } : {}),
+          ...(data.companySize !== undefined ? { companySize: String(data.companySize ?? "").trim().slice(0, 20) || null } : {}),
+        };
+    const before = await db.tenant.findUnique({ where: { id: tenantId }, select: { name: true, accountType: true } });
+    await db.tenant.update({
+      where: { id: tenantId },
+      data: { name, billingEmail: billingEmail || null, ...(locale ? { locale } : {}), ...(accountType ? { accountType } : {}), ...profile },
+    });
+    const changes = [
+      before && before.name !== name ? `name "${before.name}" -> "${name}"` : null,
+      before && accountType && before.accountType !== accountType ? `type ${before.accountType} -> ${accountType}` : null,
+    ].filter(Boolean);
+    if (changes.length) {
+      await audit({
+        actor, actorRole: me.role, action: "org.profile.updated", resource: `tenant:${me.tenantSlug ?? tenantId}`,
+        tenantId, tenantName: name, detail: `Workspace profile: ${changes.join("; ")}`,
+      });
+    }
+    return jsonOk({ ok: true, message: accountType === "INDIVIDUAL" ? "Account updated" : "Organisation updated" });
   }
 
   if (op === "org.switch") {

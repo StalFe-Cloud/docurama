@@ -434,7 +434,89 @@ export function BillingTab() {
             <Receipt className="h-3.5 w-3.5" aria-hidden />{tr("Every payment is ledger-recorded; receipts are emailed and archived with your workspace audit trail.")}</p>
         </CardContent>
       </Card>
+
+      <ReferralCard />
     </div>
+  );
+}
+
+type ReferralData = {
+  code: string; link: string; invited: number; rewarded: number; earnedCents: number; balanceCents: number; stripe: boolean;
+  terms: { rewardCents: number; welcomeCents: number; holdDays: number };
+  entries: { id: string; at: string; kind: string; amountCents: number; note: string }[];
+};
+
+/** Refer and earn: the workspace's link, what it earned, and the wallet that pays the next invoice. */
+function ReferralCard() {
+  const { tr } = useI18n();
+  const q = useQuery({ queryKey: ["billing", "referrals"], queryFn: () => apiGet<ReferralData>("/api/billing/referrals") });
+  if (q.error) return <ErrorState message={(q.error as Error).message} onRetry={() => q.refetch()} />;
+  if (!q.data) return <div className="h-48 animate-pulse rounded-xl bg-muted" aria-busy />;
+  const d = q.data;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(d.link); toast.success(tr("Referral link copied")); }
+    catch { toast.error(tr("Copy failed: select the link and copy it")); }
+  };
+  return (
+    <Card data-testid="referral-card">
+      <CardContent className="space-y-5 p-6">
+        <div className="flex items-start gap-3">
+          <Gift className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
+          <div>
+            <h3 className="font-semibold">{tr("Refer and earn")}</h3>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {tr("Share your link. When a workspace you invite pays for a plan, you get {reward} of credit and they get {welcome}. Credit is released {days} days after their first payment and comes off your next invoice automatically.",
+                { reward: eur(d.terms.rewardCents), welcome: eur(d.terms.welcomeCents), days: String(d.terms.holdDays) })}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Label htmlFor="referral-link" className="sr-only">{tr("Your referral link")}</Label>
+          <Input id="referral-link" readOnly value={d.link} className="h-11 font-mono text-xs" data-testid="referral-link"
+            onFocus={(e) => e.currentTarget.select()} />
+          <Button className="h-11 shrink-0" onClick={copy}>{tr("Copy link")}</Button>
+        </div>
+        <dl className="grid gap-3 sm:grid-cols-4">
+          {[
+            { k: tr("Wallet balance"), v: eur(d.balanceCents), testid: "wallet-balance" },
+            { k: tr("Workspaces invited"), v: String(d.invited) },
+            { k: tr("Rewards earned"), v: String(d.rewarded) },
+            { k: tr("Total earned"), v: eur(d.earnedCents) },
+          ].map((s) => (
+            <div key={s.k} className="rounded-lg border p-3">
+              <dt className="text-xs text-muted-foreground">{s.k}</dt>
+              <dd className="mt-1 text-lg font-semibold tabular-nums" data-testid={s.testid}>{s.v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="text-xs text-muted-foreground">{d.stripe
+          ? tr("Your balance is deducted from your next invoice before your card or bank account is charged.")
+          : tr("Your balance is deducted from your next invoice.")}</p>
+        {d.entries.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <caption className="sr-only">{tr("Wallet history")}</caption>
+              <thead><tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="py-2 pr-4 font-medium">{tr("Date")}</th>
+                <th className="py-2 pr-4 font-medium">{tr("Description")}</th>
+                <th className="py-2 text-right font-medium">{tr("Amount")}</th>
+              </tr></thead>
+              <tbody>
+                {d.entries.map((e) => (
+                  <tr key={e.id} className="border-b last:border-0">
+                    <td className="py-2 pr-4 whitespace-nowrap text-muted-foreground">{new Date(e.at).toLocaleDateString()}</td>
+                    <td className="py-2 pr-4">{e.note}</td>
+                    <td className={cn("py-2 text-right tabular-nums", e.amountCents > 0 ? "text-success" : "text-muted-foreground")}>
+                      {e.amountCents > 0 ? "+" : ""}{eur(e.amountCents)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
 

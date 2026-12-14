@@ -215,6 +215,12 @@ model Tenant {
   planCode        String    @default("STARTER") // STARTER | BUSINESS | ENTERPRISE
   status          String    @default("TRIAL") // ACTIVE | TRIAL | SUSPENDED
   locale          String    @default("en") // en | fr: the default language of documents sent from this workspace
+  accountType     String    @default("ORGANIZATION") // ORGANIZATION | INDIVIDUAL: how the workspace presents itself to signers
+
+  // Referrals (src/lib/referrals.ts): this workspace's shareable code, and who invited it.
+  referralCode       String?   @unique
+  referredByTenantId String?
+  referredAt         DateTime?
   suspendedReason String?
   billingEmail    String?
   storageUsedMb   Int       @default(0)
@@ -243,6 +249,7 @@ model Tenant {
   legalHolds   LegalHold[]
   routingPresets RoutingPreset[]
   promoRedemption PromoRedemption?
+  walletEntries WalletEntry[]
   certificates  SigningCertificate[]
   tsaConfig     TsaConfig?
   esignPrefs    EsignPreferences?
@@ -1426,4 +1433,26 @@ model RoutingPreset {
 
   @@unique([tenantId, name])
   @@index([tenantId])
+}
+
+// The billing wallet (src/lib/referrals.ts): credits earned (referral rewards,
+// welcome credit, adjustments) and spent (applied to an invoice). The balance
+// is the sum. A credit is copied to the Stripe customer balance, which takes
+// it off the next invoice; the invoice's use of it comes back as a debit.
+model WalletEntry {
+  id          String    @id @default(cuid())
+  tenantId    String
+  amountCents Int // + credit, - used
+  currency    String    @default("EUR")
+  kind        String // REFERRAL_REWARD | REFERRAL_WELCOME | ADJUSTMENT | APPLIED
+  note        String
+  ref         String?   @unique // idempotency: referral:<tenantId>:referrer, invoice:<id>, ...
+  stripeTxnId String? // the Stripe customer balance transaction a credit became
+  syncedAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+  @@index([stripeTxnId])
 }

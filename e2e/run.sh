@@ -146,6 +146,8 @@ bun test e2e/notifications.test.ts || { echo "!! envelope email and reminder tes
 bun test e2e/lifecycle.test.ts || { echo "!! data lifecycle and completion delivery tests failed"; exit 1; }
 bun test e2e/routing.test.ts || { echo "!! signing order tests failed"; exit 1; }
 bun test e2e/customer-invite.test.ts || { echo "!! customer invitation tests failed"; exit 1; }
+# Own process: it mocks the session cookie and sets REFERRAL_* env.
+bun test e2e/workspace-growth.test.ts || { echo "!! workspace profile, self-signing, library search and referral tests failed"; exit 1; }
 bun test e2e/french.test.ts e2e/i18n.test.ts || { echo "!! French language tests failed"; exit 1; }
 # Own invocation: it mocks db and nodemailer module-wide.
 bun test e2e/mail-identity.test.ts || { echo "!! purpose mailbox and Message-ID tests failed"; exit 1; }

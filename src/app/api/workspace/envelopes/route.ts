@@ -23,6 +23,14 @@ import { RouteError, describeRoute, dueNow, parseStepRules } from "@/lib/routing
 import { asLocale, isLocale } from "@/lib/locale";
 import { SwapError, announceTurn, parseRecipientRole, parseStepRulesInput, planRecipients, resolveRoutingMode, swapRecipient, type RecipientDraft } from "@/lib/route-send";
 
+/**
+ * A self-signer verifies on the signing page like any signer who needs a code,
+ * which offers "continue with my account": evidence then records an
+ * authenticated account session (src/lib/signer-auth.ts), not a link that was
+ * never emailed. A one-time code by email stays available as the fallback.
+ */
+const SELF_SIGN_VERIFICATION = "EMAIL_OTP";
+
 /** "2026-12-24" or an ISO date-time from the send dialog's "Sign by" field. */
 function parseSignBy(value: unknown): Date | null | "invalid" {
   if (value === undefined || value === null || value === "") return null;
@@ -69,6 +77,15 @@ export async function POST(req: NextRequest) {
     if (body.op === "send") {
       const title = String(data.title ?? "").trim();
       if (!title || title.length > 500) return jsonError("Document title is required (maximum 500 characters)");
+      // Self-signing: the signed-in user is the only signer, nobody is emailed,
+      // and they sign straight away in this browser. Whatever recipients the
+      // client sent are replaced, so the signer is always this account.
+      const selfSign = data.selfSign === true;
+      if (selfSign) {
+        data.recipients = [{ name: actor.trim() || me.email, email: me.email, role: "SIGNER", verification: SELF_SIGN_VERIFICATION }];
+        data.routing = "PARALLEL";
+        data.stepRules = undefined;
+      }
       if (!Array.isArray(data.recipients) || data.recipients.length === 0 || data.recipients.length > 500) {
         return jsonError("Provide between 1 and 500 recipients per request");
       }
@@ -146,9 +163,20 @@ export async function POST(req: NextRequest) {
         })) });
         // Invited now: the first step's people and every copy recipient; later steps when their turn comes.
         const now1 = planned.recipients.filter((item) => item.status === "PENDING");
+        const firstActors = now1.filter((item) => item.role !== "CC");
+        if (selfSign) {
+          await tx.envelopeEvent.createMany({ data: [
+            { envelopeId: created.id, actor, action: "CREATED", at: now, detail: "Document prepared in Builder" },
+            { envelopeId: created.id, actor, action: "SENT", at: now,
+              detail: `Self-signing: ${me.email} is the only signer and signs in their own session; no invitation was emailed` },
+          ] });
+          await queueEnvelopeEvent(tx, tenantId, "envelope.sent", {
+            code, title, status: "SENT", recipientCount: 1, recipients, selfSign: true,
+          });
+          return { ...created, signToken: now1[0]?.accessToken ?? null };
+        }
         await queueInvitations(tx, { tenantId, publicCode: code, title, message: created.message, createdBy: me, signingDeadline, locale },
           now1, { origin, createdAt: now });
-        const firstActors = now1.filter((item) => item.role !== "CC");
         await announceTurn(tx, tenantId, { publicCode: code, title }, firstActors[0]?.step ?? 1, firstActors);
         const route = describeRoute(routing, planned.recipients.map((item, index) => ({ id: String(index), role: item.role, step: item.step, status: item.status, order: index + 1, name: item.name })), planned.rules);
         await tx.envelopeEvent.createMany({ data: [
@@ -160,9 +188,13 @@ export async function POST(req: NextRequest) {
         await queueEnvelopeEvent(tx, tenantId, "envelope.sent", {
           code, title, status: "SENT", recipientCount: recipients.length, recipients,
         });
-        return created;
+        return { ...created, signToken: null as string | null };
       });
       wakeDelivery();
+      if (selfSign) {
+        if (!envelope.signToken) return jsonError("The signing link could not be created", 500);
+        return jsonOk({ ok: true, message: `Ready to sign - code ${envelope.publicCode}`, signUrl: `/sign/${envelope.signToken}` });
+      }
       return jsonOk({ ok: true, message: `Sent to ${recipients.length} recipient${recipients.length > 1 ? "s" : ""} - code ${envelope.publicCode}` });
     }
 

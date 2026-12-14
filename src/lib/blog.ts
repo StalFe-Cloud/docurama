@@ -89,6 +89,40 @@ export function listBlogPosts(): BlogSummary[] {
   }
   return publicCache.posts;
 }
+/** Longest query /blog/search accepts; longer input is cut, not rejected. */
+export const BLOG_SEARCH_MAX = 100;
+let searchCache: { posts: BlogSummary[]; hay: string[]; titles: string[] } | undefined;
+/** Lower-case, accent-free words, so "eIDAS signé" matches "eidas signe". */
+export function searchWords(q: string): string[] {
+  return q.slice(0, BLOG_SEARCH_MAX).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+    .split(/[^a-z0-9]+/).filter((w) => w.length > 1).slice(0, 8);
+}
+/**
+ * Every published article whose title, summary or topics contain all the words
+ * of the query. Title matches come first. Works on the metadata index only, so
+ * 100,000 articles are searched without reading their bodies.
+ */
+export function searchBlogPosts(q: string): BlogSummary[] {
+  const words = searchWords(q);
+  if (!words.length) return [];
+  const posts = listBlogPosts();
+  if (!searchCache || searchCache.posts !== posts) {
+    const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    searchCache = {
+      posts,
+      titles: posts.map((p) => fold(p.title)),
+      hay: posts.map((p) => fold(`${p.title} ${p.description} ${p.tags.join(" ")}`)),
+    };
+  }
+  const { hay, titles } = searchCache;
+  const inTitle: BlogSummary[] = [];
+  const elsewhere: BlogSummary[] = [];
+  for (let i = 0; i < posts.length; i++) {
+    if (!words.every((w) => hay[i].includes(w))) continue;
+    (words.every((w) => titles[i].includes(w)) ? inTitle : elsewhere).push(posts[i]);
+  }
+  return inTitle.concat(elsewhere);
+}
 export function getBlogPost(slug: string): BlogPost | null {
   // Reject, rather than normalize, traversal/ambiguous slugs.
   if (!validBlogSlug(slug)) return null;

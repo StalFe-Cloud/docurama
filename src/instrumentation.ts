@@ -38,10 +38,16 @@ export async function register() {
       const promo = await (await import("@/lib/promo")).runPromoPass({ limit: 50 });
       if (promo.reminded || promo.ended) console.log(`[worker] coupons: ${promo.reminded} end-of-free-period reminders, ${promo.ended} ended`);
     } catch (error) { console.warn("[worker] coupon pass failed", error); }
+    try {
+      const referrals = await import("@/lib/referrals");
+      const rewards = await referrals.runReferralPass({ limit: 50 });
+      const wallet = await referrals.syncWalletToStripe({ limit: 20 });
+      if (rewards.rewarded || rewards.skipped || wallet.synced) console.log(`[worker] referrals: ${rewards.rewarded} rewarded, ${rewards.skipped} closed without reward, ${wallet.synced} credits sent to Stripe`);
+    } catch (error) { console.warn("[worker] referral pass failed", error); }
   };
   global.__docuramaWorker = startWorkerLoop(tick, { initialDelayMs: 5_000, intervalMs: 30_000,
     onError: (error) => console.warn("[worker] pass failed", error) });
   process.once("SIGTERM", global.__docuramaWorker);
   process.once("SIGINT", global.__docuramaWorker);
-  console.log("[worker] background worker started (mail + webhook retries + subscription renewals + reminders + signed PDF upkeep + data lifecycle + coupon reminders)");
+  console.log("[worker] background worker started (mail + webhook retries + subscription renewals + reminders + signed PDF upkeep + data lifecycle + coupon reminders + referral credit)");
 }

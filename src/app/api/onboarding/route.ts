@@ -8,6 +8,7 @@ import {
 } from "@/lib/onboarding";
 import { seatCapacity } from "@/lib/billing";
 import { planDef } from "@/lib/plans";
+import { asAccountType } from "@/lib/workspace-profile";
 
 /**
  * GET  /api/onboarding - full wizard state for the signed-in user.
@@ -54,11 +55,16 @@ export async function POST(req: NextRequest) {
     const name = String(data.name ?? "").trim();
     if (!name) return jsonError("Organization name is required");
     if (name.length > 80) return jsonError("Organization name must be 80 characters or fewer");
-    const industry = data.industry !== undefined ? String(data.industry ?? "").slice(0, 60) || null : undefined;
-    const companySize = data.companySize !== undefined ? String(data.companySize ?? "").slice(0, 20) || null : undefined;
+    const accountType = asAccountType(data.accountType);
+    const individual = accountType === "INDIVIDUAL";
+    const industry = individual ? null : data.industry !== undefined ? String(data.industry ?? "").slice(0, 60) || null : undefined;
+    const companySize = individual ? null : data.companySize !== undefined ? String(data.companySize ?? "").slice(0, 20) || null : undefined;
     await db.tenant.update({
       where: { id: me.tenantId },
-      data: { name, ...(industry !== undefined ? { industry } : {}), ...(companySize !== undefined ? { companySize } : {}) },
+      data: {
+        name, ...(accountType ? { accountType } : {}),
+        ...(industry !== undefined ? { industry } : {}), ...(companySize !== undefined ? { companySize } : {}),
+      },
     });
     await recordAudit({ actorUserId: me.id, tenantId: me.tenantId,
       actor: `${me.firstName} ${me.lastName}`, actorRole: me.role,

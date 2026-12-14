@@ -31,7 +31,7 @@ export type OnboardingState = {
   user: { id: string; email: string; name: string } | null;
   emailVerified: boolean;
   emailVerifiedAt: string | null;
-  org: { id: string; name: string; slug: string; industry: string | null; companySize: string | null; planCode: string; enforceTwoFactor: boolean } | null;
+  org: { id: string; name: string; slug: string; industry: string | null; companySize: string | null; planCode: string; enforceTwoFactor: boolean; accountType: string } | null;
   steps: {
     account: boolean;     // signed up / signed in
     verify: boolean;      // email verified
@@ -127,7 +127,7 @@ export async function computeOnboardingState(userId: string): Promise<Onboarding
     emailVerified,
     emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null,
     org: tenant
-      ? { id: tenant.id, name: tenant.name, slug: tenant.slug, industry: tenant.industry, companySize: tenant.companySize, planCode: tenant.planCode, enforceTwoFactor: tenant.enforceTwoFactor }
+      ? { id: tenant.id, name: tenant.name, slug: tenant.slug, industry: tenant.industry, companySize: tenant.companySize, planCode: tenant.planCode, enforceTwoFactor: tenant.enforceTwoFactor, accountType: tenant.accountType }
       : null,
     steps: {
       account: true,

@@ -9,6 +9,7 @@ import { publicRegistrationAllowed } from "@/lib/deployment-policy";
 import { seatCapacity } from "@/lib/billing";
 import { SELF_SERVE_PLANS, planHasFreeTrial } from "@/lib/plans";
 import { PromoError, findUsablePromo, normaliseCode, redeemPromo } from "@/lib/promo";
+import { attachReferral } from "@/lib/referrals";
 import { LOCALE_COOKIE, fromAcceptLanguage, isLocale } from "@/lib/locale";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -28,6 +29,7 @@ async function handlePost(req: NextRequest) {
     organization?: string; inviteToken?: string; consent?: boolean;
     planCode?: string; // ?plan= prefill from the pricing page (SOLO | STARTER)
     promoCode?: string; // ?code= free-month coupon (src/lib/promo.ts)
+    referralCode?: string; // ?ref= another workspace's referral link (src/lib/referrals.ts)
     website?: string; formStartedAt?: number; turnstileToken?: string; // bot guard
   };
   try {
@@ -192,6 +194,10 @@ async function handlePost(req: NextRequest) {
     // A refused code throws, so nothing of the signup is kept.
     if (promoCode && membershipRole === "OWNER" && !invitation && !isAutoJoin) {
       await redeemPromo(tx, { tenantId, userId: user.id, code: promoCode, planCode: promoPlan, source: "signup" });
+    }
+    // A referral link goes with a new workspace too; an unknown code is simply ignored.
+    if (body.referralCode && membershipRole === "OWNER" && !invitation && !isAutoJoin) {
+      await attachReferral(tx, tenantId, body.referralCode);
     }
     return { user, tenantNameForLog, membershipRole };
   }).catch((error: unknown) => {

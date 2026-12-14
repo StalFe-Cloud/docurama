@@ -31,6 +31,8 @@ import { TURNSTILE_ENABLED, TurnstileField } from "@/components/ui/turnstile-fie
 import { Gift } from "lucide-react";
 
 import { useI18n, T } from "@/lib/i18n";
+import { AccountTypePicker } from "@/components/portal/account-type-picker";
+import { COMPANY_SIZES, INDUSTRIES, WORKSPACE_NAME_MAX, asAccountType } from "@/lib/workspace-profile";
 /** A ?code= coupon as the signup page shows it (GET /api/billing/promo). */
 type PromoInfo = { code: string; label: string; freeMonths: number; cardRequired: boolean; planNames: string } | { error: string; code: string };
 
@@ -40,7 +42,7 @@ type OnboardingData = {
   authenticated: boolean;
   user: { id: string; email: string; name: string } | null;
   emailVerified: boolean;
-  org: { id: string; name: string; slug: string; industry: string | null; companySize: string | null; planCode: string; enforceTwoFactor: boolean } | null;
+  org: { id: string; name: string; slug: string; industry: string | null; companySize: string | null; planCode: string; enforceTwoFactor: boolean; accountType?: string } | null;
   steps: { account: boolean; verify: boolean; org: boolean; signature: boolean; invites: boolean; security: boolean };
   flags: { skippedInvite?: boolean; skippedSecurity?: boolean; completedAt?: string };
   completed: boolean;
@@ -66,8 +68,6 @@ const SIGNATURE_FONTS = [
   { key: "signature-font-greatvibes", get label() { return T("Great Vibes"); } },
 ];
 
-const INDUSTRIES = ["Logistics & Transport", "Legal & Notary", "Finance & Insurance", "Healthcare & Life Sciences", "Real Estate", "Technology & SaaS", "Manufacturing", "Retail & E-commerce", "Education", "Public Sector", "Other"];
-const SIZES = ["1-10", "11-50", "51-200", "201-1000", "1000+"];
 
 const stepMeta: Record<Exclude<StepKey, "done">, { label: string; hint: string; icon: typeof Mail }> = {
   account: { get label() { return T("Create your account"); }, get hint() { return T("Name, email and password"); }, icon: UserPlus },
@@ -101,6 +101,8 @@ function Wizard() {
   const [inviteInfo, setInviteInfo] = useState<InviteInfo | null>(null);
   // ?code= free-month coupon: checked once, then sent with the signup.
   const [promo, setPromo] = useState<PromoInfo | null>(null);
+  // ?ref= another workspace's referral link (src/lib/referrals.ts): kept for this tab's signup.
+  const [referral, setReferral] = useState<{ code: string; name: string } | null>(null);
 
   const stateQ = useQuery({
     queryKey: ["onboarding"],
@@ -123,6 +125,15 @@ function Wizard() {
     const plan = params.get("plan");
     if (plan && SELF_SERVE_PLANS.includes(plan.toUpperCase() as never)) {
       planRef.current = plan.toUpperCase();
+    }
+    const ref = (params.get("ref") ?? sessionStorage.getItem("docurama-ref") ?? "").trim().toUpperCase();
+    if (/^[A-Z0-9]{6,16}$/.test(ref)) {
+      sessionStorage.setItem("docurama-ref", ref);
+      fetch(`/api/billing/referrals?code=${encodeURIComponent(ref)}`).then(async (res) => {
+        const body = (await res.json().catch(() => ({}))) as { referrer?: { name: string } };
+        if (res.ok && body.referrer) setReferral({ code: ref, name: body.referrer.name });
+        else sessionStorage.removeItem("docurama-ref");
+      }).catch(() => undefined);
     }
     const code = params.get("code")?.trim().toUpperCase();
     if (code) {
@@ -328,6 +339,7 @@ function Wizard() {
                 inviteTokenRef={inviteTokenRef}
                 planRef={planRef}
                 promo={promo}
+                referral={referral}
                 onDone={() => advance("verify")}
               />
             )}
@@ -380,7 +392,7 @@ function StepPanel({ title, description, children }: { title: string; descriptio
 
 // ─── Step 1: account (unauthenticated only) ───────────────────────────────────
 
-function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invite: InviteInfo | null; inviteTokenRef: React.RefObject<string | null>; planRef: React.RefObject<string | null>; promo: PromoInfo | null; onDone: () => void }) {
+function AccountStep({ invite, inviteTokenRef, planRef, promo, referral, onDone }: { invite: InviteInfo | null; inviteTokenRef: React.RefObject<string | null>; planRef: React.RefObject<string | null>; promo: PromoInfo | null; referral: { code: string; name: string } | null; onDone: () => void }) {
   const { tr } = useI18n();
   const qc = useQueryClient();
   const viaInvite = invite?.status === "PENDING";
@@ -476,6 +488,7 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invit
       ...(!viaInvite && !corporateDomain?.autoJoin && planRef.current ? { planCode: planRef.current } : {}),
       // A valid coupon goes with a new workspace (src/lib/promo.ts).
       ...(!viaInvite && !corporateDomain?.autoJoin && promo && !("error" in promo) ? { promoCode: promo.code } : {}),
+      ...(!viaInvite && !corporateDomain?.autoJoin && referral ? { referralCode: referral.code } : {}),
     });
   };
 
@@ -496,6 +509,12 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, onDone }: { invit
           : "You'll be the owner of a new organization. Solo comes with a 14-day free trial, no credit card required; Starter and Business are activated at checkout before your first envelope."
       }
     >
+      {referral && !viaInvite && !corporateDomain?.autoJoin && (
+        <p className="mb-4 flex items-start gap-2 rounded-lg border border-primary/40 bg-primary-soft/40 px-3 py-2 text-sm" role="status" data-testid="referral-banner">
+          <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
+          <span>{tr("Invited by {name}: you get credit off a later invoice once you subscribe to a plan.", { name: referral.name })}</span>
+        </p>
+      )}
       {promo && !viaInvite && !corporateDomain?.autoJoin && (
         "error" in promo ? (
           <p className="mb-4 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm" role="status" data-testid="promo-error">{tr("Code")}{" "}<span className="font-mono">{promo.code}</span>: {promo.error}{tr(". You can still sign up without it.")}</p>
@@ -669,10 +688,12 @@ function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void 
   const { tr } = useI18n();
   const act = useOnboardingAct();
   const [form, setForm] = useState({
+    accountType: asAccountType(state.org?.accountType) ?? "ORGANIZATION",
     name: state.org?.name ?? "",
     industry: state.org?.industry ?? "",
     companySize: state.org?.companySize ?? "",
   });
+  const individual = form.accountType === "INDIVIDUAL";
   const saved = state.steps.org;
 
   return (
@@ -682,17 +703,22 @@ function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void 
     >
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="org-name">{tr("Organization name")}</Label>
-          <Input id="org-name" required maxLength={80} value={form.name} className="h-11"
-            onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="StålFe" />
+          <Label>{tr("Account type")}</Label>
+          <AccountTypePicker value={form.accountType} idPrefix="wizard-type"
+            onChange={(v) => setForm({ ...form, accountType: v })} />
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="org-name">{individual ? tr("Your name as signers see it") : tr("Organization name")}</Label>
+          <Input id="org-name" required maxLength={WORKSPACE_NAME_MAX} value={form.name} className="h-11"
+            onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={individual ? "Camille Martin" : "StålFe"} />
+        </div>
+        {!individual && <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label>{tr("Industry (optional)")}</Label>
             <Select value={form.industry || undefined} onValueChange={(v) => setForm({ ...form, industry: v })}>
               <SelectTrigger className="h-11"><SelectValue placeholder={tr("Select an industry")} /></SelectTrigger>
               <SelectContent>
-                {INDUSTRIES.map((i) => <SelectItem key={i} value={i}>{i}</SelectItem>)}
+                {INDUSTRIES.map((i) => <SelectItem key={i} value={i}>{tr(i)}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
@@ -701,13 +727,13 @@ function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void 
             <Select value={form.companySize || undefined} onValueChange={(v) => setForm({ ...form, companySize: v })}>
               <SelectTrigger className="h-11"><SelectValue placeholder={tr("Employees")} /></SelectTrigger>
               <SelectContent>
-                {SIZES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                {COMPANY_SIZES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-        </div>
+        </div>}
         <div className="flex flex-wrap items-center gap-3">
-          <Button onClick={() => act.mutate({ op: "org.update", data: { name: form.name, industry: form.industry, companySize: form.companySize } })}
+          <Button onClick={() => act.mutate({ op: "org.update", data: { name: form.name, accountType: form.accountType, ...(individual ? {} : { industry: form.industry, companySize: form.companySize }) } })}
             disabled={act.isPending || !form.name.trim()}>
             {act.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Building2 className="h-4 w-4" aria-hidden />}
             {saved ? "Save changes" : "Save & continue"}

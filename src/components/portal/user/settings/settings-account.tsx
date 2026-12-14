@@ -18,11 +18,14 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { SIGNATURE_MANIFESTATION_FIELDS, DEFAULT_CONSENT_TEXT } from "@/lib/esign";
+import { AccountTypePicker } from "@/components/portal/account-type-picker";
+import { COMPANY_SIZES, INDUSTRIES, WORKSPACE_NAME_MAX, asAccountType, type AccountType } from "@/lib/workspace-profile";
 
 import { useI18n } from "@/lib/i18n";
 type BaseData = {
   profile: { firstName: string; lastName: string; email: string; totpEnabled: boolean; passwordChangedAt: string | null };
-  org: { name: string; slug: string; planCode: string; billingEmail: string | null; createdAt: string; locale?: string };
+  org: { name: string; slug: string; planCode: string; billingEmail: string | null; createdAt: string; locale?: string;
+    accountType?: string; industry?: string | null; companySize?: string | null };
   orgs: { id: string; name: string; slug: string; role: string; planCode: string }[];
   activeTenantId: string | null;
   isAdmin: boolean;
@@ -76,12 +79,92 @@ export function AccountTab() {
 
   return (
     <div className="space-y-6">
+      <WorkspaceProfileCard base={base.data} />
       <OrganizationsCard base={base.data} />
       <WorkspaceLanguageCard base={base.data} />
       <DomainVerificationCard data={account.data} />
       <AccessSecurityCard base={base.data} account={account.data} />
       <Part11Card part11={account.data.part11} consentText={esign.data.prefs.consentText ?? DEFAULT_CONSENT_TEXT} />
     </div>
+  );
+}
+
+// ── Workspace profile: name and account type ─────────────────────────────────
+
+/** Rename the workspace and choose whether it is an organisation or one person. */
+function WorkspaceProfileCard({ base }: { base: BaseData }) {
+  const { tr } = useI18n();
+  const act = useSettingsAct(["settings"]);
+  const initial = {
+    accountType: asAccountType(base.org.accountType) ?? "ORGANIZATION",
+    name: base.org.name,
+    billingEmail: base.org.billingEmail ?? "",
+    industry: base.org.industry ?? "",
+    companySize: base.org.companySize ?? "",
+  };
+  const [form, setForm] = useState(initial);
+  const individual = form.accountType === "INDIVIDUAL";
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const disabled = !base.isAdmin || act.isPending;
+  const save = () => act.mutate({
+    op: "save-org",
+    data: {
+      name: form.name, billingEmail: form.billingEmail, accountType: form.accountType,
+      ...(individual ? {} : { industry: form.industry, companySize: form.companySize }),
+    },
+  });
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-base">
+          <Building2 className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Workspace profile")}</CardTitle>
+        <CardDescription>{tr("The name signers see on invitations, the signing page and the signature certificate. Changes apply to documents sent from now on; documents already sent keep the name they were sent with.")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <div className="space-y-2">
+          <Label>{tr("Account type")}</Label>
+          <AccountTypePicker value={form.accountType} disabled={disabled} idPrefix="profile-type"
+            onChange={(v: AccountType) => setForm({ ...form, accountType: v })} />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-name">{individual ? tr("Your name as signers see it") : tr("Organisation name")}</Label>
+            <Input id="profile-name" data-testid="profile-name" className="h-11" maxLength={WORKSPACE_NAME_MAX} disabled={disabled}
+              value={form.name} placeholder={individual ? "Camille Martin" : tr("e.g. Vela Consulting SAS")}
+              onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="profile-billing">{tr("Billing email (optional)")}</Label>
+            <Input id="profile-billing" type="email" className="h-11" disabled={disabled}
+              value={form.billingEmail} placeholder="billing@example.com"
+              onChange={(e) => setForm({ ...form, billingEmail: e.target.value })} />
+          </div>
+        </div>
+        {!individual && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label>{tr("Industry (optional)")}</Label>
+              <Select value={form.industry || undefined} disabled={disabled} onValueChange={(v) => setForm({ ...form, industry: v })}>
+                <SelectTrigger className="h-11"><SelectValue placeholder={tr("Select an industry")} /></SelectTrigger>
+                <SelectContent>{INDUSTRIES.map((i) => <SelectItem key={i} value={i}>{tr(i)}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1.5">
+              <Label>{tr("Company size (optional)")}</Label>
+              <Select value={form.companySize || undefined} disabled={disabled} onValueChange={(v) => setForm({ ...form, companySize: v })}>
+                <SelectTrigger className="h-11"><SelectValue placeholder={tr("Employees")} /></SelectTrigger>
+                <SelectContent>{COMPANY_SIZES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={save} disabled={disabled || !dirty || !form.name.trim()} data-testid="profile-save">
+            <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save profile")}</Button>
+          {!base.isAdmin && <p className="text-xs text-muted-foreground">{tr("Only workspace administrators can change this.")}</p>}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

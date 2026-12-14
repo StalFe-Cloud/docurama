@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import QRCode from "qrcode";
-import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileText, Loader2, Scale, Link2, QrCode, FileArchive, ServerCog, ShieldCheck, Sparkles } from "lucide-react";
+import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileText, Loader2, Scale, Link2, QrCode, FileArchive, ServerCog, ShieldCheck, Sparkles, PenLine } from "lucide-react";
 import { EnvelopeLifecycle, lifecycleLine } from "@/components/portal/user/envelope-lifecycle";
 import { apiGet, apiPost, apiUpload, ApiError } from "@/lib/client";
 import { DocumentBuilder, type BuilderDraft, type BuilderRecipient, type PlacedField } from "./document-builder";
@@ -110,6 +110,8 @@ export function UserDocuments() {
   const [status, setStatus] = useState("ALL");
   const [detailId, setDetailId] = useState<string | null>(null);
   const [sendOpen, setSendOpen] = useState(false);
+  // "Only me": the signed-in user signs their own document now; nobody is emailed.
+  const [selfSign, setSelfSign] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [selectedTemplate, setSelectedTemplate] = useState<{ id: string; name: string; pages: number; category: string } | null>(null);
   const [uploadedDoc, setUploadedDoc] = useState<{ id: string; filename: string; pageCount: number; byteSize: number } | null>(null);
@@ -232,14 +234,22 @@ export function UserDocuments() {
   }
 
   const send = useMutation<
-    { ok: boolean; message: string },
+    { ok: boolean; message: string; signUrl?: string },
     ApiError,
     { fields?: PlacedField[]; recipients?: RoutedRecipient[]; title?: string; routing?: RoutingChoice } | void
   >({
     mutationFn: (override) =>
-      apiPost<{ ok: boolean; message: string }>("/api/workspace/envelopes", {
+      apiPost<{ ok: boolean; message: string; signUrl?: string }>("/api/workspace/envelopes", {
         op: "send",
-        data: {
+        data: selfSign ? {
+          selfSign: true,
+          title: override?.title || form.title,
+          ...(docLocale ? { locale: docLocale } : {}),
+          documentId: uploadedDoc?.id,
+          templateId: selectedTemplate?.id,
+          recipients: selfRecipient ? [selfRecipient] : [],
+          fields: override?.fields ?? draftFieldsFor(selfRecipient ? [selfRecipient] : []),
+        } : {
           title: override?.title || form.title,
           ...(docLocale ? { locale: docLocale } : {}),
           routing: (override?.routing ?? routing).mode,
@@ -260,6 +270,8 @@ export function UserDocuments() {
       }),
     onSuccess: (res) => {
       toast.success(res.message);
+      // Self-signing continues on the signing page, in this browser.
+      if (res.signUrl) { window.location.assign(res.signUrl); return; }
       setSendOpen(false);
       setBuilderOpen(false);
       setUploadedDoc(null);
@@ -361,7 +373,11 @@ export function UserDocuments() {
   ];
 
   const env = detail.data?.envelope;
-  const validRecipients = form.recipients.filter((r) => r.email.includes("@"));
+  const me = session.data?.user ?? null;
+  const selfRecipient: RoutedRecipient | null = me
+    ? { name: [me.firstName, me.lastName].filter(Boolean).join(" ") || me.email, email: me.email, role: "SIGNER" }
+    : null;
+  const validRecipients = selfSign ? (selfRecipient ? [selfRecipient] : []) : form.recipients.filter((r) => r.email.includes("@"));
 
   // Builder fields re-pointed at a recipient list by email; fields whose
   // signer is no longer on it are dropped.
@@ -375,6 +391,12 @@ export function UserDocuments() {
 
   function openBuilder() {
     const fallback: BuilderRecipient[] = validRecipients.length > 0 ? validRecipients : [{ name: "", email: "" }];
+    if (selfSign) {
+      setBuilderStart({ recipients: fallback, fields: draftFieldsFor(fallback) ?? [] });
+      setSendOpen(false);
+      setBuilderOpen(true);
+      return;
+    }
     let start = { recipients: fallback, fields: [] as PlacedField[] };
     if (builderDraft) {
       const { draft } = builderDraft;
@@ -402,8 +424,12 @@ export function UserDocuments() {
         title={tr("Documents")}
         description={tr("Every envelope your workspace has sent - with signer progress, reminders and cryptographic evidence.")}
         actions={
-          <Button className="h-11" onClick={() => setSendOpen(true)}>
-            <Send className="h-4 w-4" aria-hidden />{" "}{tr("New envelope")}</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" className="h-11" data-testid="sign-myself" onClick={() => { setSelfSign(true); setSendOpen(true); }}>
+              <PenLine className="h-4 w-4" aria-hidden />{" "}{tr("Sign myself")}</Button>
+            <Button className="h-11" onClick={() => { setSelfSign(false); setSendOpen(true); }}>
+              <Send className="h-4 w-4" aria-hidden />{" "}{tr("New envelope")}</Button>
+          </div>
         }
       />
 
@@ -674,10 +700,23 @@ export function UserDocuments() {
       <Dialog open={sendOpen} onOpenChange={setSendOpen}>
         <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-xl">
           <DialogHeader>
-            <DialogTitle>{tr("Send a document for signature")}</DialogTitle>
-            <DialogDescription>{tr("Recipients receive a personal signing link - each token is unique and never exposed to other parties.")}</DialogDescription>
+            <DialogTitle>{selfSign ? tr("Sign a document yourself") : tr("Send a document for signature")}</DialogTitle>
+            <DialogDescription>{selfSign
+              ? tr("You are the only signer. Nothing is emailed: you sign straight away, and the sealed PDF and its certificate are kept with your documents.")
+              : tr("Recipients receive a personal signing link - each token is unique and never exposed to other parties.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            <div role="radiogroup" aria-label={tr("Who signs")} className="grid grid-cols-2 gap-1 rounded-lg border p-1">
+              {[{ v: false, label: tr("Send to others") }, { v: true, label: tr("Only me") }].map((o) => (
+                <button key={String(o.v)} type="button" role="radio" aria-checked={selfSign === o.v}
+                  data-testid={o.v ? "mode-self" : "mode-others"}
+                  onClick={() => setSelfSign(o.v)}
+                  className={cn("h-10 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    selfSign === o.v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
             {/* Selected template context if opened from templates catalog */}
             {selectedTemplate && (
               <div className="flex items-center justify-between rounded-lg border border-primary/20 bg-primary/5 p-3">
@@ -784,15 +823,15 @@ export function UserDocuments() {
                 placeholder={tr("e.g. Mutual NDA - Aurora Legal")} className="h-11"
               />
             </div>
-            <div className="space-y-1.5">
+            {!selfSign && <div className="space-y-1.5">
               <Label htmlFor="doc-message">{tr("Message to signers")}</Label>
               <Textarea
                 id="doc-message" rows={2} value={form.message}
                 onChange={(e) => setForm({ ...form, message: e.target.value })}
                 placeholder={tr("Optional context shown on the signing page")}
               />
-            </div>
-            <div className="space-y-1.5">
+            </div>}
+            {!selfSign && <div className="space-y-1.5">
               <Label htmlFor="doc-sign-by">{tr("Sign by")}{" "}<span className="font-normal text-muted-foreground">{tr("(optional)")}</span></Label>
               <Input
                 id="doc-sign-by" type="date" value={form.signBy} className="h-11 w-48"
@@ -801,7 +840,7 @@ export function UserDocuments() {
                 onChange={(e) => setForm({ ...form, signBy: e.target.value })}
               />
               <p className="text-xs text-muted-foreground">{tr("Empty: your workspace default from Settings, Data & retention. Pending signers are reminded 3 days and 1 day before; after it, the document expires.")}</p>
-            </div>
+            </div>}
             <div className="space-y-1.5">
               <Label htmlFor="doc-locale">{tr("Document language")}</Label>
               <select id="doc-locale" value={docLocale} onChange={(e) => setDocLocale(e.target.value as "" | "en" | "fr")}
@@ -812,6 +851,21 @@ export function UserDocuments() {
               </select>
               <p className="text-xs text-muted-foreground">{tr("The signing page, the emails to recipients and the signature certificate. Each recipient can switch language on the signing page.")}</p>
             </div>
+            {selfSign ? (
+              <div className="space-y-1.5" data-testid="self-signer">
+                <Label>{tr("Signer")}</Label>
+                {selfRecipient ? (
+                  <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
+                    <PenLine className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{selfRecipient.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">{selfRecipient.email}</p>
+                    </div>
+                  </div>
+                ) : <p className="text-sm text-muted-foreground">{tr("Loading your account…")}</p>}
+                <p className="text-xs text-muted-foreground">{tr("On the signing page, confirm with your signed-in account (or a one-time code by email). The certificate records that you signed in your own authenticated session.")}</p>
+              </div>
+            ) : <>
             <div className="space-y-2">
               <Label>{tr("Recipients")}</Label>
               {form.recipients.map((r, i) => (
@@ -899,6 +953,7 @@ export function UserDocuments() {
                 onSavePreset={(name) => savePreset(name, routing, form.recipients)}
               />
             </div>
+            </>}
           </div>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button variant="outline" onClick={() => setSendOpen(false)}>{tr("Cancel")}</Button>
@@ -909,7 +964,8 @@ export function UserDocuments() {
                 onClick={() => send.mutate()}
                 disabled={!form.title.trim() || validRecipients.length === 0 || send.isPending || uploading}
               >
-                {send.isPending ? "Sending…" : validRecipients.length > 0 ? `Send for signature (${validRecipients.length})` : "Send for signature"}
+                {selfSign ? (send.isPending ? tr("Preparing…") : tr("Sign now"))
+                  : send.isPending ? "Sending…" : validRecipients.length > 0 ? `Send for signature (${validRecipients.length})` : "Send for signature"}
               </Button>
               {uploadedDoc && (
                 <Button
