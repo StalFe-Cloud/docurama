@@ -798,7 +798,7 @@
  "<md:EntityDescriptor …>…</md:EntityDescriptor>": "<md:EntityDescriptor …>…</md:EntityDescriptor>",
  "Your SP metadata (to register at the IdP):": "Vos métadonnées SP (à enregistrer auprès de l'IdP) :",
  "Pending invitations": "Invitations en attente",
- "Tokenized links emailed from notifications@docurama.eu - invitees create their own password at /invite/<token>, so this workspace never handles credentials on their behalf. Each pending invitation holds one seat until accepted or revoked.": "Des liens personnels envoyés depuis notifications@docurama.eu : les invités créent leur propre mot de passe sur /invite/<token>, cet espace ne manipule donc jamais leurs identifiants. Chaque invitation en attente occupe une place jusqu'à son acceptation ou sa révocation.",
+ "Tokenized links emailed from notifications@docurama.eu - invitees create their own password at /invite/<token>, so this workspace never handles credentials on their behalf. Each pending invitation holds one seat until it is accepted, revoked or expires.": "Des liens personnels envoyés depuis notifications@docurama.eu : les invités créent leur propre mot de passe sur /invite/<token>, cet espace ne manipule donc jamais leurs identifiants. Chaque invitation en attente occupe une place jusqu'à son acceptation, sa révocation ou son expiration.",
  "· invited by": "· invité par",
  "The invitation link stops working immediately and frees the seat it was holding. You can send a fresh invitation at any time.": "Le lien d'invitation cesse de fonctionner immédiatement et libère la place qu'il occupait. Vous pouvez envoyer une nouvelle invitation à tout moment.",
  "Revoke invitation": "Révoquer l'invitation",
@@ -1118,5 +1118,7 @@
  "Retail & E-commerce": "Commerce et e-commerce",
  "Education": "Éducation",
  "Public Sector": "Secteur public",
- "Other": "Autre"
+ "Other": "Autre",
+ "Expired on {date}: the link no longer works.": "Expirée le {date} : le lien ne fonctionne plus.",
+ "Send again": "Renvoyer"
 }

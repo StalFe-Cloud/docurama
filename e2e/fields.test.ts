@@ -34,9 +34,10 @@ execFileSync("node", ["node_modules/prisma/build/index.js", "db", "push", "--ski
 
 const db = new PrismaClient();
 const signRoute = await import("../src/app/api/sign/[token]/route");
-const { checkFieldEntry, fieldLabel, fieldOptions, stampText } = await import("../src/lib/field-kinds");
+const { checkFieldEntry, fieldLabel, fieldOptions, fieldValueText, stampText } = await import("../src/lib/field-kinds");
+const { trFor } = await import("../src/lib/locale");
 const { storeUpload } = await import("../src/lib/document-store");
-const { sealedPdfBytes } = await import("../src/lib/signed-pdf");
+const { envelopeFiles, sealedPdfBytes } = await import("../src/lib/signed-pdf");
 const { verifyEnvelopeCode } = await import("../src/lib/verify");
 
 afterAll(async () => {
@@ -66,7 +67,7 @@ function orderFields(email: string, extra: Record<string, unknown>[] = []) {
   ];
 }
 
-async function envelope(opts: { withPdf?: boolean; fields?: (email: string) => Record<string, unknown>[] } = {}) {
+async function envelope(opts: { withPdf?: boolean; locale?: "en" | "fr"; fields?: (email: string) => Record<string, unknown>[] } = {}) {
   const token = randomBytes(24).toString("base64url");
   const email = `camille.${stamp}.${++seq}@client.example`;
   let documentId: string | undefined;
@@ -80,7 +81,7 @@ async function envelope(opts: { withPdf?: boolean; fields?: (email: string) => R
   }
   const e = await db.envelope.create({ data: {
     publicCode: `DOC-FD${String(seq).padStart(4, "0")}${stamp % 1000}`, title: "Commande acier", titleLower: "commande acier",
-    tenantId: tenant.id, createdById: sender.id, status: "SENT", pages: 1, documentId,
+    tenantId: tenant.id, createdById: sender.id, status: "SENT", pages: 1, documentId, ...(opts.locale ? { locale: opts.locale } : {}),
     contractText: documentId ? null : "# Commande\n\nLivraison selon les options choisies.",
     fields: JSON.stringify((opts.fields ?? orderFields)(email)),
     recipients: { create: [{ name: "Camille Laurent", email, role: "SIGNER", order: 1, accessToken: token }] },
@@ -100,6 +101,20 @@ const complete = { "f-qty": "40,5", "f-grade": "S355", "f-delivery": "Göteborg"
 
 /** How pdf-lib writes a string drawn with a standard font: a hex string. */
 const drawnHex = (text: string) => `<${Buffer.from(text, "latin1").toString("hex").toUpperCase()}>`;
+
+/** The start of a string drawn with a standard font (no closing bracket: a prefix). */
+const drawnStart = (text: string) => drawnHex(text).slice(0, -1);
+
+/** The /Reason of the PDF's signature: what the reader's signature panel shows (UTF-16BE hex, BOM first). */
+function signatureReason(pdf: Buffer): string | null {
+  const m = /\/Reason\s*<([0-9A-Fa-f]+)>/.exec(pdf.toString("latin1"));
+  if (!m) return null;
+  const be = Buffer.from(m[1], "hex");
+  const body = be[0] === 0xfe && be[1] === 0xff ? be.subarray(2) : be;
+  const le = Buffer.alloc(body.length);
+  for (let i = 0; i + 1 < body.length; i += 2) { le[i] = body[i + 1]; le[i + 1] = body[i]; }
+  return le.toString("utf16le");
+}
 
 /** Every text drawn in the PDF's content streams (Flate streams inflated). */
 function pdfText(pdf: Buffer): string {
@@ -127,6 +142,15 @@ describe("the rules", () => {
     // Builder defaults are not labels a signer understands.
     expect(fieldLabel({ type: "select", label: "Dropdown" })).toBe("Choice");
     expect(fieldLabel({ type: "text", label: "Text Field" })).toBe("Text");
+    // In the document's language: default names and checkbox answers; the sender's own label stays as typed.
+    const fr = trFor("fr");
+    expect(fieldLabel({ type: "select", label: "Dropdown" }, fr)).toBe("Choix");
+    expect(fieldLabel({ type: "checkbox" }, fr)).toBe("Case à cocher");
+    expect(fieldLabel({ type: "text", label: "Steel grade" }, fr)).toBe("Steel grade");
+    expect(fieldValueText({ type: "checkbox", value: "No" }, fr)).toBe("Non");
+    expect(fieldValueText({ type: "checkbox", value: "Yes" }, fr)).toBe("Oui");
+    expect(fieldValueText({ type: "text", value: "No" }, fr)).toBe("No");
+    expect(fieldValueText({ type: "checkbox", value: "No" })).toBe("No");
     expect(fieldOptions({ type: "select", options: [" A ", "A", "", 7, "B"] })).toEqual(["A", "B"]);
     expect(stampText({ type: "checkbox", value: "Yes" })).toBe("X");
     expect(stampText({ type: "checkbox", value: "No" })).toBeNull();
@@ -180,5 +204,30 @@ describe("signing with fields", () => {
     expect((await sign(token, complete)).status).toBe(200);
     const text = pdfText((await sealedPdfBytes(id))!.bytes);
     for (const drawn of ["Steel grade: ", "S355", "Send me product news: ", "No"]) expect({ drawn, found: text.includes(drawnHex(drawn)) }).toEqual({ drawn, found: true });
+  });
+
+  test("a French envelope's sealed files are in French, the signature panel included", async () => {
+    const { id, code, token } = await envelope({ locale: "fr" });
+    expect((await sign(token, complete)).status).toBe(200);
+    const files = (await envelopeFiles(id))!;
+    const doc = files.find((f) => f.kind === "document")!.bytes;
+    const text = pdfText(doc);
+    for (const drawn of ["Signatures", "Send me product news : ", "Non", "Steel grade : ", "Certifié par Docurama"]) {
+      expect({ drawn, found: text.includes(drawnHex(drawn)) }).toEqual({ drawn, found: true });
+    }
+    for (const start of ["Signé le ", `${code} · page 1 sur `]) expect({ start, found: text.includes(drawnStart(start)) }).toEqual({ start, found: true });
+    for (const english of ["Signed ", `${code} · page 1 of `, "Not signed"]) expect({ english, found: text.includes(drawnStart(english)) }).toEqual({ english, found: false });
+    expect(signatureReason(doc)).toBe(`Scellé par Docurama une fois que tous les signataires ont signé (${code})`);
+    const cert = files.find((f) => f.kind === "certificate")!.bytes;
+    expect(signatureReason(cert)).toBe(`Certificat de signature de ${code}, émis par Docurama`);
+  });
+
+  test("an English envelope keeps the English signature panel", async () => {
+    const { id, code, token } = await envelope();
+    expect((await sign(token, complete)).status).toBe(200);
+    const files = (await envelopeFiles(id))!;
+    expect(signatureReason(files.find((f) => f.kind === "document")!.bytes)).toBe(`Sealed by Docurama after all signers completed (${code})`);
+    expect(signatureReason(files.find((f) => f.kind === "certificate")!.bytes)).toBe(`Signature certificate for ${code}, issued by Docurama`);
+    expect(pdfText(files.find((f) => f.kind === "document")!.bytes).includes(drawnStart(`${code} · page 1 of `))).toBe(true);
   });
 });

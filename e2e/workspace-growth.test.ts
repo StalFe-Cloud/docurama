@@ -294,3 +294,43 @@ describe("referrals and the wallet", () => {
     expect(await referrals.syncWalletToStripe()).toEqual({ synced: 0 });
   });
 });
+
+describe("old mail failures and expired invitations", () => {
+  test("health counts only recent mail failures, and keeps the history beside them", async () => {
+    const { outboxStats } = await import("../src/lib/mail");
+    const before = await outboxStats();
+    await db.mailOutbox.create({ data: {
+      toEmail: `old.${stamp}@growth.example`, subject: "Old invitation", template: "TEAM_INVITE", status: "FAILED", bodyText: "x",
+      attempts: 8, lastError: "Attempt budget exhausted; last acknowledgement unavailable", createdAt: new Date(Date.now() - 90 * 86_400_000),
+    } });
+    const after = await outboxStats();
+    expect(after.failed).toBe(before.failed);
+    expect(after.failedTotal).toBe(before.failedTotal + 1);
+    expect(after.lastFailedAt).not.toBeNull();
+    // Queued long ago but failed today: that is a live problem, counted by when delivery gave up.
+    const failedAt = new Date();
+    await db.mailOutbox.create({ data: {
+      toEmail: `stuck.${stamp}@growth.example`, subject: "Queued for days", template: "SIGN_INVITE", status: "FAILED", bodyText: "x",
+      attempts: 10, lastError: "relay refused", createdAt: new Date(Date.now() - 10 * 86_400_000), failedAt,
+    } });
+    const now = await outboxStats();
+    expect(now.failed).toBe(before.failed + 1);
+    expect(now.lastFailedAt).toBe(failedAt.toISOString());
+  });
+
+  test("sending an expired invitation again gives it a fresh link and a new expiry", async () => {
+    const { tenant, user } = await workspace("Invites", "invites");
+    const { createInvitation } = await import("../src/lib/onboarding");
+    const email = `late.${stamp}@growth.example`;
+    const old = await db.invitation.create({ data: {
+      tenantId: tenant.id, email, role: "ADMIN", token: `inv_old_${stamp}`, invitedBy: "Camille invites", invitedById: user.id,
+      expiresAt: new Date(Date.now() - 86_400_000),
+    } });
+    const again = await createInvitation({ tenantId: tenant.id, email, role: "ADMIN", invitedBy: "Camille invites", invitedById: user.id, origin: "https://app.docurama.test" });
+    expect(again?.id).toBe(old.id);
+    expect(again?.token).not.toBe(old.token);
+    expect(again!.expiresAt.getTime()).toBeGreaterThan(Date.now() + 13 * 86_400_000);
+    expect(await db.invitation.count({ where: { tenantId: tenant.id, email, status: "PENDING" } })).toBe(1);
+    expect(await db.mailOutbox.count({ where: { toEmail: email, template: "TEAM_INVITE", status: "QUEUED" } })).toBe(1);
+  });
+});

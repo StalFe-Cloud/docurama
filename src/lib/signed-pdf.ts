@@ -41,7 +41,7 @@ import { extendToLongTerm, maintainLongTerm } from "@/lib/ltv";
 import { pemToDer } from "@/lib/der";
 import { signedPdfRevisions } from "@/lib/seal-shared";
 import { publicVerifyUrl } from "@/lib/app-origin";
-import { fieldLabel, isEnteredField, stampText } from "@/lib/field-kinds";
+import { fieldLabel, fieldValueText, isEnteredField, stampText } from "@/lib/field-kinds";
 import { createHash } from "crypto";
 import { describeRoute, parseStepRules } from "@/lib/routing";
 import { asLocale, intlTag, trFor, trPlural, type Locale } from "@/lib/locale";
@@ -258,9 +258,11 @@ async function kitFor(pdf: PDFDocument): Promise<Kit> {
 async function finishSignedDocument(kit: Kit, input: SealedPdfBase): Promise<Uint8Array> {
   const { pdf } = kit;
   const pages = pdf.getPages();
+  // Shown in the PDF reader's signature panel, so in the document's language.
+  const tr = trFor(input.locale ?? "en");
   addSignaturePlaceholder(pdf, pages[pages.length - 1], {
     name: input.identity.label,
-    reason: `Sealed by Docurama after all signers completed (${input.code})`,
+    reason: tr("Sealed by Docurama after all signers completed ({code})", { code: input.code }),
     location: input.tenantName,
     contactInfo: publicVerifyUrl(input.code),
     signingTime: input.sealedAt,
@@ -444,19 +446,19 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
 
   if (input.manifestJson) {
     await pdf.attach(Buffer.from(input.manifestJson, "utf8"), "seal-manifest.json", {
-      mimeType: "application/json", description: `Canonical seal manifest of ${input.code}; its SHA-256 is the seal digest`,
+      mimeType: "application/json", description: tr("Canonical seal manifest of {code}; its SHA-256 is the seal digest", { code: input.code }),
       creationDate: input.sealedAt, modificationDate: input.sealedAt,
     });
   }
   if (input.timestampToken) {
     await pdf.attach(Buffer.from(input.timestampToken, "base64"), "seal-timestamp.tsr", {
-      mimeType: "application/timestamp-reply", description: "RFC 3161 TimeStampToken over seal-manifest.json",
+      mimeType: "application/timestamp-reply", description: tr("RFC 3161 TimeStampToken over seal-manifest.json"),
       creationDate: input.sealedAt, modificationDate: input.sealedAt,
     });
   }
   addSignaturePlaceholder(pdf, pages[0], {
     name: input.identity.label,
-    reason: `Signature certificate for ${input.code}, issued by Docurama`,
+    reason: tr("Signature certificate for {code}, issued by Docurama", { code: input.code }),
     location: input.tenantName,
     contactInfo: url,
     signingTime: input.sealedAt,
@@ -548,6 +550,7 @@ export async function composeTemplateSealedPdf(input: SealedTextInput): Promise<
   pdf.setModificationDate(input.sealedAt);
   const kit = await kitFor(pdf);
   const { fonts } = kit;
+  const tr = trFor(input.locale ?? "en");
   const [PW, PH, M] = [595.28, 841.89, 56];
   const W = PW - M * 2;
   let page = pdf.addPage([PW, PH]);
@@ -596,13 +599,13 @@ export async function composeTemplateSealedPdf(input: SealedTextInput): Promise<
   // Signatures: one block per signer, with the values they entered.
   ensure(60);
   y -= 16;
-  page.drawText("Signatures", { x: M, y, size: 12, font: fonts.bold, color: TEXT });
+  page.drawText(safe(fonts.bold, tr("Signatures")), { x: M, y, size: 12, font: fonts.bold, color: TEXT });
   y -= 10;
   const valuesBy = new Map<string, { label: string; value: string }[]>();
   for (const f of input.fields ?? []) {
     if (!isEnteredField(f) || !f.value || !f.recipientEmail) continue;
     const list = valuesBy.get(f.recipientEmail.toLowerCase()) ?? [];
-    list.push({ label: fieldLabel(f), value: f.value });
+    list.push({ label: fieldLabel(f, tr), value: fieldValueText(f, tr) });
     valuesBy.set(f.recipientEmail.toLowerCase(), list);
   }
   for (const s of [...input.signers].sort((a, b) => a.order - b.order)) {
@@ -613,13 +616,16 @@ export async function composeTemplateSealedPdf(input: SealedTextInput): Promise<
     y -= 16;
     page.drawText(safe(fonts.bold, s.name), { x: M, y, size: 10, font: fonts.bold, color: TEXT });
     page.drawText(safe(fonts.body, s.email), { x: M, y: y - 12, size: 8.5, font: fonts.body, color: MUTED });
-    const when = s.signedAt ? `Signed ${fmtUtc(s.signedAt)} · ${METHOD_LABEL[s.method ?? "type"] ?? "Typed signature"}` : "Not signed";
+    const when = s.signedAt
+      ? tr("Signed {when} · {method}", { when: fmtUtc(s.signedAt), method: tr(METHOD_LABEL[s.method ?? "type"] ?? "Typed signature") })
+      : tr("Not signed");
     page.drawText(safe(fonts.body, when), { x: M + W - fonts.body.widthOfTextAtSize(safe(fonts.body, when), 8.5), y, size: 8.5, font: fonts.body, color: MUTED });
     y -= 20;
     for (const v of values) {
       y -= 12;
-      page.drawText(safe(fonts.body, `${v.label}: `), { x: M, y, size: 9, font: fonts.body, color: MUTED });
-      page.drawText(safe(fonts.body, v.value), { x: M + fonts.body.widthOfTextAtSize(safe(fonts.body, `${v.label}: `), 9), y, size: 9, font: fonts.body, color: INK });
+      const lead = safe(fonts.body, tr("{label}: ", { label: v.label }));
+      page.drawText(lead, { x: M, y, size: 9, font: fonts.body, color: MUTED });
+      page.drawText(safe(fonts.body, v.value), { x: M + fonts.body.widthOfTextAtSize(lead, 9), y, size: 9, font: fonts.body, color: INK });
     }
     // The signature on its line.
     const box = { x: M, top: y - 6, width: 220, height: 40 };
@@ -652,7 +658,7 @@ export async function composeTemplateSealedPdf(input: SealedTextInput): Promise<
   // Page numbers on the contract pages.
   const pages = pdf.getPages();
   pages.forEach((p, i) => {
-    const label = `${input.code} · page ${i + 1} of ${pages.length}`;
+    const label = safe(fonts.body, tr("{code} · page {page} of {pages}", { code: input.code, page: i + 1, pages: pages.length }));
     p.drawText(label, { x: PW - M - fonts.body.widthOfTextAtSize(label, 7), y: M / 2, size: 7, font: fonts.body, color: MUTED });
   });
 

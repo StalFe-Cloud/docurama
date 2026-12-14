@@ -219,7 +219,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
     if (!consent) { setError(tr("Please confirm you have read and agree to sign electronically.")); return; }
     for (const f of myFields) {
       const entry = checkFieldEntry(f, fieldValues[f.id]);
-      if (!entry.ok) { setError(`${entry.template ? tr(entry.template, { label: entry.label }) : entry.error} ${tr("It is on page {page}.", { page: f.pageNumber })}`); return; }
+      if (!entry.ok) { setError(`${entry.template ? tr(entry.template, { label: fieldLabel(f, tr) }) : entry.error} ${tr("It is on page {page}.", { page: f.pageNumber })}`); return; }
     }
     if ((adoption.method === "draw" || adoption.method === "upload") && !adoption.image) {
       setError(adoption.method === "draw" ? tr("Draw your signature, or choose Type.") : tr("Upload an image of your signature, or choose Type."));
@@ -679,7 +679,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                     </p>
                     {myDates.map((f) => (
                       <p key={f.id} className="text-sm" data-testid="auto-date">
-                        <span className="font-medium">{fieldLabel(f)}</span>{" "}
+                        <span className="font-medium">{fieldLabel(f, tr)}</span>{" "}
                         <span className="text-xs text-muted-foreground">· {tr("page {page}", { page: f.pageNumber })}</span>
                         <span className="block text-xs text-muted-foreground">
                           {tr("Filled in automatically with the date you sign:")} <span className="font-medium text-foreground" suppressHydrationWarning>{today}</span>
@@ -691,17 +691,17 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                       if (f.type === "checkbox") {
                         return (
                           <label key={f.id} htmlFor={`field-${f.id}`} className="flex cursor-pointer items-start gap-3 text-sm">
-                            <Checkbox id={`field-${f.id}`} className="mt-0.5" aria-label={fieldLabel(f)} checked={fieldValues[f.id] === "Yes"}
+                            <Checkbox id={`field-${f.id}`} className="mt-0.5" aria-label={fieldLabel(f, tr)} checked={fieldValues[f.id] === "Yes"}
                               onCheckedChange={(v) => setField(f.id, v === true ? "Yes" : "")} />
-                            <span>{fieldLabel(f)}{f.mustTick ? <span className="text-destructive"> *</span> : null} {where}</span>
+                            <span>{fieldLabel(f, tr)}{f.mustTick ? <span className="text-destructive"> *</span> : null} {where}</span>
                           </label>
                         );
                       }
                       if (f.type === "radio") {
                         return (
                           <fieldset key={f.id} className="space-y-2">
-                            <legend className="text-sm font-medium">{fieldLabel(f)} {where}</legend>
-                            <RadioGroup value={fieldValues[f.id] ?? ""} onValueChange={(v) => setField(f.id, v)} aria-label={fieldLabel(f)}>
+                            <legend className="text-sm font-medium">{fieldLabel(f, tr)} {where}</legend>
+                            <RadioGroup value={fieldValues[f.id] ?? ""} onValueChange={(v) => setField(f.id, v)} aria-label={fieldLabel(f, tr)}>
                               {fieldOptions(f).map((option, i) => (
                                 <label key={option} htmlFor={`field-${f.id}-${i}`} className="flex cursor-pointer items-center gap-2 text-sm">
                                   <RadioGroupItem id={`field-${f.id}-${i}`} value={option} /> {option}
@@ -713,7 +713,7 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                       }
                       return (
                         <div key={f.id} className="space-y-1.5">
-                          <Label htmlFor={`field-${f.id}`}>{fieldLabel(f)} {where}</Label>
+                          <Label htmlFor={`field-${f.id}`}>{fieldLabel(f, tr)} {where}</Label>
                           {f.type === "select" ? (
                             <select
                               id={`field-${f.id}`} value={fieldValues[f.id] ?? ""} onChange={(e) => setField(f.id, e.target.value)}

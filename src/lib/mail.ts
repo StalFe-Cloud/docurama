@@ -253,7 +253,7 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
   const now = new Date();
   const unclaimed = { OR: [{ claimUntil: null }, { claimUntil: { lte: now } }] };
   await db.mailOutbox.updateMany({ where: { status: "QUEUED", attempts: { gte: MAX_MAIL_ATTEMPTS }, ...unclaimed },
-    data: { status: "FAILED", nextAttemptAt: null, claimToken: null, claimUntil: null, lastError: "Attempt budget exhausted; last acknowledgement unavailable" } });
+    data: { status: "FAILED", failedAt: now, nextAttemptAt: null, claimToken: null, claimUntil: null, lastError: "Attempt budget exhausted; last acknowledgement unavailable" } });
   const due = { OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] };
   const candidates = await db.mailOutbox.findMany({ where: {
     status: "QUEUED", attempts: { lt: MAX_MAIL_ATTEMPTS }, AND: [due, unclaimed],
@@ -319,7 +319,7 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
     const terminal = !success && attempt >= MAX_MAIL_ATTEMPTS;
     const acknowledged = await db.mailOutbox.updateMany({ where: { id: row.id, claimToken, status: "QUEUED" }, data: {
       status: success ? "SENT" : terminal ? "FAILED" : "QUEUED",
-      sentAt: success ? new Date() : null, lastError,
+      sentAt: success ? new Date() : null, failedAt: terminal ? new Date() : null, lastError,
       nextAttemptAt: success || terminal ? null : new Date(Date.now() + mailBackoffMs(attempt, lastError)),
       claimToken: null, claimUntil: null,
     } });
@@ -331,11 +331,29 @@ export async function processOutbox(limit = 20): Promise<ProcessOutboxResult> {
   return result;
 }
 
+/** Failures older than this are history, not a live delivery problem. */
+const RECENT_FAILURE_MS = 7 * 24 * 3600_000;
+
+/**
+ * Queue health. `failed` counts messages that failed in the last 7 days (by
+ * when delivery gave up, not when they were queued), so one old failure does
+ * not keep a monitor red forever; `failedTotal` and `lastFailedAt` keep the
+ * history visible. Rows failed before failedAt existed fall back to createdAt.
+ */
 export async function outboxStats() {
-  const [queued, failed, oldestQueued] = await Promise.all([
+  const since = new Date(Date.now() - RECENT_FAILURE_MS);
+  const [queued, failed, failedTotal, oldestQueued, lastStamped, lastLegacy] = await Promise.all([
     db.mailOutbox.count({ where: { status: "QUEUED" } }),
+    db.mailOutbox.count({ where: { status: "FAILED", OR: [{ failedAt: { gt: since } }, { failedAt: null, createdAt: { gt: since } }] } }),
     db.mailOutbox.count({ where: { status: "FAILED" } }),
     db.mailOutbox.findFirst({ where: { status: "QUEUED" }, orderBy: { createdAt: "asc" }, select: { createdAt: true } }),
+    db.mailOutbox.findFirst({ where: { status: "FAILED", failedAt: { not: null } }, orderBy: { failedAt: "desc" }, select: { failedAt: true } }),
+    db.mailOutbox.findFirst({ where: { status: "FAILED", failedAt: null }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
   ]);
-  return { queued, failed, oldestQueuedAt: oldestQueued?.createdAt.toISOString() ?? null };
+  const last = [lastStamped?.failedAt, lastLegacy?.createdAt].filter((d): d is Date => d instanceof Date).sort((a, b) => b.getTime() - a.getTime())[0];
+  return {
+    queued, failed, failedTotal,
+    lastFailedAt: last?.toISOString() ?? null,
+    oldestQueuedAt: oldestQueued?.createdAt.toISOString() ?? null,
+  };
 }

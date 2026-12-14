@@ -30,11 +30,27 @@ export const isEnteredField = (f: { type: string }): f is { type: EnteredFieldTy
 
 /** Labels the builder puts on a new field: not meaningful to a signer. */
 const GENERIC_LABELS = new Set(["Text Field", "Number", "Dropdown", "Radio", "Checkbox"]);
-const TYPE_LABEL: Record<string, string> = { text: "Text", number: "Number", select: "Choice", radio: "Choice", checkbox: "Checkbox" };
+/** Marks English text for the French catalogue check (e2e/i18n.test.ts); local, so this file stays import-free. */
+const msg = (text: string) => text;
+const TYPE_LABEL: Record<string, string> = { text: msg("Text"), number: msg("Number"), select: msg("Choice"), radio: msg("Choice"), checkbox: msg("Checkbox") };
+const ANY_FIELD = msg("Field");
+type Translate = (text: string) => string;
+const asIs: Translate = (text) => text;
 
-/** What to call a field when talking to the signer. */
-export function fieldLabel(f: FieldRules): string {
-  return f.label && !GENERIC_LABELS.has(f.label) ? f.label : TYPE_LABEL[f.type] ?? "Field";
+/**
+ * What to call a field when talking to the signer. The sender's own label is
+ * shown as typed; the default name of an unlabelled field goes through `tr`
+ * (the document's language on the signing page and in the sealed PDF).
+ */
+export function fieldLabel(f: FieldRules, tr: Translate = asIs): string {
+  return f.label && !GENERIC_LABELS.has(f.label) ? f.label : tr(TYPE_LABEL[f.type] ?? ANY_FIELD);
+}
+
+/** A recorded value as a reader sees it: a checkbox's "Yes" or "No" in the document's language. */
+export function fieldValueText(f: { type: string; value?: string | null }, tr: Translate = asIs): string {
+  const value = f.value ?? "";
+  if (f.type !== "checkbox") return value;
+  return value === "Yes" ? tr(msg("Yes")) : value === "No" ? tr(msg("No")) : value;
 }
 
 export const MAX_OPTIONS = 30;

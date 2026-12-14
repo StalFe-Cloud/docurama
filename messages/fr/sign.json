@@ -211,5 +211,10 @@
  "{count} days left": "{count} jours restants",
  "{tenant} keeps these files until it deletes them. Keep your own copies all the same.": "{tenant} conserve ces fichiers jusqu'à ce qu'il les supprime. Gardez tout de même vos propres copies.",
  "The certificate carries the seal's manifest and timestamp, so it proves the signatures on its own, even after the files are gone.": "Le certificat contient le manifeste du sceau et son horodatage : il prouve les signatures à lui seul, même après la suppression des fichiers.",
- "This page is personal: do not forward its link.": "Cette page est personnelle : ne transférez pas son lien."
+ "This page is personal: do not forward its link.": "Cette page est personnelle : ne transférez pas son lien.",
+ "Choice": "Choix",
+ "Field": "Champ",
+ "Yes": "Oui",
+ "No": "Non",
+ "{label}: ": "{label} : "
 }

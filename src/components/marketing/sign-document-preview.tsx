@@ -21,7 +21,7 @@ import { useCallback, useState } from "react";
 import { ChevronLeft, ChevronRight, FileText, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { fieldLabel } from "@/lib/field-kinds";
+import { fieldLabel, fieldValueText } from "@/lib/field-kinds";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import type { Vars } from "@/lib/locale";
@@ -50,13 +50,13 @@ export interface PreviewField {
 function holderLabel(tr: Tr, f: PreviewField, isMine: boolean, signingDate?: string): string {
   if (f.type === "checkbox" && f.value) return f.value === "Yes" ? "☑" : "☐";
   if (f.value) return f.value;
-  if (!isMine) return f.label || f.type;
+  if (!isMine) return f.label || (f.type === "signature" ? tr("Signature") : f.type === "initials" ? tr("Initials") : f.type === "date" ? tr("Date") : fieldLabel(f, tr));
   switch (f.type) {
     case "signature": return `✍️ ${tr("Sign here")}`;
     case "initials": return tr("Initial here");
     case "date": return signingDate ? `📅 ${signingDate}` : `📅 ${tr("Date")}`;
     case "checkbox": return "☐";
-    default: return fieldLabel(f);
+    default: return fieldLabel(f, tr);
   }
 }
 
@@ -77,15 +77,15 @@ function holderFontSize(label: string): string {
 /** The tooltip: what this holder asks of its signer. */
 function holderHint(tr: Tr, f: PreviewField, isMine: boolean): string {
   if (!isMine) return tr("Assigned to {name}", { name: f.recipientName });
-  if (f.value) return `${fieldLabel(f)}: ${f.value}`;
+  if (f.value) return `${tr("{label}: ", { label: fieldLabel(f, tr) })}${fieldValueText(f, tr)}`;
   switch (f.type) {
     case "signature": return tr("Your signature goes here: adopt it below");
     case "initials": return tr("Your initials go here, from your name below");
     case "date": return tr("Filled in automatically with the date you sign");
     case "select":
-    case "radio": return tr("{label}: choose below", { label: fieldLabel(f) });
-    case "checkbox": return tr("{label}: tick below", { label: fieldLabel(f) });
-    default: return tr("{label}: fill in below", { label: fieldLabel(f) });
+    case "radio": return tr("{label}: choose below", { label: fieldLabel(f, tr) });
+    case "checkbox": return tr("{label}: tick below", { label: fieldLabel(f, tr) });
+    default: return tr("{label}: fill in below", { label: fieldLabel(f, tr) });
   }
 }
 

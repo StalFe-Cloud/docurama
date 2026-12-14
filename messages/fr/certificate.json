@@ -48,5 +48,13 @@
   "all of ": "tous : ",
   "any one of ": "l'un de : ",
   "Custom steps": "Étapes personnalisées",
-  "Certified by Docurama": "Certifié par Docurama"
+  "Certified by Docurama": "Certifié par Docurama",
+  "Sealed by Docurama after all signers completed ({code})": "Scellé par Docurama une fois que tous les signataires ont signé ({code})",
+  "Signature certificate for {code}, issued by Docurama": "Certificat de signature de {code}, émis par Docurama",
+  "Canonical seal manifest of {code}; its SHA-256 is the seal digest": "Manifeste canonique du sceau de {code} ; son SHA-256 est l'empreinte du sceau",
+  "RFC 3161 TimeStampToken over seal-manifest.json": "Jeton d'horodatage RFC 3161 portant sur seal-manifest.json",
+  "Signatures": "Signatures",
+  "Signed {when} · {method}": "Signé le {when} · {method}",
+  "Not signed": "Non signé",
+  "{code} · page {page} of {pages}": "{code} · page {page} sur {pages}"
 }

@@ -157,6 +157,7 @@ model MailOutbox {
   bodyClearedAt DateTime? // body text removed by the retention pass; the delivery log stays
   createdAt DateTime  @default(now())
   sentAt    DateTime?
+  failedAt  DateTime? // when delivery gave up (status FAILED); older rows have none
 
   // Delivery engine (SMTP transport). Attempts and backoff survive restarts:
   // the worker (or an inline pass after send) re-reads QUEUED rows whose

@@ -1,0 +1,1 @@
+ALTER TABLE "MailOutbox" ADD COLUMN "failedAt" DATETIME;

@@ -57,18 +57,31 @@ function PendingInvitesCard({ data }: { data: UsersData }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
           <Mail className="h-4 w-4 text-muted-foreground" aria-hidden />{" "}{tr("Pending invitations")}</CardTitle>
-        <CardDescription>{tr("Tokenized links emailed from notifications@docurama.eu - invitees create their own password at /invite/<token>, so this workspace never handles credentials on their behalf. Each pending invitation holds one seat until accepted or revoked.")}</CardDescription>
+        <CardDescription>{tr("Tokenized links emailed from notifications@docurama.eu - invitees create their own password at /invite/<token>, so this workspace never handles credentials on their behalf. Each pending invitation holds one seat until it is accepted, revoked or expires.")}</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="divide-y rounded-lg border">
-          {data.invitations.map((inv) => (
-            <li key={inv.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+          {data.invitations.map((inv) => {
+            // An expired link no longer works and holds no seat: say so, and offer a fresh one.
+            const expired = new Date(inv.expiresAt).getTime() <= Date.now();
+            return (
+            <li key={inv.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm" data-testid={expired ? "invite-expired" : "invite-pending"}>
               <div className="min-w-0">
                 <p className="truncate font-medium">{inv.email}</p>
                 <p className="text-xs text-muted-foreground">
-                  {inv.role === "ADMIN" ? "Workspace admin" : "Member"}{" "}{tr("· invited by")}{" "}{inv.invitedBy} · {fmtDate(inv.createdAt)}
+                  {inv.role === "ADMIN" ? tr("Workspace admin") : tr("Member")}{" "}{tr("· invited by")}{" "}{inv.invitedBy} · {fmtDate(inv.createdAt)}
                 </p>
+                {expired && (
+                  <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                    {tr("Expired on {date}: the link no longer works.", { date: fmtDate(inv.expiresAt) })}
+                  </p>
+                )}
               </div>
+              <div className="flex shrink-0 items-center gap-1">
+              {expired && (
+                <Button variant="outline" size="sm" disabled={act.isPending} data-testid="invite-send-again"
+                  onClick={() => act.mutate({ op: "invite-member", data: { email: inv.email, role: inv.role } })}>{tr("Send again")}</Button>
+              )}
               <ConfirmDialog
                 trigger={
                   <Button variant="ghost" size="sm" className="text-destructive" disabled={act.isPending}>{tr("Revoke")}</Button>
@@ -78,8 +91,10 @@ function PendingInvitesCard({ data }: { data: UsersData }) {
                 confirmLabel={tr("Revoke invitation")}
                 onConfirm={() => act.mutateAsync({ op: "invite-revoke", id: inv.id })}
               />
+              </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       </CardContent>
     </Card>
