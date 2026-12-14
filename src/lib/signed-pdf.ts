@@ -107,7 +107,43 @@ function placeOnPage(page: PDFPage, f: { x: number; y: number; width: number; he
 type Stamp = {
   type: string; pageNumber: number; x: number; y: number; width: number; height: number;
   value: string; image?: PDFImage | null; caption?: string;
+  /** Signatures: "Certified by Docurama", in the document's language, on a framed stamp. */
+  badge?: string;
 };
+
+const FRAME = rgb(0.78, 0.8, 0.84);
+
+/** A small tick, drawn as two strokes (the standard fonts have no check mark glyph). */
+function drawTick(page: PDFPage, at: (dx: number, dy: number) => { x: number; y: number }, x: number, baseline: number, size: number) {
+  const a = at(x, baseline - size * 0.35), b = at(x + size * 0.3, baseline), c = at(x + size * 0.8, baseline - size * 0.75);
+  page.drawLine({ start: a, end: b, thickness: Math.max(0.35, size * 0.12), color: MUTED });
+  page.drawLine({ start: b, end: c, thickness: Math.max(0.35, size * 0.12), color: MUTED });
+}
+
+/**
+ * The frame around a signature and its badge on the bottom edge, like a
+ * certified stamp: a thin border with "✓ Certified by Docurama" centred on
+ * the line, over a white gap. Returns the height the badge takes.
+ */
+function drawBadgeFrame(page: PDFPage, s: Stamp, fonts: { body: PDFFont }, box: { width: number; height: number },
+  at: (dx: number, dy: number) => { x: number; y: number }, rotate: ReturnType<typeof degrees>): number {
+  const text = safe(fonts.body, s.badge ?? "");
+  const size = Math.min(5, Math.max(3, box.height * 0.11));
+  const inset = size * 0.7; // the border sits half the badge height above the bottom
+  const bottom = box.height - inset;
+  const o = at(0.5, bottom);
+  page.drawRectangle({ x: o.x, y: o.y, width: box.width - 1, height: bottom - 0.5, borderColor: FRAME, borderWidth: 0.5, rotate });
+  const tick = size * 0.9;
+  const width = tick + size * 0.4 + fonts.body.widthOfTextAtSize(text, size);
+  const left = (box.width - width) / 2;
+  const back = at(left - size * 0.5, bottom + size * 0.45);
+  page.drawRectangle({ x: back.x, y: back.y, width: width + size, height: size * 1.3, color: rgb(1, 1, 1), rotate });
+  const baseline = bottom + size * 0.35;
+  drawTick(page, at, left, baseline - size * 0.05, tick);
+  const p = at(left + tick + size * 0.4, baseline);
+  page.drawText(text, { x: p.x, y: p.y, size, font: fonts.body, color: MUTED, rotate });
+  return inset + size * 0.7;
+}
 
 /**
  * Draw one filled field inside its box (display coordinates, top-left origin).
@@ -124,18 +160,20 @@ function drawStamp(page: PDFPage, s: Stamp, fonts: { script: PDFFont; body: PDFF
   const captionSize = caption ? Math.min(4.5, Math.max(3, box.height * 0.14)) : 0;
   // Display rectangle -> PDF: anchor at its display bottom-left, drawn rotated.
   const at = (dx: number, dyFromTop: number) => toPdf(box.x + dx, box.y + dyFromTop);
+  const badged = signature && !!s.badge && box.height >= 24 && box.width >= 60;
+  const below = badged ? drawBadgeFrame(page, s, fonts, box, at, rotate) : 0;
 
   if (caption) {
     const p = at(pad, pad + captionSize);
     page.drawText(caption, { x: p.x, y: p.y, size: captionSize, font: fonts.body, color: MUTED, rotate });
   }
   const top = pad + (caption ? captionSize + 1 : 0);
-  const room = { width: box.width - pad * 2, height: box.height - top - pad };
+  const room = { width: box.width - pad * 2, height: box.height - top - pad - below };
 
   if (s.image) {
     const scale = Math.min(room.width / s.image.width, room.height / s.image.height);
     const w = s.image.width * scale, h = s.image.height * scale;
-    const p = at(pad, box.height - pad);
+    const p = at(pad + (room.width - w) / 2 * (badged ? 1 : 0), box.height - pad - below);
     page.drawImage(s.image, { x: p.x, y: p.y, width: w, height: h, rotate });
     return;
   }
@@ -145,7 +183,7 @@ function drawStamp(page: PDFPage, s: Stamp, fonts: { script: PDFFont; body: PDFF
   if (signature) {
     // Baseline a little above the bottom edge: descenders may cross the line, like ink.
     const size = fitSize(font, text, room.width, Math.min(22, room.height * 0.95));
-    const p = at(pad, box.height - pad - size * 0.18);
+    const p = at(pad, box.height - pad - below - size * 0.18);
     page.drawText(text, { x: p.x, y: p.y, size, font, color: INK, rotate });
     return;
   }
@@ -177,6 +215,8 @@ export type SealedPdfBase = {
   fields: { id: string; type: string; pageNumber: number; x: number; y: number; width: number; height: number; recipientEmail?: string; label?: string; value?: string }[];
   /** How the fingerprint is labelled on the certificate page (set by the composers). */
   documentLabel: string;
+  /** The envelope's language: the "Certified by Docurama" badge on signatures. */
+  locale?: Locale;
 };
 
 export type SealedPdfInput = Omit<SealedPdfBase, "documentLabel"> & { original: Buffer };
@@ -424,6 +464,9 @@ export async function composeCertificatePdf(input: CertificateInput): Promise<Ui
   return pdf.save({ useObjectStreams: false, updateFieldAppearances: false });
 }
 
+/** "Certified by Docurama" / "Certifié par Docurama", for the signature stamps. */
+const certifiedBy = (locale?: Locale) => trFor(locale ?? "en")("Certified by Docurama");
+
 /** Uploaded PDF: stamp every placed value where the sender placed it. */
 export async function composeSealedPdf(input: SealedPdfInput): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(input.original, { updateMetadata: false });
@@ -441,6 +484,7 @@ export async function composeSealedPdf(input: SealedPdfInput): Promise<Uint8Arra
       value: text,
       image: isSignature ? await kit.imageFor(signer?.image ?? null) : null,
       caption: isSignature ? `Docurama ${input.code}${signer?.signedAt ? ` · ${fmtUtc(signer.signedAt)}` : ""}` : undefined,
+      badge: isSignature ? certifiedBy(input.locale) : undefined,
     }, kit.fonts);
   }
   return finishSignedDocument(kit, { ...input, documentLabel: "Original document (SHA-256)" });
@@ -588,7 +632,19 @@ export async function composeTemplateSealedPdf(input: SealedTextInput): Promise<
       page.drawText(t, { x: box.x, y: box.top - box.height + 8, size: fitSize(fonts.script, t, box.width, 22), font: fonts.script, color: INK });
     }
     y = box.top - box.height;
-    page.drawLine({ start: { x: M, y }, end: { x: M + box.width, y }, thickness: 0.6, color: MUTED });
+    if (s.signedAt) {
+      // The certified badge on the signature line, as on uploaded documents.
+      const badge = safe(fonts.body, certifiedBy(input.locale));
+      const bw = 6 + fonts.body.widthOfTextAtSize(badge, 5.5);
+      const bx = M + (box.width - bw) / 2;
+      page.drawLine({ start: { x: M, y }, end: { x: bx - 4, y }, thickness: 0.6, color: MUTED });
+      page.drawLine({ start: { x: bx + bw + 4, y }, end: { x: M + box.width, y }, thickness: 0.6, color: MUTED });
+      page.drawLine({ start: { x: bx, y: y + 0.3 }, end: { x: bx + 1.6, y: y - 1.6 }, thickness: 0.6, color: MUTED });
+      page.drawLine({ start: { x: bx + 1.6, y: y - 1.6 }, end: { x: bx + 4.4, y: y + 2.2 }, thickness: 0.6, color: MUTED });
+      page.drawText(badge, { x: bx + 6, y: y - 1.8, size: 5.5, font: fonts.body, color: MUTED });
+    } else {
+      page.drawLine({ start: { x: M, y }, end: { x: M + box.width, y }, thickness: 0.6, color: MUTED });
+    }
     y -= 9;
     page.drawText(safe(fonts.body, `Docurama ${input.code}`), { x: M, y, size: 6.5, font: fonts.body, color: MUTED });
   }
@@ -725,7 +781,7 @@ export async function sealEnvelopePdf(envelopeId: string): Promise<SealPdfOutcom
       let fields: SealedPdfInput["fields"] = [];
       try { fields = e.fields ? JSON.parse(e.fields) : []; } catch { fields = []; }
       const common = {
-        code: e.publicCode, title: e.title, tenantName: e.tenant.name,
+        code: e.publicCode, title: e.title, tenantName: e.tenant.name, locale: asLocale(e.locale),
         sealedAt: e.sealedAt, sealDigest: e.sha256,
         manifestTimestamp: e.sealTimestampAt && e.sealTimestampTsa ? { at: e.sealTimestampAt, tsa: host(e.sealTimestampTsa) } : null,
         identity: sealIdentityFacts(identity),
