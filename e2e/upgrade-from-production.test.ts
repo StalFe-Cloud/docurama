@@ -196,7 +196,7 @@ test("the cloud database upgrades through the bridge without losing rows", () =>
   const migrations = join(schema, "..", "migrations");
 
   expect(bridgeCloud20261012(file, migrations)).toBe(
-    "restored EsignPreferences.defaultSignerAuth; recorded 20261209_consent_snapshot (column already present); recorded 20261209_mfa_session_proof (column already present)");
+    "restored EsignPreferences.defaultSignerAuth; recorded 20261209_consent_snapshot (column already present); recorded 20261209_mfa_session_proof (column already present); recorded 20261212_recipient_locale (column already present)");
   expect(bridgeCloud20261012(file, migrations)).toBe("already bridged");
   expect(deploy(schema, fileUrl(file))).toMatch(/applied|No pending migrations/i);
   expect(bridgeCloud20261012(file, migrations)).toBe("already bridged");
@@ -237,7 +237,7 @@ test("the cloud database upgrades through the bridge without losing rows", () =>
   }
   expect([...have.keys()].filter((t) => !want.has(t))).toEqual([]);
   expect(extras.sort()).toEqual(["Envelope.contractSnapshot", "Envelope.evidenceSha256", "MailOutbox.envelopeId",
-    "MailOutbox.recipientId", "Recipient.locale", "Recipient.signatureData"]);
+    "MailOutbox.recipientId", "Recipient.signatureData"]);
   db.close();
 }, 180_000);
 

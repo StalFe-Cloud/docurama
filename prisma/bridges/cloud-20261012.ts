@@ -41,6 +41,7 @@ export const CLOUD_20261012: Record<string, string> = {
 export const BRIDGED: Record<string, { table: string; column: string; type: string }> = {
   "20261209_consent_snapshot": { table: "Envelope", column: "consentSnapshot", type: "TEXT" },
   "20261209_mfa_session_proof": { table: "Session", column: "mfaVerifiedAt", type: "DATETIME" },
+  "20261212_recipient_locale": { table: "Recipient", column: "locale", type: "TEXT" },
 };
 
 type Column = { name: string; type: string; notnull: number };

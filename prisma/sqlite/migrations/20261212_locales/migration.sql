@@ -10,6 +10,3 @@ ALTER TABLE "Tenant" ADD COLUMN "locale" TEXT NOT NULL DEFAULT 'en';
 
 -- AlterTable
 ALTER TABLE "Envelope" ADD COLUMN "locale" TEXT NOT NULL DEFAULT 'en';
-
--- AlterTable
-ALTER TABLE "Recipient" ADD COLUMN "locale" TEXT;
