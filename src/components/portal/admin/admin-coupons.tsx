@@ -6,14 +6,16 @@
  * the card taken at checkout (nothing charged until the free months end) or
  * with no card at all (the plan runs as a trial). Share it as a link
  * (/welcome?code=…) or a QR code; switch it off at any time (workspaces that
- * used it keep their free period).
+ * used it keep their free period). Edit and delete follow updatePromo() and
+ * deletePromo(): the code and the card choice are fixed, the months and plans
+ * change only while unused, and only an unused code can be deleted.
  */
 
 import { useEffect, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { toast } from "sonner";
-import { Copy, Gift, Plus, QrCode } from "lucide-react";
+import { Copy, Gift, Pencil, Plus, QrCode, Trash2 } from "lucide-react";
 import { apiPost, ApiError } from "@/lib/client";
 import { StatusBadge, fmtDate } from "@/components/portal/shared";
 import { Button } from "@/components/ui/button";
@@ -31,7 +33,7 @@ export type CouponRow = {
   redemptions: { id: string; tenantName: string; planCode: string; mode: string; status: string; source: string; createdAt: string; endsAt: string | null }[];
 };
 
-const plansText = (plans: string) => (plans === "ALL" ? "All plans" : plans.split("|").map((p) => planDef(p).name).join(", "));
+const plansText = (plans: string, tr: (s: string) => string) => (plans === "ALL" ? tr("All plans") : plans.split("|").map((p) => planDef(p).name).join(", "));
 
 function ShareQr({ url }: { url: string }) {
   const { tr } = useI18n();
@@ -46,6 +48,8 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
   const [open, setOpen] = useState(false);
   const [share, setShare] = useState<CouponRow | null>(null);
   const [details, setDetails] = useState<CouponRow | null>(null);
+  const [editing, setEditing] = useState<CouponRow | null>(null);
+  const [removing, setRemoving] = useState<CouponRow | null>(null);
   const blank = { code: "", label: tr("Free month"), freeMonths: 1, cardRequired: false, allPlans: true, plans: [] as string[], maxRedemptions: "", expiresAt: "" };
   const [form, setForm] = useState(blank);
 
@@ -53,6 +57,21 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
     mutationFn: (vars: { op: string; id: string; data?: Record<string, unknown> }) => apiPost<{ ok: boolean; message: string }>("/api/admin/billing", vars),
     onSuccess: (res) => { toast.success(res.message); queryClient.invalidateQueries({ queryKey: ["admin", "billing"] }); },
     onError: (err: ApiError) => toast.error(err.message),
+  });
+
+  const used = (editing?.redemptionCount ?? 0) > 0;
+  const startEdit = (c: CouponRow) => {
+    setEditing(c);
+    setForm({
+      code: c.code, label: c.label, freeMonths: c.freeMonths, cardRequired: c.cardRequired, allPlans: c.plans === "ALL",
+      plans: c.plans === "ALL" ? [] : c.plans.split("|"), maxRedemptions: c.maxRedemptions ? String(c.maxRedemptions) : "",
+      expiresAt: c.expiresAt ? c.expiresAt.slice(0, 10) : "",
+    });
+    setOpen(true);
+  };
+  const payload = () => ({
+    label: form.label, freeMonths: form.freeMonths, plans: form.allPlans ? ["ALL"] : form.plans,
+    maxRedemptions: form.maxRedemptions || null, expiresAt: form.expiresAt ? `${form.expiresAt}T23:59:59Z` : null,
   });
 
   const link = (c: CouponRow) => `${typeof window === "undefined" ? "" : window.location.origin}/welcome?code=${encodeURIComponent(c.code)}`;
@@ -64,7 +83,7 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
           <CardTitle className="flex items-center gap-2 text-base"><Gift className="h-4 w-4 text-primary" aria-hidden />{" "}{tr("Coupons")}</CardTitle>
           <p className="mt-0.5 text-xs text-muted-foreground">{tr("Free months for new subscriptions: with the card taken at checkout, or with no card at all. One code per workspace.")}</p>
         </div>
-        <Button size="sm" onClick={() => { setForm(blank); setOpen(true); }} data-testid="coupon-new"><Plus className="h-4 w-4" aria-hidden />{" "}{tr("New coupon")}</Button>
+        <Button size="sm" onClick={() => { setEditing(null); setForm(blank); setOpen(true); }} data-testid="coupon-new"><Plus className="h-4 w-4" aria-hidden />{" "}{tr("New coupon")}</Button>
       </CardHeader>
       <CardContent>
         {coupons.length === 0 ? (
@@ -79,15 +98,19 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
                     <StatusBadge status={c.active ? "ACTIVE" : "CANCELED"} />
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    {c.label} · {c.freeMonths}{" "}{tr("free month")}{c.freeMonths > 1 ? "s" : ""} · {c.cardRequired ? (c.cardRequiredEffective ? "card at checkout" : "card at checkout (no card while payments are manual)") : "no card"}
-                    {" · "}{plansText(c.plans)}{" "}{tr("· used")}{" "}{c.redemptionCount}{c.maxRedemptions ? ` of ${c.maxRedemptions}` : ""}
-                    {c.expiresAt ? ` · until ${fmtDate(c.expiresAt)}` : ""}
+                    {c.label} · {tr("{count} free month(s)", { count: c.freeMonths })} · {c.cardRequired ? (c.cardRequiredEffective ? tr("card at checkout") : tr("card at checkout (no card while payments are manual)")) : tr("no card")}
+                    {" · "}{plansText(c.plans, tr)} · {c.maxRedemptions ? tr("used {count} of {max}", { count: c.redemptionCount, max: c.maxRedemptions }) : tr("used {count}", { count: c.redemptionCount })}
+                    {c.expiresAt ? ` · ${tr("until {date}", { date: fmtDate(c.expiresAt) })}` : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1">
                   <Button variant="ghost" size="sm" onClick={() => setDetails(c)} disabled={c.redemptions.length === 0}>{tr("Workspaces (")}{c.redemptions.length})</Button>
                   <Button variant="ghost" size="sm" aria-label={tr("Share {code}", { code: c.code })} onClick={() => setShare(c)}><QrCode className="h-4 w-4" aria-hidden />{" "}{tr("Share")}</Button>
-                  <Button variant="ghost" size="sm" onClick={() => act.mutate({ op: "coupon.toggle", id: c.id })}>{c.active ? "Switch off" : "Switch on"}</Button>
+                  <Button variant="ghost" size="sm" aria-label={tr("Edit {code}", { code: c.code })} onClick={() => startEdit(c)} data-testid={`coupon-edit-${c.code}`}><Pencil className="h-4 w-4" aria-hidden />{" "}{tr("Edit")}</Button>
+                  <Button variant="ghost" size="sm" onClick={() => act.mutate({ op: "coupon.toggle", id: c.id })}>{c.active ? tr("Switch off") : tr("Switch on")}</Button>
+                  {c.redemptionCount === 0 && (
+                    <Button variant="ghost" size="sm" className="text-destructive" aria-label={tr("Delete {code}", { code: c.code })} onClick={() => setRemoving(c)} data-testid={`coupon-delete-${c.code}`}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                  )}
                 </div>
               </li>
             ))}
@@ -95,18 +118,24 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
         )}
       </CardContent>
 
-      {/* New coupon */}
-      <Dialog open={open} onOpenChange={setOpen}>
+      {/* New coupon, or edit one */}
+      <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) setEditing(null); }}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>{tr("New coupon")}</DialogTitle>
-            <DialogDescription>{tr("Customers enter it at signup, on the pricing page or in Settings → Billing.")}</DialogDescription>
+            <DialogTitle>{editing ? tr("Edit {code}", { code: editing.code }) : tr("New coupon")}</DialogTitle>
+            <DialogDescription>
+              {editing
+                ? (used
+                  ? tr("Used {count} time(s): the code, how it starts, the free months and the plans stay as they are.", { count: editing.redemptionCount })
+                  : tr("The code and how it starts stay as they are: customers may already have the link."))
+                : tr("Customers enter it at signup, on the pricing page or in Settings → Billing.")}
+            </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="coupon-code">{tr("Code")}{" "}<span className="font-normal text-muted-foreground">{tr("(empty: generated)")}</span></Label>
-                <Input id="coupon-code" value={form.code} maxLength={32} placeholder="e.g. LAUNCH2027" className="font-mono uppercase"
+                <Input id="coupon-code" value={form.code} maxLength={32} disabled={!!editing} placeholder="e.g. LAUNCH2027" className="font-mono uppercase"
                   onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "") })} />
               </div>
               <div className="space-y-1.5">
@@ -116,9 +145,9 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="coupon-months">{tr("Free months")}</Label>
-              <select id="coupon-months" value={form.freeMonths} onChange={(e) => setForm({ ...form, freeMonths: Number(e.target.value) })}
+              <select id="coupon-months" value={form.freeMonths} disabled={used} onChange={(e) => setForm({ ...form, freeMonths: Number(e.target.value) })}
                 className="h-10 w-40 rounded-md border bg-background px-3 text-sm">
-                {[1, 2, 3].map((m) => <option key={m} value={m}>{m}{" "}{tr("month")}{m > 1 ? "s" : ""}</option>)}
+                {[1, 2, 3].map((m) => <option key={m} value={m}>{tr("{count} month(s)", { count: m })}</option>)}
               </select>
             </div>
             <fieldset className="space-y-2">
@@ -128,7 +157,7 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
                 { card: true, title: tr("Card at checkout"), desc: tr("The customer adds a card at checkout and pays nothing until the free months end; then the term renews as usual. Fewer drop-offs at the end.") },
               ].map((o) => (
                 <label key={String(o.card)} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
-                  <input type="radio" name="coupon-card" className="mt-1" checked={form.cardRequired === o.card} onChange={() => setForm({ ...form, cardRequired: o.card })}
+                  <input type="radio" name="coupon-card" className="mt-1" disabled={!!editing} checked={form.cardRequired === o.card} onChange={() => setForm({ ...form, cardRequired: o.card })}
                     data-testid={o.card ? "coupon-card" : "coupon-no-card"} />
                   <span><span className="font-medium">{o.title}</span><span className="block text-xs text-muted-foreground">{o.desc}</span></span>
                 </label>
@@ -137,13 +166,13 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
             <div className="space-y-2">
               <label className="flex items-center justify-between rounded-lg border p-3 text-sm">
                 <span>{tr("All plans")}</span>
-                <Switch checked={form.allPlans} onCheckedChange={(v) => setForm({ ...form, allPlans: v })} aria-label={tr("All plans")} />
+                <Switch checked={form.allPlans} disabled={used} onCheckedChange={(v) => setForm({ ...form, allPlans: v })} aria-label={tr("All plans")} />
               </label>
               {!form.allPlans && (
                 <div className="flex flex-wrap gap-2">
                   {PLAN_ORDER.map((p) => (
                     <label key={p} className="flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
-                      <input type="checkbox" checked={form.plans.includes(p)}
+                      <input type="checkbox" disabled={used} checked={form.plans.includes(p)}
                         onChange={(e) => setForm({ ...form, plans: e.target.checked ? [...form.plans, p] : form.plans.filter((x) => x !== p) })} />
                       {planDef(p).name}
                     </label>
@@ -165,12 +194,29 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>{tr("Cancel")}</Button>
-            <Button data-testid="coupon-create" disabled={act.isPending || (!form.allPlans && form.plans.length === 0)}
-              onClick={() => act.mutate({ op: "coupon.create", id: "", data: {
-                code: form.code || undefined, label: form.label, freeMonths: form.freeMonths, cardRequired: form.cardRequired,
-                plans: form.allPlans ? ["ALL"] : form.plans, maxRedemptions: form.maxRedemptions || null,
-                expiresAt: form.expiresAt ? `${form.expiresAt}T23:59:59Z` : null,
-              } }, { onSuccess: () => setOpen(false) })}>{tr("Create coupon")}</Button>
+            {editing ? (
+              <Button data-testid="coupon-save" disabled={act.isPending || (!form.allPlans && form.plans.length === 0)}
+                onClick={() => act.mutate({ op: "coupon.update", id: editing.id, data: payload() }, { onSuccess: () => { setOpen(false); setEditing(null); } })}>{tr("Save changes")}</Button>
+            ) : (
+              <Button data-testid="coupon-create" disabled={act.isPending || (!form.allPlans && form.plans.length === 0)}
+                onClick={() => act.mutate({ op: "coupon.create", id: "", data: { ...payload(), code: form.code || undefined, cardRequired: form.cardRequired } },
+                  { onSuccess: () => setOpen(false) })}>{tr("Create coupon")}</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete an unused coupon */}
+      <Dialog open={!!removing} onOpenChange={(o) => { if (!o) setRemoving(null); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{tr("Delete {code}?", { code: removing?.code ?? "" })}</DialogTitle>
+            <DialogDescription>{tr("Nobody has used this code. Links and QR codes already shared will stop working. This cannot be undone.")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setRemoving(null)}>{tr("Cancel")}</Button>
+            <Button variant="destructive" data-testid="coupon-delete-confirm" disabled={act.isPending}
+              onClick={() => removing && act.mutate({ op: "coupon.delete", id: removing.id }, { onSuccess: () => setRemoving(null) })}>{tr("Delete")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -209,7 +255,7 @@ export function AdminCoupons({ coupons }: { coupons: CouponRow[] }) {
                 <span className="min-w-0">
                   <span className="block font-medium">{r.tenantName}</span>
                   <span className="block text-xs text-muted-foreground">
-                    {planDef(r.planCode).name} · {r.mode === "CARD" ? "card" : "no card"} · {r.source} · {fmtDate(r.createdAt)}{r.endsAt ? ` · free until ${fmtDate(r.endsAt)}` : ""}
+                    {planDef(r.planCode).name} · {r.mode === "CARD" ? tr("card") : tr("no card")} · {r.source} · {fmtDate(r.createdAt)}{r.endsAt ? ` · ${tr("free until {date}", { date: fmtDate(r.endsAt) })}` : ""}
                   </span>
                 </span>
                 <StatusBadge status={r.status} />

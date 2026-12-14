@@ -17,7 +17,7 @@ import {
 import { createInvitation, requestOrigin, slugifyOrg } from "@/lib/onboarding";
 import { foldForSearch } from "@/lib/search";
 import { PLAN_CATALOG, PLAN_ORDER } from "@/lib/plans";
-import { CODE_RE, MAX_FREE_MONTHS, generateCode, normaliseCode, publicPromo, redemptionsFor } from "@/lib/promo";
+import { CODE_RE, MAX_FREE_MONTHS, PromoError, deletePromo, generateCode, normaliseCode, publicPromo, redemptionsFor, updatePromo } from "@/lib/promo";
 import { InviteError, createCustomerInvitation, draftInvitation, offerLine, resendCustomerInvitation } from "@/lib/customer-invite";
 import { testSmtpConnection, outboxStats, smtpMode } from "@/lib/mail";
 
@@ -1615,6 +1615,35 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             resource: `coupon:${coupon.code}`, severity: "INFO", detail: `${coupon.code} ${updated.active ? "can be used again" : "switched off (workspaces that used it keep their free period)"}`,
           });
           return jsonOk({ ok: true, message: `Coupon ${coupon.code} ${updated.active ? "active again" : "switched off"}` });
+        }
+        if (op === "coupon.update") {
+          try {
+            const { promo, changed } = await updatePromo(db, id, {
+              label: data.label, freeMonths: data.freeMonths, plans: data.plans, maxRedemptions: data.maxRedemptions, expiresAt: data.expiresAt,
+            });
+            if (changed.length === 0) return jsonOk({ ok: true, message: `Coupon ${promo.code}: nothing changed` });
+            await recordAudit({
+              actor, actorRole: "PLATFORM_ADMIN", action: "billing.coupon_updated", resource: `coupon:${promo.code}`, severity: "WARNING",
+              detail: `${promo.code} now: ${changed.join(", ")}`,
+            });
+            return jsonOk({ ok: true, message: `Coupon ${promo.code} updated` });
+          } catch (err) {
+            if (err instanceof PromoError) return jsonError(err.message, err.message === "Coupon not found" ? 404 : 400);
+            throw err;
+          }
+        }
+        if (op === "coupon.delete") {
+          try {
+            const promo = await deletePromo(db, id);
+            await recordAudit({
+              actor, actorRole: "PLATFORM_ADMIN", action: "billing.coupon_deleted", resource: `coupon:${promo.code}`, severity: "WARNING",
+              detail: `${promo.code} deleted (never used)`,
+            });
+            return jsonOk({ ok: true, message: `Coupon ${promo.code} deleted` });
+          } catch (err) {
+            if (err instanceof PromoError) return jsonError(err.message, err.message === "Coupon not found" ? 404 : 409);
+            throw err;
+          }
         }
 
         if (op === "create-plan") {

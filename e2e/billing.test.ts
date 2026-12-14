@@ -933,4 +933,40 @@ describe("free-month coupons", () => {
     expect((await db.promoRedemption.findUniqueOrThrow({ where: { tenantId: t.id } })).status).toBe("ENDED");
     expect(await mails()).toHaveLength(2);
   });
+
+  test("admins edit and delete coupons within the rules: fixed code and card choice, months and plans only while unused", async () => {
+    const fresh = await db.promoCode.create({ data: { code: "EDIT-ME", label: "Edit me", plans: "ALL", maxRedemptions: 5 } });
+    const later = new Date(Date.now() + 60 * 86_400_000);
+    const r1 = await promo.updatePromo(db, fresh.id, { label: "  Spring   offer ", freeMonths: 2, plans: ["STARTER", "BOGUS"], maxRedemptions: "", expiresAt: later.toISOString() });
+    expect(r1.promo).toMatchObject({ label: "Spring offer", freeMonths: 2, plans: "STARTER", maxRedemptions: null });
+    expect(r1.promo.expiresAt?.getTime()).toBe(later.getTime());
+    expect(r1.changed).toHaveLength(5);
+    expect((await promo.updatePromo(db, fresh.id, { label: "Spring offer", freeMonths: 2 })).changed).toEqual([]);
+    await expect(promo.updatePromo(db, fresh.id, { label: "  " })).rejects.toThrow("cannot be empty");
+    await expect(promo.updatePromo(db, fresh.id, { freeMonths: 4 })).rejects.toThrow("1 to 3");
+    await expect(promo.updatePromo(db, fresh.id, { expiresAt: new Date(Date.now() - 1000).toISOString() })).rejects.toThrow("in the future");
+    await expect(promo.updatePromo(db, fresh.id, { plans: ["BOGUS"] })).rejects.toThrow("Choose the plans");
+    await expect(promo.updatePromo(db, "missing-id", { label: "x" })).rejects.toThrow("not found");
+
+    // Once used: months and plans are fixed, the limit cannot drop below the uses, and it cannot be deleted.
+    const t = await workspace();
+    await redeem(t.id, "EDIT-ME");
+    await expect(promo.updatePromo(db, fresh.id, { freeMonths: 1 })).rejects.toThrow("once the code has been used");
+    await expect(promo.updatePromo(db, fresh.id, { plans: ["ALL"] })).rejects.toThrow("once the code has been used");
+    await expect(promo.updatePromo(db, fresh.id, { maxRedemptions: 0 })).rejects.toThrow("empty for unlimited");
+    const r2 = await promo.updatePromo(db, fresh.id, { label: "Spring offer 2", maxRedemptions: 1, expiresAt: null });
+    expect(r2.promo).toMatchObject({ label: "Spring offer 2", maxRedemptions: 1, expiresAt: null });
+    await expect(promo.deletePromo(db, fresh.id)).rejects.toThrow("switch it off instead");
+
+    // Unused: deleted, unless a pending customer invitation carries it.
+    const spare = await db.promoCode.create({ data: { code: "SPARE-ONE", label: "Spare" } });
+    const inv = await db.customerInvitation.create({ data: {
+      email: "invitee@example.test", name: "Invitee", access: "NONE", promoCodeId: spare.id, tokenHash: "spare-hash",
+      expiresAt: new Date(Date.now() + 86_400_000),
+    } });
+    await expect(promo.deletePromo(db, spare.id)).rejects.toThrow("pending customer invitation");
+    await db.customerInvitation.update({ where: { id: inv.id }, data: { status: "REVOKED" } });
+    await promo.deletePromo(db, spare.id);
+    expect(await db.promoCode.findUnique({ where: { id: spare.id } })).toBeNull();
+  });
 });

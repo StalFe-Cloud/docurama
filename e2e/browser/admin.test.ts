@@ -71,4 +71,34 @@ describe("platform admin console", () => {
       await seeText(page, /Save SMTP/);
       await seeText(page, /Save TSA/);
     }));
+
+  /* ── Billing > Coupons (src/components/portal/admin/admin-coupons.tsx) ── */
+  flow("an admin creates, edits and deletes a coupon", async (b) =>
+    withPage(b, async (page) => {
+      await signInAdmin(page);
+      await clickText(page, "Billing");
+      const code = `UI-${Date.now().toString(36).toUpperCase()}`;
+
+      await page.getByTestId("coupon-new").click();
+      await page.locator("#coupon-code").fill(code);
+      await page.locator("#coupon-label").fill("Browser test");
+      await page.locator("#coupon-max").fill("5");
+      await page.getByTestId("coupon-create").click();
+      const row = page.getByTestId(`coupon-${code}`);
+      await row.getByText("Browser test").waitFor();
+
+      // Edit: the code and the card choice are locked; label and limit change.
+      await page.getByTestId(`coupon-edit-${code}`).click();
+      if (!(await page.locator("#coupon-code").isDisabled())) throw new Error("the code should be locked when editing");
+      await page.locator("#coupon-label").fill("Browser test edited");
+      await page.locator("#coupon-max").fill("9");
+      await page.getByTestId("coupon-save").click();
+      await row.getByText(/Browser test edited/).waitFor();
+      await row.getByText(/used 0 of 9/).waitFor();
+
+      // Delete: an unused code can go, after a confirmation.
+      await page.getByTestId(`coupon-delete-${code}`).click();
+      await page.getByTestId("coupon-delete-confirm").click();
+      await row.waitFor({ state: "detached" });
+    }));
 });

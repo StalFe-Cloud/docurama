@@ -204,3 +204,74 @@ export async function runPromoPass(opts: { now?: Date; limit?: number } = {}): P
   out.ended = ended.count;
   return out;
 }
+
+/**
+ * Edit a coupon (Admin > Billing > Coupons). The code and how it starts (card
+ * or no card) never change: customers may already hold the link, and a
+ * workspace mid-trial keeps the terms it got. The free months and plans change
+ * only while nobody has used it; the label, the use limit (not below the uses
+ * so far) and the end date (empty, or in the future) change at any time.
+ * Returns the fields that changed, for the audit log.
+ */
+export type PromoEdit = { label?: unknown; freeMonths?: unknown; plans?: unknown; maxRedemptions?: unknown; expiresAt?: unknown };
+
+export async function updatePromo(client: Client, id: string, input: PromoEdit, now = new Date()): Promise<{ promo: PromoCode; changed: string[] }> {
+  const promo = await client.promoCode.findUnique({ where: { id } });
+  if (!promo) throw new PromoError("Coupon not found");
+  const data: Prisma.PromoCodeUpdateInput = {};
+  const changed: string[] = [];
+
+  if (input.label !== undefined) {
+    const label = String(input.label ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (!label) throw new PromoError("The label cannot be empty");
+    if (label !== promo.label) { data.label = label; changed.push(`label "${label}"`); }
+  }
+  if (input.freeMonths !== undefined) {
+    const freeMonths = Math.round(Number(input.freeMonths));
+    if (!(freeMonths >= 1 && freeMonths <= MAX_FREE_MONTHS)) throw new PromoError(`Free months: 1 to ${MAX_FREE_MONTHS}`);
+    if (freeMonths !== promo.freeMonths) {
+      if (promo.redemptionCount > 0) throw new PromoError("The free months cannot change once the code has been used");
+      data.freeMonths = freeMonths; changed.push(`${freeMonths} free month(s)`);
+    }
+  }
+  if (input.plans !== undefined) {
+    const list = Array.isArray(input.plans) ? (input.plans as unknown[]).map((p) => String(p).toUpperCase()) : [];
+    const plans = list.length === 0 || list.includes("ALL") ? "ALL" : list.filter((p) => PLAN_ORDER.includes(p as never)).join("|");
+    if (!plans) throw new PromoError("Choose the plans this code is for");
+    if (plans !== promo.plans) {
+      if (promo.redemptionCount > 0) throw new PromoError("The plans cannot change once the code has been used");
+      data.plans = plans; changed.push(`plans ${plans}`);
+    }
+  }
+  if (input.maxRedemptions !== undefined) {
+    const raw = input.maxRedemptions;
+    const max = raw === null || raw === "" ? null : Math.round(Number(raw));
+    if (max !== null && !(max >= 1 && max <= 1_000_000)) throw new PromoError("Maximum uses: empty for unlimited, or 1 or more");
+    if (max !== null && max < promo.redemptionCount) throw new PromoError(`Maximum uses cannot be below the ${promo.redemptionCount} use(s) so far`);
+    if (max !== promo.maxRedemptions) { data.maxRedemptions = max; changed.push(max === null ? "unlimited uses" : `up to ${max} uses`); }
+  }
+  if (input.expiresAt !== undefined) {
+    const expiresAt = input.expiresAt ? new Date(String(input.expiresAt)) : null;
+    if (expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= now)) throw new PromoError("The expiry date must be in the future");
+    if ((expiresAt?.getTime() ?? null) !== (promo.expiresAt?.getTime() ?? null)) {
+      data.expiresAt = expiresAt; changed.push(expiresAt ? `until ${expiresAt.toISOString().slice(0, 10)}` : "no end date");
+    }
+  }
+  if (changed.length === 0) return { promo, changed };
+  return { promo: await client.promoCode.update({ where: { id }, data }), changed };
+}
+
+/**
+ * Delete a coupon nobody has used and no pending customer invitation carries.
+ * A used one is switched off instead: its history stays with the workspaces.
+ */
+export async function deletePromo(client: Client, id: string): Promise<PromoCode> {
+  const promo = await client.promoCode.findUnique({ where: { id } });
+  if (!promo) throw new PromoError("Coupon not found");
+  const used = promo.redemptionCount > 0 || (await client.promoRedemption.count({ where: { promoCodeId: id } })) > 0;
+  if (used) throw new PromoError("This code has been used: switch it off instead, so its history stays");
+  const invited = await client.customerInvitation.count({ where: { promoCodeId: id, status: "PENDING" } });
+  if (invited > 0) throw new PromoError(`${invited} pending customer invitation(s) carry this code: cancel them first, or switch the code off`);
+  await client.promoCode.delete({ where: { id } });
+  return promo;
+}
