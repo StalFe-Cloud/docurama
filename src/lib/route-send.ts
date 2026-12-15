@@ -8,11 +8,13 @@ import { randomBytes } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { isRoutingMode, planRoute, type RecipientRole, type RoutingMode, type StepRules } from "@/lib/routing";
 import { queueEnvelopeEvent } from "@/lib/webhooks";
-import { queueTurn, queueWithdrawn } from "@/lib/notify";
+import { queueCopyView, queueTurn, queueWithdrawn } from "@/lib/notify";
 
 type Tx = Prisma.TransactionClient;
 
-export type RecipientDraft = { name: string; email: string; role: RecipientRole; step?: number };
+export type RecipientDraft = { name: string; email: string; role: RecipientRole; step?: number;
+  /** Copy recipients: the step from which they may also view the document (null: a copy at the end only). */
+  viewStep?: number | null };
 
 export const parseRecipientRole = (v: unknown): RecipientRole => (v === "CC" ? "CC" : v === "APPROVER" ? "APPROVER" : "SIGNER");
 
@@ -22,6 +24,17 @@ export async function resolveRoutingMode(tx: Tx, tenantId: string, requested: un
   const prefs = await tx.esignPreferences.findUnique({ where: { tenantId }, select: { defaultRouting: true } });
   return isRoutingMode(prefs?.defaultRouting) ? prefs.defaultRouting : "SEQUENTIAL";
 }
+
+/** "Notify me when each step completes": the sender's choice, else the workspace default; never for self-signing. */
+export async function resolveNotifyEachStep(tx: Tx, tenantId: string, requested: unknown, selfSign = false): Promise<boolean> {
+  if (selfSign) return false;
+  if (typeof requested === "boolean") return requested;
+  const prefs = await tx.esignPreferences.findUnique({ where: { tenantId }, select: { defaultNotifyEachStep: true } });
+  return prefs?.defaultNotifyEachStep ?? false;
+}
+
+/** A copy recipient's view step from a request body (a whole number), else null. */
+export const parseViewStep = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) ? v : null);
 
 /** {"2": "ANY"} from a request body; anything else is ignored. */
 export function parseStepRulesInput(v: unknown): StepRules {
@@ -33,12 +46,14 @@ export function parseStepRulesInput(v: unknown): StepRules {
   return out;
 }
 
-export type PlannedRecipient = RecipientDraft & { step: number; status: string; invitedAt: Date | null; accessToken: string };
+export type PlannedRecipient = RecipientDraft & { step: number; status: string; invitedAt: Date | null; accessToken: string; viewFromStep: number | null };
 
 /**
  * Steps and starting statuses (throws RouteError on an impossible route):
  * the first step's people are PENDING and invited now, later steps WAITING
- * until their turn, copy recipients PENDING (told at sending, outside the route).
+ * until their turn, copy recipients PENDING (told at sending, outside the
+ * route). A copy recipient who may view from the first step is revealed now
+ * (invitedAt set); one who views from a later step when it comes.
  */
 export function planRecipients(mode: RoutingMode, drafts: RecipientDraft[], rules: StepRules, now: Date): { recipients: PlannedRecipient[]; rules: StepRules } {
   const plan = planRoute(mode, drafts, rules);
@@ -48,7 +63,9 @@ export function planRecipients(mode: RoutingMode, drafts: RecipientDraft[], rule
     recipients: drafts.map((d, i) => {
       const step = plan.steps[i];
       const now1 = d.role === "CC" || step === first;
-      return { ...d, step, status: now1 ? "PENDING" : "WAITING", invitedAt: d.role !== "CC" && step === first ? now : null, accessToken: randomBytes(32).toString("base64url") };
+      const viewFromStep = d.role === "CC" ? plan.viewSteps[i] ?? null : null;
+      const invitedAt = d.role === "CC" ? (viewFromStep === first ? now : null) : step === first ? now : null;
+      return { ...d, step, status: now1 ? "PENDING" : "WAITING", invitedAt, viewFromStep, accessToken: randomBytes(32).toString("base64url") };
     }),
   };
 }
@@ -63,6 +80,23 @@ export async function announceTurn(tx: Tx, tenantId: string, envelope: { publicC
   }
 }
 
+/**
+ * Copy recipients whose view step has come (their invitedAt is already set by
+ * the caller): an event each and their view-only link. `stepIndex` is the
+ * step's position in the route ("step 2"), as the audit trail counts.
+ */
+export async function revealCopies(tx: Tx, envelope: {
+  id: string; tenantId: string; publicCode: string; title: string; message?: string | null; signingDeadline?: Date | null; locale?: string | null;
+  createdBy: { email: string; firstName?: string | null; lastName?: string | null; locale?: string | null };
+}, copies: { name: string; email: string; accessToken: string | null; locale?: string | null }[], input: { origin: string; now: Date; stepIndex: number }): Promise<void> {
+  if (!copies.length) return;
+  await tx.envelopeEvent.createMany({ data: copies.map((c) => ({
+    envelopeId: envelope.id, actor: "Docurama", action: "COPY_VIEW", at: input.now,
+    detail: `${c.name} <${c.email}> can now view the document (step ${input.stepIndex}); view-only link queued`,
+  })) });
+  await queueCopyView(tx, envelope, copies, { origin: input.origin, createdAt: input.now });
+}
+
 export class SwapError extends Error {
   constructor(message: string, public status = 400) { super(message); }
 }
@@ -75,7 +109,7 @@ type SwapEnvelope = {
   recipients: { id: string; email: string }[];
   createdBy: { email: string; firstName?: string | null; lastName?: string | null; locale?: string | null };
 };
-type SwapRecipient = { id: string; name: string; email: string; role: string; status: string; step: number; invitedAt: Date | null; locale?: string | null };
+type SwapRecipient = { id: string; name: string; email: string; role: string; status: string; step: number; invitedAt: Date | null; locale?: string | null; viewFromStep?: number | null };
 
 /**
  * Someone else takes a recipient's place before they acted: the sender
@@ -83,7 +117,9 @@ type SwapRecipient = { id: string; name: string; email: string; role: string; st
  * the document (delegation, when the workspace allows it). Same row, same
  * step and verification method; a new private link (the old one stops
  * working), their placed fields move to the new person, and it is audited.
- * The new person is invited at once when it is already this step's turn.
+ * The new person is invited at once when it is already this step's turn. A
+ * copy recipient keeps the row's view step: the new person gets the
+ * view-only link too when that step was already reached (invitedAt set).
  */
 export async function swapRecipient(tx: Tx, envelope: SwapEnvelope, recipient: SwapRecipient, to: { name: string; email: string }, input: {
   kind: "REPLACED" | "DELEGATED"; actor: string; reason?: string; origin: string; now: Date;
@@ -127,6 +163,10 @@ export async function swapRecipient(tx: Tx, envelope: SwapEnvelope, recipient: S
   if (invited) {
     await queueTurn(tx, envelope, [{ name, email, role: recipient.role, accessToken }], { origin: input.origin, createdAt: input.now });
     if (recipient.role !== "CC") await announceTurn(tx, envelope.tenantId, envelope, recipient.step, [{ name, email, role: recipient.role }]);
+  }
+  // The view step already came for the previous copy recipient: the new one may view too.
+  if (recipient.role === "CC" && recipient.viewFromStep != null && recipient.invitedAt) {
+    await queueCopyView(tx, envelope, [{ name, email, accessToken }], { origin: input.origin, createdAt: input.now });
   }
   // The sender replaced someone who already had a link: tell them it stopped working.
   if (input.kind === "REPLACED" && (recipient.role === "CC" || recipient.status !== "WAITING")) {

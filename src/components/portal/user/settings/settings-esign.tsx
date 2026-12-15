@@ -46,7 +46,7 @@ type EsignData = {
     sealOnCompletion: boolean; requireReauth: boolean; signatureLevel: string;
     part11Mode: boolean; consentText: string | null; consentVersion: string;
     defaultSignerAuth?: string;
-    defaultRouting?: string; allowDelegation?: boolean;
+    defaultRouting?: string; allowDelegation?: boolean; defaultNotifyEachStep?: boolean;
   };
   routingPresets?: RoutingPresetView[];
   canEdit?: boolean;
@@ -87,7 +87,8 @@ function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs
   const initial = (prefs.defaultRouting ?? "SEQUENTIAL") as RoutingMode;
   const [mode, setMode] = useState<RoutingMode>(initial);
   const [delegation, setDelegation] = useState(prefs.allowDelegation === true);
-  const dirty = mode !== initial || delegation !== (prefs.allowDelegation === true);
+  const [stepNotices, setStepNotices] = useState(prefs.defaultNotifyEachStep === true);
+  const dirty = mode !== initial || delegation !== (prefs.allowDelegation === true) || stepNotices !== (prefs.defaultNotifyEachStep === true);
   return (
     <Card data-testid="signing-order-settings">
       <CardHeader>
@@ -112,8 +113,13 @@ function SigningOrderCard({ prefs, presets, canEdit }: { prefs: EsignData["prefs
           label={tr("Let recipients forward a document to a colleague")}
           desc={tr("A signer or approver can hand their turn to someone else, with a reason. You are told who and why, and it is recorded in the audit trail. Off by default.")}
         />
+        <ToggleRow
+          checked={stepNotices} onCheckedChange={setStepNotices} disabled={!canEdit}
+          label={tr("Notify the sender when each step completes (default for new documents)")}
+          desc={tr("For documents with several steps, the sender gets one email as each step is done, saying who is now due. The sender can change this for each document when sending. Off by default.")}
+        />
         {canEdit && (
-          <Button size="sm" disabled={!dirty || act.isPending} onClick={() => act.mutate({ op: "signingOrder.save", data: { defaultRouting: mode, allowDelegation: delegation } })}>
+          <Button size="sm" disabled={!dirty || act.isPending} onClick={() => act.mutate({ op: "signingOrder.save", data: { defaultRouting: mode, allowDelegation: delegation, defaultNotifyEachStep: stepNotices } })}>
             <Save className="h-4 w-4" aria-hidden />{" "}{tr("Save signing order")}</Button>
         )}
         <div className="space-y-2 border-t pt-4">

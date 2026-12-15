@@ -134,6 +134,43 @@ describe("email templates", () => {
     expect(r.html).toContain('href="https://app.test/sign/abc"');
   });
 
+  test("step notices: the step email and the copy recipient's view link, escaped, with their button", () => {
+    const step = renderEmail("stepdone", {
+      "recipient.name": "Alexandra", "document.title": "Contrat <cadre> & \"annexe\"", "step.index": "2", "step.total": "3",
+      "waiting.on": "Bo <b>Lund</b>", link: "https://app.test/documents?code=ABC&x=<1>",
+    });
+    expect(step.subject).toBe("Step 2 of 3 completed: Contrat <cadre> & \"annexe\"");
+    expect(step.text).toContain("Step 2 of 3 of \"Contrat <cadre> & \"annexe\"\" is complete, and the next step has started.");
+    expect(step.text).toContain("Now waiting on: Bo <b>Lund</b>.");
+    expect(step.html).not.toContain("<cadre>");
+    expect(step.html).not.toContain("<b>Lund");
+    expect(step.html).toContain("Contrat &lt;cadre&gt; &amp; &quot;annexe&quot;");
+    expect(step.html).toContain('href="https://app.test/documents?code=ABC&amp;x=&lt;1&gt;"');
+    expect(step.html).toContain(">Open the document<");
+    // Nobody to wait on: that sentence goes, the rest stays.
+    const bare = renderEmail("stepdone", { "recipient.name": "Alexandra", "document.title": "T", "step.index": "1", "step.total": "2", link: "https://app.test/d" });
+    expect(bare.text).not.toContain("waiting on");
+    expect(bare.text).toContain("Step 1 of 2 of \"T\" is complete");
+
+    const view = renderEmail("ccview", {
+      "recipient.name": "Carl <i>", "sender.name": "Alexandra Fischer", "document.title": "<script>x</script>", "document.code": "DOC-123",
+      link: "https://app.test/sign/tok",
+    });
+    expect(view.subject).toBe("You can now view <script>x</script>");
+    expect(view.text).toContain("Hello Carl <i>,");
+    expect(view.text).toContain("No action is needed from you; you will receive the signed files once everyone has signed.");
+    expect(view.text).toContain("https://app.test/sign/tok");
+    expect(view.text).toContain("DOC-123");
+    expect(view.html).not.toContain("<script>");
+    expect(view.html).not.toContain("Carl <i>");
+    expect(view.html).toContain('href="https://app.test/sign/tok"');
+    expect(view.html).toContain(">View the document<");
+    // Fixed wording: a workspace's overrides never apply to these.
+    const over = renderEmail("ccview", { "document.title": "T", link: "https://app.test/sign/t" },
+      { overrides: { invite: { subject: "Custom", body: "Custom" } } as never });
+    expect(over.subject).toBe("You can now view T");
+  });
+
   test("invitations use the workspace's wording, logo and Reply-To", async () => {
     await db.personalization.create({ data: {
       tenantId: tenant.id, logo: `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]).toString("base64")}`, logoSha256: "a".repeat(64),

@@ -38,6 +38,8 @@ export interface BuilderRecipient {
   role?: string;
   /** Signing order step (custom steps only). */
   step?: number;
+  /** Copy recipients: the step from which they may also view the document (null: a copy at the end only). */
+  viewStep?: number | null;
   /** Signer verification: EMAIL (private link only) | EMAIL_OTP | SMS_OTP |
    * EMAIL_AND_SMS_OTP. Undefined falls back to the workspace default. */
   verification?: string;
@@ -156,6 +158,7 @@ export function DocumentBuilder({
   message,
   initialFields,
   routing: initialRouting,
+  defaultNotifyEachStep = false,
   onClose,
   onSend,
   isSending = false,
@@ -170,6 +173,8 @@ export function DocumentBuilder({
   initialFields?: PlacedField[];
   /** The signing order chosen so far (send dialog or workspace default). */
   routing: RoutingChoice;
+  /** The workspace default for "Notify me when each step completes". */
+  defaultNotifyEachStep?: boolean;
   onClose: (draft: BuilderDraft) => void;
   onSend: (fields: PlacedField[], recipients: BuilderRecipient[], title: string, routing: RoutingChoice) => void;
   isSending?: boolean;
@@ -191,16 +196,20 @@ export function DocumentBuilder({
     return signersOnly.length > 0 ? signersOnly : [{ name: "", email: "" }];
   });
   const everyone = combineRecipients(builderRecipients, others);
-  // Steps set in the signing order editor go back to whichever list holds the person.
+  // Steps (and copy recipients' view steps) set in the signing order editor
+  // go back to whichever list holds the person.
   const setEveryone = (next: BuilderRecipient[]) => {
     const signerSteps: (number | undefined)[] = [];
-    const otherSteps = new Map<number, number | undefined>();
+    const otherSteps = new Map<number, BuilderRecipient | undefined>();
     everyone.forEach((r, i) => {
       const o = others.findIndex((x) => x.r === r);
-      if (o >= 0) otherSteps.set(o, next[i]?.step); else signerSteps.push(next[i]?.step);
+      if (o >= 0) otherSteps.set(o, next[i]); else signerSteps.push(next[i]?.step);
     });
     setBuilderRecipients((prev) => prev.map((r, k) => ({ ...r, step: signerSteps[k] })));
-    setOthers((prev) => prev.map((x, k) => ({ ...x, r: { ...x.r, step: otherSteps.has(k) ? otherSteps.get(k) : x.r.step } })));
+    setOthers((prev) => prev.map((x, k) => {
+      const n = otherSteps.get(k);
+      return { ...x, r: n ? { ...x.r, step: n.step, viewStep: n.viewStep } : x.r };
+    }));
   };
   const defaultTitle = title || documentFilename.replace(/\.pdf$/i, "").replace(/[-_]+/g, " ");
   const [docTitle, setDocTitle] = useState(defaultTitle);
@@ -930,7 +939,7 @@ export function DocumentBuilder({
               <p className="text-[11px] text-slate-400">{tr("Also on this envelope:")}{" "}{others.map(({ r }) => `${r.name || r.email} (${r.role === "CC" ? "gets a copy" : "approves"})`).join(", ")}{tr(". Change them in the send dialog.")}</p>
             )}
             <div className="rounded-lg border border-slate-800 p-3">
-              <RoutingEditor tone="dark" recipients={everyone} onRecipients={setEveryone} routing={routing} onRouting={setRouting} />
+              <RoutingEditor tone="dark" recipients={everyone} onRecipients={setEveryone} routing={routing} onRouting={setRouting} defaultNotifyEachStep={defaultNotifyEachStep} />
             </div>
           </div>
 

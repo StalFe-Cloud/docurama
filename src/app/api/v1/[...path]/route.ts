@@ -107,7 +107,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           attestedAt: e.attestedAt?.toISOString() ?? null,
           verifiedSenderDomain: e.verifiedSenderDomain,
           // Signing order (src/lib/routing.ts) and lifecycle dates (src/lib/lifecycle.ts).
-          routing: e.routing, stepRules: parseStepRules(e.stepRules),
+          routing: e.routing, stepRules: parseStepRules(e.stepRules), notifyEachStep: e.notifyEachStep,
           signingDeadline: e.signingDeadline?.toISOString() ?? null,
           filesDeleteAt: e.filesDeleteAt?.toISOString() ?? null, filesDeletedAt: e.filesDeletedAt?.toISOString() ?? null,
           anonymiseAt: e.anonymiseAt?.toISOString() ?? null, anonymisedAt: e.anonymisedAt?.toISOString() ?? null,

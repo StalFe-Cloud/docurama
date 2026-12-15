@@ -21,7 +21,10 @@ import { datesOnEnd, deadlineOnSend, deleteEnvelopeFiles } from "@/lib/lifecycle
 import { RANGES, DAY_MS, endOfChosenDay } from "@/lib/retention";
 import { RouteError, describeRoute, dueNow, parseStepRules } from "@/lib/routing";
 import { asLocale, isLocale } from "@/lib/locale";
-import { SwapError, announceTurn, parseRecipientRole, parseStepRulesInput, planRecipients, resolveRoutingMode, swapRecipient, type RecipientDraft } from "@/lib/route-send";
+import {
+  SwapError, announceTurn, parseRecipientRole, parseStepRulesInput, parseViewStep, planRecipients, resolveNotifyEachStep, resolveRoutingMode,
+  revealCopies, swapRecipient, type RecipientDraft,
+} from "@/lib/route-send";
 
 /**
  * A self-signer verifies on the signing page like any signer who needs a code,
@@ -105,7 +108,9 @@ export async function POST(req: NextRequest) {
         const role = parseRecipientRole(item.role);
         requested.push({ role, verification });
         const step = typeof item.step === "number" ? item.step : undefined;
-        return { name, email, role, step };
+        // Copy recipients: "can also view from step N" (null: a copy at the end only).
+        const viewStep = role === "CC" ? parseViewStep(item.viewStep) : null;
+        return { name, email, role, step, viewStep };
       });
       if (!recipients.some((item) => item.role === "SIGNER")) return jsonError("At least one signer is required");
       const stepRulesInput = parseStepRulesInput(data.stepRules);
@@ -144,8 +149,10 @@ export async function POST(req: NextRequest) {
         } catch (error) {
           throw error instanceof RouteError ? jsonError(error.message) : error;
         }
+        // "Notify me when each step completes": the sender's choice, else the workspace default.
+        const notifyEachStep = await resolveNotifyEachStep(tx, tenantId, data.notifyEachStep, selfSign);
         const created = await tx.envelope.create({ data: {
-          locale, routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null,
+          locale, routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null, notifyEachStep,
           publicCode: code, title, titleLower: foldForSearch(title), tenantId, createdById: me.id, signingDeadline,
           documentId, templateId, status: "SENT", message: String(data.message ?? "").slice(0, 10_000),
           pages: document?.pageCount ?? template?.pages ?? 1, sha256: document?.sha256, createdAt: now,
@@ -160,6 +167,7 @@ export async function POST(req: NextRequest) {
         await tx.recipient.createMany({ data: planned.recipients.map((item, index) => ({
           envelopeId: created.id, name: item.name, email: item.email, role: item.role, authMethod: methods[index],
           order: index + 1, step: item.step, status: item.status, invitedAt: item.invitedAt, accessToken: item.accessToken,
+          viewFromStep: item.viewFromStep,
         })) });
         // Invited now: the first step's people and every copy recipient; later steps when their turn comes.
         const now1 = planned.recipients.filter((item) => item.status === "PENDING");
@@ -183,8 +191,11 @@ export async function POST(req: NextRequest) {
           { envelopeId: created.id, actor, action: "CREATED", at: now, detail: "Document prepared in Builder" },
           { envelopeId: created.id, actor: "Docurama", action: "SENT", at: now,
             detail: `Signing order: ${route}. Invitations queued for ${firstActors.length} recipient${firstActors.length === 1 ? "" : "s"}` +
-              (now1.length > firstActors.length ? `, copy notices for ${now1.length - firstActors.length}` : "") },
+              (now1.length > firstActors.length ? `, copy notices for ${now1.length - firstActors.length}` : "") +
+              (notifyEachStep ? ". The sender is emailed as each step completes" : "") },
         ] });
+        // Copy recipients who may view from the first step: their view-only link now, after the SENT event.
+        await revealCopies(tx, { ...created, createdBy: me }, planned.recipients.filter((item) => item.role === "CC" && item.invitedAt), { origin, now, stepIndex: 1 });
         await queueEnvelopeEvent(tx, tenantId, "envelope.sent", {
           code, title, status: "SENT", recipientCount: recipients.length, recipients,
         });

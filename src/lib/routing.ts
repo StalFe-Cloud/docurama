@@ -3,7 +3,8 @@
  *
  * An envelope's actors are its signers and approvers (copy recipients are
  * outside the route: they are told at sending and get the files at the
- * end). Each actor has a step. Steps run in ascending order; the people in
+ * end; a copy recipient may also view the document from a chosen step on,
+ * which the route reveals but never waits for). Each actor has a step. Steps run in ascending order; the people in
  * one step act in parallel. A step's rule says when it is done:
  *
  *   ALL  everyone in the step signed or approved (the default)
@@ -139,14 +140,31 @@ export function advance(recipients: RouteRecipient[], rules: StepRules): RouteAd
   return { complete: step === null, step, invite, skip };
 }
 
+/**
+ * The step an action just completed: the one that was current before it and
+ * is no longer current after it, while the envelope is not complete (the
+ * completion mail covers the last step). Compares the route itself, never
+ * who was invited, so envelopes sent before signing order (everyone already
+ * PENDING) are handled alike.
+ */
+export function completedStep(before: RouteRecipient[], after: RouteRecipient[], rules: StepRules): number | null {
+  const was = currentStep(before, rules);
+  const now = currentStep(after, rules);
+  return was !== null && now !== null && was !== now ? was : null;
+}
+
 /** Who is invited when the envelope is sent: the first step's actors, and every copy recipient's notice. */
 export function firstStep(recipients: RouteRecipient[], rules: StepRules): string[] {
   const step = currentStep(recipients, rules);
   return step === null ? [] : recipients.filter((r) => isActor(r) && r.step === step).map((r) => r.id);
 }
 
-export type RouteInput = { role: RecipientRole; step?: number };
-export type PlannedRoute = { steps: number[]; rules: StepRules };
+export type RouteInput = { role: RecipientRole; step?: number;
+  /** Copy recipients: the step from which they may also view the document (absent: a copy at the end only). */
+  viewStep?: number | null };
+export type PlannedRoute = { steps: number[]; rules: StepRules;
+  /** Aligned with the recipients: a copy recipient's view step in the planned numbering, else null. */
+  viewSteps: (number | null)[] };
 
 export class RouteError extends Error {}
 
@@ -154,14 +172,27 @@ export class RouteError extends Error {}
  * Steps for new recipients, from the sender's choice. SEQUENTIAL numbers the
  * actors 1, 2, 3 in the order given; PARALLEL puts them all in step 1; STEPS
  * keeps the steps given (renumbered 1..n in order) and their rules. Copy
- * recipients get step 0 (outside the route).
+ * recipients get step 0 (outside the route); the step from which one may
+ * view the document is numbered like the actors' steps and must be one of them.
  */
 export function planRoute(mode: RoutingMode, recipients: RouteInput[], rules: StepRules = {}): PlannedRoute {
   if (!recipients.some((r) => r.role === "SIGNER" || r.role === "APPROVER")) throw new RouteError("At least one signer or approver is required");
   if (!recipients.some((r) => r.role === "SIGNER")) throw new RouteError("At least one signer is required");
+  const hasView = (r: RouteInput): r is RouteInput & { viewStep: number } => r.role === "CC" && r.viewStep !== undefined && r.viewStep !== null;
+  const badView = () => new RouteError("A copy recipient can view the document only from one of the signing steps");
   let n = 0;
-  if (mode === "PARALLEL") return { steps: recipients.map((r) => (r.role === "CC" ? 0 : 1)), rules: {} };
-  if (mode === "SEQUENTIAL") return { steps: recipients.map((r) => (r.role === "CC" ? 0 : ++n)), rules: {} };
+  if (mode === "PARALLEL") {
+    return { steps: recipients.map((r) => (r.role === "CC" ? 0 : 1)), rules: {}, viewSteps: recipients.map((r) => (hasView(r) ? 1 : null)) };
+  }
+  if (mode === "SEQUENTIAL") {
+    const actors = recipients.filter(isActor).length;
+    const viewSteps = recipients.map((r) => {
+      if (!hasView(r)) return null;
+      if (!Number.isInteger(r.viewStep) || r.viewStep < 1 || r.viewStep > actors) throw badView();
+      return r.viewStep;
+    });
+    return { steps: recipients.map((r) => (r.role === "CC" ? 0 : ++n)), rules: {}, viewSteps };
+  }
   const given = recipients.map((r) => r.role === "CC" ? 0 : r.step);
   if (given.some((s, i) => recipients[i].role !== "CC" && (typeof s !== "number" || !Number.isInteger(s) || s < 1 || s > MAX_STEPS))) {
     throw new RouteError(`Give every signer and approver a step from 1 to ${MAX_STEPS}`);
@@ -174,7 +205,13 @@ export function planRoute(mode: RoutingMode, recipients: RouteInput[], rules: St
     const to = renumber.get(Number(k));
     if (to && rule === "ANY") out[String(to)] = "ANY";
   }
-  return { steps: given.map((s) => (s ? renumber.get(s)! : 0)), rules: out };
+  const viewSteps = recipients.map((r) => {
+    if (!hasView(r)) return null;
+    const to = renumber.get(r.viewStep);
+    if (!to) throw badView();
+    return to;
+  });
+  return { steps: given.map((s) => (s ? renumber.get(s)! : 0)), rules: out, viewSteps };
 }
 
 /** "Step 2 of 3" and who is next, for the signing page and the sender's alerts. */

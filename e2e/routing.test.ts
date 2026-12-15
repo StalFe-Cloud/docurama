@@ -48,6 +48,7 @@ const db = new PrismaClient();
 const routing = await import("../src/lib/routing");
 const envelopesRoute = await import("../src/app/api/workspace/envelopes/route");
 const signRoute = await import("../src/app/api/sign/[token]/route");
+const pagesRoute = await import("../src/app/api/sign/[token]/pages/[n]/route");
 const { verifyEnvelopeCode } = await import("../src/lib/verify");
 
 afterAll(async () => {
@@ -118,6 +119,51 @@ describe("routing engine", () => {
     // Bob already has his link: nobody is invited twice.
     expect(routing.advance(r, {})).toEqual({ complete: false, step: 2, invite: [], skip: [] });
     expect(routing.canAct(r[1], r, {})).toBe(true);
+  });
+
+  test("planRoute: a copy recipient's view step, in every mode", () => {
+    // PARALLEL: any view step is step 1; absent or null is a copy at the end only; never for actors.
+    expect(routing.planRoute("PARALLEL", [{ role: "SIGNER", viewStep: 2 }, { role: "CC", viewStep: 7 }, { role: "CC" }, { role: "CC", viewStep: null }]).viewSteps)
+      .toEqual([null, 1, null, null]);
+    // SEQUENTIAL: a position among the signers and approvers (CC do not count).
+    const seq = [{ role: "SIGNER" as const }, { role: "CC" as const, viewStep: 2 }, { role: "APPROVER" as const }, { role: "CC" as const }];
+    expect(routing.planRoute("SEQUENTIAL", seq).viewSteps).toEqual([null, 2, null, null]);
+    expect(routing.planRoute("SEQUENTIAL", seq).steps).toEqual([1, 0, 2, 0]);
+    for (const bad of [0, 3, -1, 1.5]) {
+      expect(() => routing.planRoute("SEQUENTIAL", [{ role: "SIGNER" }, { role: "APPROVER" }, { role: "CC", viewStep: bad }])).toThrow(routing.RouteError);
+    }
+    // STEPS: numbered like the actors' steps, renumbered with them; it must be one of them.
+    const custom = routing.planRoute("STEPS", [
+      { role: "SIGNER", step: 10 }, { role: "CC", viewStep: 30 }, { role: "APPROVER", step: 30 }, { role: "CC", viewStep: 10 }, { role: "SIGNER", step: 20 }, { role: "CC" },
+    ]);
+    expect(custom.steps).toEqual([1, 0, 3, 0, 2, 0]);
+    expect(custom.viewSteps).toEqual([null, 3, null, 1, null, null]);
+    expect(() => routing.planRoute("STEPS", [{ role: "SIGNER", step: 10 }, { role: "SIGNER", step: 30 }, { role: "CC", viewStep: 20 }]))
+      .toThrow(/only from one of the signing steps/);
+  });
+
+  test("completedStep: the step an action ended, never the last, whatever who was invited", () => {
+    const set = (r: R[], id: string, status: string) => r.map((p) => (p.id === id ? { ...p, status } : p));
+    // One after another.
+    const before = people([["Ann", "SIGNER", 1, "PENDING"], ["Bob", "SIGNER", 2, "WAITING"], ["Cid", "CC", 0, "PENDING"]]);
+    const mid = set(before, "Ann", "SIGNED");
+    expect(routing.completedStep(before, mid, {})).toBe(1);
+    // The last step: the envelope is complete, the completion mail covers it.
+    expect(routing.completedStep(mid, set(mid, "Bob", "SIGNED"), {})).toBeNull();
+    // Nothing changed.
+    expect(routing.completedStep(before, before, {})).toBeNull();
+    // An "everyone" step with one of two signed is not done.
+    const pair = people([["Ann", "SIGNER", 1, "PENDING"], ["Ben", "SIGNER", 1, "PENDING"], ["Rev", "APPROVER", 2, "WAITING"]]);
+    const half = set(pair, "Ann", "SIGNED");
+    expect(routing.completedStep(pair, half, {})).toBeNull();
+    expect(routing.completedStep(half, set(half, "Ben", "SIGNED"), {})).toBe(1);
+    // "Any one of": the first action ends the step (the others are skipped after it).
+    const any = people([["Ann", "SIGNER", 1, "SIGNED"], ["Dir1", "SIGNER", 2, "PENDING"], ["Dir2", "SIGNER", 2, "PENDING"], ["Rev", "APPROVER", 3, "WAITING"]]);
+    expect(routing.completedStep(any, set(set(any, "Dir2", "SIGNED"), "Dir1", "SKIPPED"), { "2": "ANY" })).toBe(2);
+    // Sent before signing order: everyone already PENDING, nobody is invited, a step still completes.
+    const legacy = people([["Ann", "SIGNER", 1, "PENDING"], ["Bob", "SIGNER", 2, "PENDING"], ["Cy", "SIGNER", 3, "PENDING"]]);
+    expect(routing.advance(set(legacy, "Ann", "SIGNED"), {}).invite).toEqual([]);
+    expect(routing.completedStep(legacy, set(legacy, "Ann", "SIGNED"), {})).toBe(1);
   });
 });
 
@@ -365,5 +411,228 @@ describe("changing people", () => {
     } finally {
       await db.esignPreferences.update({ where: { tenantId: tenant.id }, data: { allowDelegation: false } });
     }
+  });
+});
+
+/* ── Step notices: the sender's email per step, copy recipients who view early ── */
+
+/** The sender's emails about one envelope (titles overlap: "… 1" is in "… 10", the link's code does not). */
+const senderMails = async (code: string, template: string) =>
+  (await mails(sender.email, template)).filter((m) => m.linkUrl?.endsWith(`code=${encodeURIComponent(code)}`));
+
+async function page(token: string, n = 1) {
+  const res = await pagesRoute.GET(new NextRequest(`https://app.docurama.test/api/sign/${token}/pages/${n}`), { params: Promise.resolve({ token, n: String(n) }) });
+  return { status: res.status, json: res.headers.get("content-type")?.includes("json") ? (await res.json()) as Record<string, unknown> : {} };
+}
+
+describe("notify me when each step completes", () => {
+  test("one after another: one step email per completed step, in place of the signature alert; none for the last", async () => {
+    const { env, by } = await send([
+      { who: "ann", name: "Ann Martin" }, { who: "bob", name: "Bob Durand" }, { who: "cy", name: "Cy Leroy" },
+      { who: "cc", name: "Carl Copy", role: "CC", viewStep: 2 }, { who: "plain", name: "Paula Plain", role: "CC" },
+    ], { routing: "SEQUENTIAL", notifyEachStep: true });
+    expect(env.notifyEachStep).toBe(true);
+    expect(env.recipients.map((r) => `${r.role}:${r.step}:${r.status}:${r.viewFromStep}`)).toEqual([
+      "SIGNER:1:PENDING:null", "SIGNER:2:WAITING:null", "SIGNER:3:WAITING:null", "CC:0:PENDING:2", "CC:0:PENDING:null",
+    ]);
+    const sent = await db.envelopeEvent.findFirstOrThrow({ where: { envelopeId: env.id, action: "SENT" } });
+    expect(sent.detail).toContain("The sender is emailed as each step completes");
+    // Step 2 has not started: the copy recipient has their notice, not their view link, and cannot view yet.
+    expect(by("cc").invitedAt).toBeNull();
+    expect(await mails(email("cc"), "COPY_NOTICE")).toHaveLength(1);
+    expect(await mails(email("cc"), "COPY_VIEW_LINK")).toHaveLength(0);
+    expect((await page(by("cc").accessToken)).status).toBe(403);
+
+    expect((await sign(by("ann").accessToken, { op: "sign", name: "Ann Martin" })).status).toBe(200);
+    const first = await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE");
+    expect(first).toHaveLength(1);
+    expect(first[0].subject).toBe(`Step 1 of 3 completed: ${env.title}`);
+    expect(first[0].bodyText).toContain("Now waiting on: Bob Durand.");
+    expect(await senderMails(env.publicCode, "SIGNED_NOTICE")).toHaveLength(0);
+    // Step 2 started: the copy recipient may now view, once.
+    const view = await mails(email("cc"), "COPY_VIEW_LINK");
+    expect(view).toHaveLength(1);
+    expect(view[0].linkUrl).toEndWith(`/sign/${by("cc").accessToken}`);
+    expect((await fresh(by("cc").id)).invitedAt).not.toBeNull();
+    expect((await fresh(by("cc").id)).status).toBe("PENDING");
+    const reveal = await db.envelopeEvent.findMany({ where: { envelopeId: env.id, action: "COPY_VIEW" } });
+    expect(reveal).toHaveLength(1);
+    expect(reveal[0].detail).toContain(`Carl Copy <${email("cc")}> can now view the document (step 2)`);
+    // Revealed: the page images are served (this envelope has no file, so the next check answers).
+    const shown = await page(by("cc").accessToken);
+    expect(shown.status).toBe(404);
+    expect(String(shown.json.error)).toContain("no attached document");
+    // The sign POST still refuses copy recipients, viewing included.
+    expect((await sign(by("cc").accessToken, { op: "view" })).status).toBe(409);
+    // A plain copy recipient never views early.
+    expect((await page(by("plain").accessToken)).status).toBe(403);
+
+    expect((await sign(by("bob").accessToken, { op: "sign", name: "Bob Durand" })).status).toBe(200);
+    const second = await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE");
+    expect(second.map((m) => m.subject).sort()).toEqual([`Step 1 of 3 completed: ${env.title}`, `Step 2 of 3 completed: ${env.title}`]);
+    expect(await mails(email("cc"), "COPY_VIEW_LINK")).toHaveLength(1);
+
+    const last = await sign(by("cy").accessToken, { op: "sign", name: "Cy Leroy" });
+    expect(last.json.sealed).toBe(true);
+    expect(await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE")).toHaveLength(2);
+    expect(await senderMails(env.publicCode, "SIGNED_NOTICE")).toHaveLength(0);
+    expect(await mails(email("plain"), "COPY_VIEW_LINK")).toHaveLength(0);
+    expect(await mails(email("cc"), "COPY_VIEW_LINK")).toHaveLength(1);
+    // The seal is unchanged: copy recipients sit at step 0, PENDING; the view step is not sealed.
+    const done = await db.envelope.findUniqueOrThrow({ where: { id: env.id } });
+    expect(done.sealFormat).toBe("docurama-seal/3");
+    const m = JSON.parse(done.sealManifest!) as { recipients: Record<string, unknown>[] };
+    const cc = m.recipients.filter((r) => r.name === "Carl Copy" || r.name === "Paula Plain");
+    expect(cc.map((r) => `${r.step}:${r.status}`)).toEqual(["0:PENDING", "0:PENDING"]);
+    expect(cc.every((r) => !("viewFromStep" in r))).toBe(true);
+    expect((await verifyEnvelopeCode(done.publicCode)).result).toBe("VERIFIED");
+    // Completed: no more page images, for anyone.
+    expect((await page(by("cc").accessToken)).status).toBe(409);
+  });
+
+  test("custom steps: an \"everyone\" step of two and an \"any one of\" step each send one; a first-step copy views at sending", async () => {
+    const { env, by } = await send([
+      { who: "ann", name: "Ann Martin", step: 10 }, { who: "ben", name: "Ben Petit", step: 10 },
+      { who: "dir1", name: "Dora Director", step: 20 }, { who: "dir2", name: "Dan Director", step: 20 },
+      { who: "rev", name: "Rita Review", role: "APPROVER", step: 30 },
+      { who: "early", name: "Eve Early", role: "CC", viewStep: 10 }, { who: "late", name: "Leo Late", role: "CC", viewStep: 30 },
+    ], { routing: "STEPS", stepRules: { "20": "ANY" }, notifyEachStep: true });
+    expect([by("early").viewFromStep, by("late").viewFromStep]).toEqual([1, 3]);
+    expect([by("early").step, by("late").step]).toEqual([0, 0]);
+    // The first step's copy recipient is revealed at sending: their notice and their view link.
+    expect(by("early").invitedAt).not.toBeNull();
+    expect(by("late").invitedAt).toBeNull();
+    expect(await mails(email("early"), "COPY_NOTICE")).toHaveLength(1);
+    expect(await mails(email("early"), "COPY_VIEW_LINK")).toHaveLength(1);
+    expect(await mails(email("late"), "COPY_VIEW_LINK")).toHaveLength(0);
+    expect((await page(by("early").accessToken)).status).toBe(404);
+
+    // Half of the "everyone" step: the usual signature alert, no step email.
+    expect((await sign(by("ann").accessToken, { op: "sign", name: "Ann Martin" })).status).toBe(200);
+    expect(await senderMails(env.publicCode, "SIGNED_NOTICE")).toHaveLength(1);
+    expect(await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE")).toHaveLength(0);
+    // The second signature ends it: the step email instead of a second alert.
+    expect((await sign(by("ben").accessToken, { op: "sign", name: "Ben Petit" })).status).toBe(200);
+    expect(await senderMails(env.publicCode, "SIGNED_NOTICE")).toHaveLength(1);
+    const one = await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE");
+    expect(one.map((m) => m.subject)).toEqual([`Step 1 of 3 completed: ${env.title}`]);
+    expect(one[0].bodyText).toContain("Now waiting on: Dora Director, Dan Director.");
+    expect(await mails(email("late"), "COPY_VIEW_LINK")).toHaveLength(0);
+
+    // "Any one of": Dan's signature ends step 2; Dora is skipped and may no longer view.
+    expect((await sign(by("dir2").accessToken, { op: "sign", name: "Dan Director" })).status).toBe(200);
+    expect((await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE")).map((m) => m.subject).sort())
+      .toEqual([`Step 1 of 3 completed: ${env.title}`, `Step 2 of 3 completed: ${env.title}`]);
+    expect(await senderMails(env.publicCode, "SIGNED_NOTICE")).toHaveLength(1);
+    expect(await mails(email("late"), "COPY_VIEW_LINK")).toHaveLength(1);
+    expect((await fresh(by("late").id)).invitedAt).not.toBeNull();
+    const skipped = await page(by("dir1").accessToken);
+    expect(skipped.status).toBe(403);
+    expect(String(skipped.json.error)).toContain("nothing more is needed");
+    const reveal = await db.envelopeEvent.findMany({ where: { envelopeId: env.id, action: "COPY_VIEW" }, orderBy: { at: "asc" } });
+    expect(reveal.map((e) => e.detail)).toEqual([
+      `Eve Early <${email("early")}> can now view the document (step 1); view-only link queued`,
+      `Leo Late <${email("late")}> can now view the document (step 3); view-only link queued`,
+    ]);
+
+    // The last step completes the envelope: no step email, no approval alert.
+    expect((await sign(by("rev").accessToken, { op: "approve", confirm: true })).json.sealed).toBe(true);
+    expect(await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE")).toHaveLength(2);
+    expect(await senderMails(env.publicCode, "APPROVED_NOTICE")).toHaveLength(0);
+    expect(await mails(email("early"), "COPY_VIEW_LINK")).toHaveLength(1);
+    const m = JSON.parse((await db.envelope.findUniqueOrThrow({ where: { id: env.id } })).sealManifest!) as { recipients: { name: string; step: number; status: string }[] };
+    expect(m.recipients.filter((r) => r.name.startsWith("Eve") || r.name.startsWith("Leo")).map((r) => `${r.step}:${r.status}`)).toEqual(["0:PENDING", "0:PENDING"]);
+  });
+
+  test("off: every signature alerts the sender as before, and no step email", async () => {
+    const { env, by } = await send([{ who: "ann", name: "Ann Martin" }, { who: "bob", name: "Bob Durand" }, { who: "cy", name: "Cy Leroy" }], { routing: "SEQUENTIAL" });
+    expect(env.notifyEachStep).toBe(false);
+    expect((await db.envelopeEvent.findFirstOrThrow({ where: { envelopeId: env.id, action: "SENT" } })).detail).not.toContain("each step");
+    expect((await sign(by("ann").accessToken, { op: "sign", name: "Ann Martin" })).status).toBe(200);
+    expect((await sign(by("bob").accessToken, { op: "sign", name: "Bob Durand" })).status).toBe(200);
+    expect(await senderMails(env.publicCode, "SIGNED_NOTICE")).toHaveLength(2);
+    expect(await senderMails(env.publicCode, "STEP_COMPLETED_NOTICE")).toHaveLength(0);
+  });
+
+  test("the workspace default applies unless the sender chooses; it ignores the alert settings; never for self-signing", async () => {
+    await db.esignPreferences.upsert({ where: { tenantId: tenant.id }, create: { tenantId: tenant.id, defaultNotifyEachStep: true }, update: { defaultNotifyEachStep: true } });
+    // Signature alerts off for the workspace: the step email is the sender's own choice on the document.
+    await db.notificationSettings.upsert({ where: { tenantId: tenant.id }, create: { tenantId: tenant.id, alertOnSigned: false }, update: { alertOnSigned: false } });
+    try {
+      const byDefault = await send([{ who: "ann", name: "Ann Martin" }, { who: "bob", name: "Bob Durand" }], { routing: "SEQUENTIAL" });
+      expect(byDefault.env.notifyEachStep).toBe(true);
+      const defaultAnn = byDefault.by("ann").accessToken; // by() follows the latest send's addresses
+      const declined = await send([{ who: "ann", name: "Ann Martin" }, { who: "bob", name: "Bob Durand" }], { routing: "SEQUENTIAL", notifyEachStep: false });
+      expect(declined.env.notifyEachStep).toBe(false);
+      const declinedAnn = declined.by("ann").accessToken;
+      const self = await envelopesOp({ op: "send", data: { selfSign: true, title: `Self ${stamp}`, recipients: [], notifyEachStep: true } });
+      expect(self.status).toBe(200);
+      expect((await db.envelope.findFirstOrThrow({ where: { title: `Self ${stamp}` } })).notifyEachStep).toBe(false);
+      expect((await sign(defaultAnn, { op: "sign", name: "Ann Martin" })).status).toBe(200);
+      expect(await senderMails(byDefault.env.publicCode, "STEP_COMPLETED_NOTICE")).toHaveLength(1);
+      expect((await sign(declinedAnn, { op: "sign", name: "Ann Martin" })).status).toBe(200);
+      expect(await senderMails(declined.env.publicCode, "SIGNED_NOTICE")).toHaveLength(0);
+      expect(await senderMails(declined.env.publicCode, "STEP_COMPLETED_NOTICE")).toHaveLength(0);
+    } finally {
+      await db.esignPreferences.update({ where: { tenantId: tenant.id }, data: { defaultNotifyEachStep: false } });
+      await db.notificationSettings.update({ where: { tenantId: tenant.id }, data: { alertOnSigned: true } });
+    }
+  });
+
+  test("a step that a copy recipient may view from is checked at sending", async () => {
+    const res = await envelopesOp({ op: "send", data: { title: "Bad view step", routing: "SEQUENTIAL", recipients: [
+      { name: "Ann", email: email("ann") }, { name: "Carl", email: email("cc"), role: "CC", viewStep: 2 },
+    ] } });
+    expect(res.status).toBe(400);
+    expect(String(res.json.error)).toContain("only from one of the signing steps");
+  });
+});
+
+describe("copy recipients who view early: replaced, and refused when the document is closed", () => {
+  test("a replacement gets the view link only if the step was reached; later, when it comes", async () => {
+    const { env, by } = await send([
+      { who: "ann", name: "Ann Martin" }, { who: "bob", name: "Bob Durand" },
+      { who: "now", name: "Nora Now", role: "CC", viewStep: 1 }, { who: "soon", name: "Sam Soon", role: "CC", viewStep: 2 },
+    ], { routing: "SEQUENTIAL" });
+    const nowNew = `nina.${stamp}.${n}@client.example`;
+    const soonNew = `sophie.${stamp}.${n}@client.example`;
+    expect((await envelopesOp({ op: "replaceRecipient", id: env.id, data: { recipientId: by("now").id, name: "Nina New", email: nowNew } })).status).toBe(200);
+    expect((await envelopesOp({ op: "replaceRecipient", id: env.id, data: { recipientId: by("soon").id, name: "Sophie New", email: soonNew } })).status).toBe(200);
+    const [nowRow, soonRow] = [await fresh(by("now").id), await fresh(by("soon").id)];
+    expect([nowRow.viewFromStep, soonRow.viewFromStep]).toEqual([1, 2]);
+    expect(nowRow.invitedAt).not.toBeNull();
+    expect(soonRow.invitedAt).toBeNull();
+    expect(await mails(nowNew, "COPY_VIEW_LINK")).toHaveLength(1);
+    expect((await mails(nowNew, "COPY_VIEW_LINK"))[0].linkUrl).toEndWith(`/sign/${nowRow.accessToken}`);
+    expect(await mails(soonNew, "COPY_VIEW_LINK")).toHaveLength(0);
+    expect((await page(nowRow.accessToken)).status).toBe(404);
+    expect((await page(soonRow.accessToken)).status).toBe(403);
+    // The old links stop working.
+    expect((await page(by("now").accessToken)).status).toBe(404);
+    expect((await page(by("now").accessToken)).json.error).toContain("not valid");
+
+    expect((await sign(by("ann").accessToken, { op: "sign", name: "Ann Martin" })).status).toBe(200);
+    expect(await mails(soonNew, "COPY_VIEW_LINK")).toHaveLength(1);
+    expect(await mails(by("soon").email, "COPY_VIEW_LINK")).toHaveLength(0);
+    expect(await mails(nowNew, "COPY_VIEW_LINK")).toHaveLength(1);
+    expect((await page(soonRow.accessToken)).status).toBe(404);
+  });
+
+  test("past the deadline or in a suspended workspace, nobody views", async () => {
+    const { env, by } = await send([{ who: "ann", name: "Ann Martin" }, { who: "cc", name: "Carl Copy", role: "CC", viewStep: 1 }], { routing: "SEQUENTIAL" });
+    expect((await page(by("ann").accessToken)).status).toBe(404);
+    expect((await page(by("cc").accessToken)).status).toBe(404);
+    await db.tenant.update({ where: { id: tenant.id }, data: { status: "SUSPENDED" } });
+    try {
+      expect((await page(by("ann").accessToken)).status).toBe(409);
+      expect((await page(by("cc").accessToken)).status).toBe(409);
+    } finally {
+      await db.tenant.update({ where: { id: tenant.id }, data: { status: "ACTIVE" } });
+    }
+    await db.envelope.update({ where: { id: env.id }, data: { signingDeadline: new Date(Date.now() - 60_000) } });
+    const late = await page(by("ann").accessToken);
+    expect(late.status).toBe(409);
+    expect(String(late.json.error)).toContain("signing deadline");
+    expect((await page(by("cc").accessToken)).status).toBe(409);
   });
 });

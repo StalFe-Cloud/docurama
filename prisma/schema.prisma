@@ -142,7 +142,7 @@ model MailOutbox {
   toEmail   String
   fromEmail String    @default("Docurama Sign <notifications@docurama.eu>")
   subject   String
-  template  String    // SIGNUP_VERIFICATION | TEAM_INVITE | SIGN_INVITE | REMINDER | COPY_NOTICE | DOCUMENT_COPY | COMPLETED_NOTICE | SIGNED_NOTICE | VIEWED_NOTICE | DECLINED_NOTICE | SENT_NOTICE | TEST
+  template  String    // SIGNUP_VERIFICATION | TEAM_INVITE | SIGN_INVITE | REMINDER | COPY_NOTICE | DOCUMENT_COPY | COMPLETED_NOTICE | SIGNED_NOTICE | VIEWED_NOTICE | DECLINED_NOTICE | SENT_NOTICE | STEP_COMPLETED_NOTICE | COPY_VIEW_LINK | TEST
   status    String    @default("QUEUED") // QUEUED | SENT | FAILED
   bodyText  String
   bodyHtml  String?   // branded HTML alternative (src/lib/email-templates.ts); text is always sent too
@@ -284,6 +284,8 @@ model Envelope {
   routing           String    @default("SEQUENTIAL")
   // STEPS: JSON {"<step>": "ALL" | "ANY"}; a step not listed needs everyone.
   stepRules         String?
+  // The sender asked for an email each time a step of the route completes (not the last one).
+  notifyEachStep    Boolean   @default(false)
   message           String?
   pages             Int       @default(1)
   conformanceLevel  String?   // B-B | B-T | B-LT | B-LTA
@@ -360,7 +362,9 @@ model Recipient {
   order       Int       @default(1)
   step        Int       @default(1) // signing step (src/lib/routing.ts); CC recipients are outside the route
   locale      String?   // en | fr when the recipient switched language on the signing page; else the envelope's
-  invitedAt   DateTime? // when their turn started and the invitation was queued
+  invitedAt   DateTime? // when their turn started and the invitation was queued; CC: when their view-only link was revealed
+  // CC only: the actor step from which they may also view the document (null = a copy at the end only)
+  viewFromStep Int?
   authMethod  String    @default("EMAIL") // EMAIL (= private link only) | EMAIL_OTP | SMS_OTP | EMAIL_AND_SMS_OTP
   signedAt    DateTime?
   accessToken String    @unique // signing access token (never exposed to other recipients in UI)
@@ -739,6 +743,7 @@ model EsignPreferences {
   // Signing order for new envelopes (PARALLEL | SEQUENTIAL | STEPS), and whether a signer may forward to a colleague.
   defaultRouting         String   @default("SEQUENTIAL")
   allowDelegation        Boolean  @default(false)
+  defaultNotifyEachStep  Boolean  @default(false) // new envelopes: email the sender as each step completes
   updatedAt              DateTime @default(now())
 
   tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)

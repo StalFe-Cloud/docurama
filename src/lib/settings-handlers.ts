@@ -54,12 +54,13 @@ function requireSettingsPermission(me: SessionUser, op: string): Response | null
 
 // ── Lazy per-tenant config rows (created with defaults on first read) ────────
 
-/** A stored preset: the people slots (role and step) and which steps need only one of them. */
-function parsePresetDefinition(raw: string): { slots: { role: string; step: number; label?: string }[]; rules: Record<string, string> } {
+/** A stored preset: the people slots (role, step, and for copy recipients the step they may view from) and which steps need only one of them. */
+function parsePresetDefinition(raw: string): { slots: { role: string; step: number; label?: string; viewStep?: number }[]; rules: Record<string, string> } {
   try {
     const v = JSON.parse(raw) as { slots?: unknown; rules?: unknown };
-    const slots = Array.isArray(v.slots) ? (v.slots as { role?: unknown; step?: unknown; label?: unknown }[]).map((s) => ({
+    const slots = Array.isArray(v.slots) ? (v.slots as { role?: unknown; step?: unknown; label?: unknown; viewStep?: unknown }[]).map((s) => ({
       role: String(s.role ?? "SIGNER"), step: Number(s.step ?? 1), ...(typeof s.label === "string" && s.label ? { label: s.label } : {}),
+      ...(s.role === "CC" && typeof s.viewStep === "number" && Number.isInteger(s.viewStep) && s.viewStep > 0 ? { viewStep: s.viewStep } : {}),
     })) : [];
     return { slots, rules: parseStepRules(JSON.stringify(v.rules ?? {})) };
   } catch {
@@ -258,6 +259,7 @@ export async function getSettingsSection(
           consentVersion: prefs.consentVersion,
           defaultRouting: prefs.defaultRouting,
           allowDelegation: prefs.allowDelegation,
+          defaultNotifyEachStep: prefs.defaultNotifyEachStep,
         },
         routingPresets: presets.map((p) => ({
           id: p.id, name: p.name, routing: p.routing, ...parsePresetDefinition(p.definition),
@@ -1192,14 +1194,17 @@ export async function postSettingsOp(
   if (op === "signingOrder.save") {
     if (!isRoutingMode(data.defaultRouting)) return jsonError("Choose a default signing order");
     const allowDelegation = data.allowDelegation === true;
+    // "Notify the sender when each step completes" for new documents; left as it is when not sent.
+    const notify = typeof data.defaultNotifyEachStep === "boolean" ? { defaultNotifyEachStep: data.defaultNotifyEachStep } : {};
     await db.esignPreferences.upsert({
       where: { tenantId },
-      update: { defaultRouting: data.defaultRouting, allowDelegation, updatedAt: new Date() },
-      create: { tenantId, defaultRouting: data.defaultRouting, allowDelegation },
+      update: { defaultRouting: data.defaultRouting, allowDelegation, ...notify, updatedAt: new Date() },
+      create: { tenantId, defaultRouting: data.defaultRouting, allowDelegation, ...notify },
     });
     await audit({
       actor, actorRole: me.role, action: "esign_settings.updated", resource: `tenant:${me.tenantSlug}`, tenantName: me.tenantName,
-      detail: `default signing order ${data.defaultRouting} · delegation ${allowDelegation ? "allowed" : "off"}`,
+      detail: `default signing order ${data.defaultRouting} · delegation ${allowDelegation ? "allowed" : "off"}` +
+        ("defaultNotifyEachStep" in notify ? ` · step notices ${notify.defaultNotifyEachStep ? "on" : "off"}` : ""),
     });
     return jsonOk({ ok: true, message: "Signing order preferences saved" });
   }
@@ -1214,7 +1219,8 @@ export async function postSettingsOp(
       const item = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
       const role: RecipientRole = item.role === "CC" ? "CC" : item.role === "APPROVER" ? "APPROVER" : "SIGNER";
       const label = String(item.label ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
-      return { role, step: typeof item.step === "number" ? item.step : undefined, ...(label ? { label } : {}) };
+      const viewStep = role === "CC" && typeof item.viewStep === "number" ? item.viewStep : undefined;
+      return { role, step: typeof item.step === "number" ? item.step : undefined, viewStep, ...(label ? { label } : {}) };
     });
     let plan;
     try {
@@ -1223,7 +1229,12 @@ export async function postSettingsOp(
       if (error instanceof RouteError) return jsonError(error.message);
       throw error;
     }
-    const definition = JSON.stringify({ slots: slots.map((s, i) => ({ ...s, step: plan.steps[i] })), rules: plan.rules });
+    // Steps (and copy recipients' view steps) renumbered 1..n like a sent route.
+    const definition = JSON.stringify({ slots: slots.map(({ viewStep: _view, ...s }, i) => {
+      void _view;
+      const view = plan.viewSteps[i];
+      return { ...s, step: plan.steps[i], ...(view !== null ? { viewStep: view } : {}) };
+    }), rules: plan.rules });
     const existing = await db.routingPreset.findUnique({ where: { tenantId_name: { tenantId, name } } });
     if (existing && existing.createdById !== me.id && !isWorkspaceAdmin(me)) {
       return jsonError("Another person's preset already has this name: choose another", 409);

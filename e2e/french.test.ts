@@ -41,7 +41,7 @@ mock.module("next/headers", () => ({
 
 const db = new PrismaClient();
 const locale = await import("../src/lib/locale");
-const { renderEmail } = await import("../src/lib/email-templates");
+const { renderEmail, EMAIL_DEFAULTS, EMAIL_DEFAULTS_FR } = await import("../src/lib/email-templates");
 const { attachmentRefs, resolveAttachments } = await import("../src/lib/mail-attachments");
 const envelopesRoute = await import("../src/app/api/workspace/envelopes/route");
 const signRoute = await import("../src/app/api/sign/[token]/route");
@@ -68,6 +68,35 @@ describe("translation helpers", () => {
     expect(mail.text).toContain("Merci de signer avant le 24 décembre 2026.");
     expect(mail.html).toContain("Envoyé avec la signature électronique Docurama");
     expect(mail.html).toContain(">Relire et signer<");
+  });
+
+  test("the step notices render in French", () => {
+    const step = renderEmail("stepdone", {
+      "recipient.name": "Inès", "document.title": "Contrat", "step.index": "1", "step.total": "3", "waiting.on": "Marco Bianchi", link: "https://x.test/documents?code=C",
+    }, { locale: "fr" });
+    expect(step.subject).toBe("Étape 1 sur 3 terminée : Contrat");
+    expect(step.text).toContain("L'étape 1 sur 3 de « Contrat » est terminée et l'étape suivante a commencé.");
+    expect(step.text).toContain("En attente de : Marco Bianchi.");
+    expect(step.html).toContain(">Ouvrir le document<");
+    expect(renderEmail("stepdone", { "document.title": "C", "step.index": "1", "step.total": "2" }, { locale: "fr" }).text).not.toContain("En attente");
+
+    const view = renderEmail("ccview", { "recipient.name": "Camille", "sender.name": "Inès Garnier", "document.title": "Contrat", "document.code": "ABC", link: "https://x.test/sign/t" }, { locale: "fr" });
+    expect(view.subject).toBe("Vous pouvez maintenant consulter Contrat");
+    expect(view.text).toContain("Inès Garnier vous a mis en copie de « Contrat ».");
+    expect(view.text).toContain("Aucune action ne vous est demandée ; vous recevrez les fichiers signés une fois que tout le monde aura signé.");
+    expect(view.text).toContain("https://x.test/sign/t");
+    expect(view.html).toContain(">Consulter le document<");
+  });
+
+  test("every email has the same {{placeholders}} in English and French", () => {
+    const vars = (s: string | undefined) => [...new Set([...(s ?? "").matchAll(/\{\{\s*([a-z.]+)\s*\}\}/gi)].map((m) => m[1]))].sort();
+    expect(Object.keys(EMAIL_DEFAULTS_FR).sort()).toEqual(Object.keys(EMAIL_DEFAULTS).sort());
+    for (const kind of Object.keys(EMAIL_DEFAULTS) as (keyof typeof EMAIL_DEFAULTS)[]) {
+      const en = EMAIL_DEFAULTS[kind];
+      const fr = EMAIL_DEFAULTS_FR[kind];
+      expect({ kind, subject: vars(fr.subject), body: vars(fr.body), button: !!fr.button })
+        .toEqual({ kind, subject: vars(en.subject), body: vars(en.body), button: !!en.button });
+    }
   });
 
   test("the lines about attached files follow the email's language", async () => {
@@ -146,6 +175,19 @@ describe("a document sent in French", () => {
     expect((await sign(marco.accessToken, { op: "sign", name: "Marco Bianchi" })).json.sealed).toBe(true);
     expect((await mail(camille.email, "DOCUMENT_COPY")).subject).toBe("Votre exemplaire signé : Contrat 1");
     expect((await mail(marco.email, "DOCUMENT_COPY")).subject).toBe("Your signed copy: Contrat 1");
+  });
+
+  test("a French-speaking sender who asked to hear about each step gets the step email in French", async () => {
+    const env = await send({ locale: "en", notifyEachStep: true });
+    expect(env.notifyEachStep).toBe(true);
+    const [camille] = env.recipients;
+    expect((await sign(camille.accessToken, { op: "sign", name: "Camille Laurent" })).status).toBe(200);
+    const notice = await mail(sender.email, "STEP_COMPLETED_NOTICE");
+    expect(notice.subject).toBe(`Étape 1 sur 2 terminée : ${env.title}`);
+    expect(notice.bodyText).toContain("Bonjour Inès Garnier,");
+    expect(notice.bodyText).toContain("En attente de : Marco Bianchi.");
+    // In place of the signature alert, not as well.
+    expect(await db.mailOutbox.count({ where: { toEmail: sender.email, template: "SIGNED_NOTICE", subject: { endsWith: env.title } } })).toBe(0);
   });
 
   test("an English document from the same workspace keeps the workspace's own wording", async () => {

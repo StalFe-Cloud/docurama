@@ -11,17 +11,20 @@ export type PublicRecipient = {
   status: string; order: number; authMethod: string; signedAt: string | null;
   /** Signing step (src/lib/routing.ts); 0 for copy recipients. */
   step: number;
+  /** Copy recipients: the step from which they may also view the document (null: a copy at the end only; always null for others). */
+  viewFromStep: number | null;
 };
 
 export function publicRecipient(r: {
   id: string; name: string; email: string; role: string;
-  status: string; order: number; authMethod: string; signedAt: Date | null; step?: number;
+  status: string; order: number; authMethod: string; signedAt: Date | null; step?: number; viewFromStep?: number | null;
 }): PublicRecipient {
   return {
     id: r.id, name: r.name, email: r.email, role: r.role,
     status: r.status, order: r.order, authMethod: r.authMethod,
     signedAt: r.signedAt ? r.signedAt.toISOString() : null,
     step: r.role === "CC" ? 0 : r.step ?? r.order,
+    viewFromStep: r.role === "CC" ? r.viewFromStep ?? null : null,
   };
 }
 

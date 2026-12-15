@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Markdown from "react-markdown";
 import {
-  BadgeCheck, Ban, CalendarClock, CheckCircle2, ChevronLeft, Clock, FileSignature, FileText,
+  BadgeCheck, Ban, CalendarClock, CheckCircle2, ChevronLeft, Clock, Eye, FileSignature, FileText,
   Forward, Loader2, Lock, PenLine, ShieldCheck, ThumbsUp, Users,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -59,10 +59,13 @@ export type SignPageState =
   | { phase: "invalid" }
   | { phase: "terminal"; status: string; title: string; code: string; voidReason: string | null }
   | { phase: "cc"; title: string; code: string; tenantName: string; recipientName: string }
+  /** A copy recipient whose view step was reached: read-only, no fields, no actions. */
+  | { phase: "ccview"; title: string; code: string; tenantName: string; recipientName: string; waitingOn: string[];
+      step: { index: number; total: number }; route: RouteView; document: SignDocument | null; bodyMarkdown: string | null }
   | { phase: "signed"; title: string; code: string; tenantName: string; recipientName: string; sealed: boolean; hasDocument?: boolean; document: SignDocument | null;
       approver?: boolean; waitingOn?: string[] }
   | { phase: "skipped"; title: string; code: string; tenantName: string; recipientName: string; byName: string | null }
-  | { phase: "completed"; title: string; code: string; tenantName: string }
+  | { phase: "completed"; title: string; code: string; tenantName: string; hasDocument?: boolean }
   | { phase: "verify"; title: string; code: string; tenantName: string; recipientName: string;
       maskedEmail: string; channels: Array<"EMAIL" | "SMS">; accountName: string | null }
   | { phase: "wait"; title: string; code: string; tenantName: string; waitingOn: string[]; step: { index: number; total: number };
@@ -373,6 +376,42 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
           </Card>
         )}
 
+        {/* ── cc recipient, view step reached: read-only ─────────────────── */}
+        {state.phase === "ccview" && (
+          <div className="space-y-6" data-testid="cc-view">
+            <Card className="mx-auto max-w-md text-center">
+              <CardContent className="space-y-3 p-8">
+                <Eye className="mx-auto h-10 w-10 text-primary" aria-hidden />
+                <h1 className="text-xl font-semibold">{tr("View only: no action needed")}</h1>
+                <p className="text-sm font-medium" data-testid="wait-progress">
+                  {tr("Step {index} of {total}", { index: state.step.index, total: state.step.total })}
+                  {state.waitingOn.length > 0 && <> · {tr("waiting on {names}", { names: state.waitingOn.join(", ") })}</>}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {rich(tr("{name}, you are in copy of {title} sent by {tenant}. You can read it while it is being signed; there is nothing for you to sign or approve."),
+                    { name: state.recipientName, title: <span className="font-medium text-foreground">{state.title}</span>, tenant: state.tenantName })}
+                  {" "}
+                  {tr("You will receive the signed files once everyone has signed.")}
+                </p>
+                <div className="text-left"><RouteRail route={state.route} /></div>
+              </CardContent>
+            </Card>
+            {state.document && state.document.pages > 0 && (
+              <SignDocumentPreview token={token} document={state.document} />
+            )}
+            {state.bodyMarkdown && (
+              <Card>
+                <CardContent className="p-6 sm:p-8">
+                  <p className="mb-3 text-xs font-semibold text-muted-foreground">{tr("Document text")}</p>
+                  <div className="max-h-96 space-y-3 overflow-y-auto rounded-lg border bg-muted/20 p-5 text-sm leading-relaxed">
+                    <Markdown>{state.bodyMarkdown}</Markdown>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        )}
+
         {/* ── "any one of" step completed by someone else ───────────────── */}
         {state.phase === "skipped" && (
           <Card className="mx-auto max-w-md text-center" data-testid="skipped">
@@ -473,9 +512,18 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
                 {rich(tr("{title} was completed and sealed. Verify it with code {code}."),
                   { title: <span className="font-medium text-foreground">{state.title}</span>, code: <span className="font-mono">{state.code}</span> })}
               </p>
-              <Button size="sm" variant="outline" asChild>
-                <Link href={`/verify?code=${encodeURIComponent(state.code)}`}>{tr("Open the verification portal")}</Link>
-              </Button>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button size="sm" variant="outline" asChild>
+                  <Link href={`/verify?code=${encodeURIComponent(state.code)}`}>{tr("Open the verification portal")}</Link>
+                </Button>
+                {state.hasDocument && (
+                  <Button size="sm" variant="outline" asChild>
+                    <a href={`/d/${encodeURIComponent(token)}`} data-testid="download-signed-pdf">
+                      <FileText className="h-4 w-4" aria-hidden /> {tr("The signed files")}
+                    </a>
+                  </Button>
+                )}
+              </div>
             </CardContent>
           </Card>
         )}

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { jsonError } from "@/lib/serializers";
+import { mailDate } from "@/lib/notify";
 import { readDocumentBytes } from "@/lib/document-store";
 import { renderPage, clampDpi } from "@/lib/docintel/text-extract";
 import { drawPreviewWatermark, watermarkFor } from "@/lib/preview-watermark";
@@ -19,11 +20,15 @@ import { drawPreviewWatermark, watermarkFor } from "@/lib/preview-watermark";
  * Access rules, mirroring /api/sign/{token}:
  *   - the token must resolve to a recipient of a SENT / PARTIALLY_SIGNED
  *     envelope (sealed, voided, declined, expired → 409)
- *   - CC recipients get 403 — they receive the completed copy, not a preview
+ *   - the sender's workspace must not be suspended, and the signing deadline
+ *     must not have passed (409, as the signing route says)
+ *   - SKIPPED recipients (their "any one of" step was done by someone else) get 403
+ *   - CC recipients get 403 until their view step is reached (invitedAt set,
+ *     see src/lib/routing.ts); they then view, read-only
  *   - the envelope must actually have a document attached (404 otherwise)
  *
  * Every recipient's first successful render lands one DOCUMENT_VIEWED event
- * in the envelope ledger (idempotent per recipient) — evidence that the
+ * in the envelope ledger (idempotent per recipient, keyed on "<email>") — evidence that the
  * document was actually shown, not just that the link was opened.
  *
  * Each page is watermarked "Prepared for {name} <{email}>" with the envelope
@@ -47,7 +52,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
     const recipient = await db.recipient.findUnique({
       where: { accessToken: token },
-      include: { envelope: { include: { document: true } } },
+      include: { envelope: { include: { document: true, tenant: { select: { status: true } } } } },
     });
     if (!recipient) return jsonError("This signing link is not valid. Check the link in your invitation email.", 404);
 
@@ -55,7 +60,16 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     if (env.status !== "SENT" && env.status !== "PARTIALLY_SIGNED") {
       return jsonError(`This document is not open for signing (status: ${env.status.toLowerCase()}).`, 409);
     }
-    if (recipient.role === "CC") {
+    if (env.tenant.status === "SUSPENDED") return jsonError("This document is not available for signing.", 409);
+    // Past the deadline: the worker marks it EXPIRED on its next pass; nobody views it in between.
+    if (env.signingDeadline && env.signingDeadline.getTime() <= Date.now()) {
+      return jsonError(`The signing deadline for this document passed on ${mailDate(env.signingDeadline)}.`, 409);
+    }
+    if (recipient.status === "SKIPPED") {
+      return jsonError("Someone else completed your step, so nothing more is needed from you.", 403);
+    }
+    // A copy recipient may view once their view step is reached (invitedAt is that marker).
+    if (recipient.role === "CC" && !recipient.invitedAt) {
       return jsonError("You receive a copy of this document. The live preview is available to signers.", 403);
     }
 
@@ -90,9 +104,10 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     // records it, later page flips do not grow the ledger. The event detail
     // carries the email, which is also the idempotency key. Never fatal: a
     // ledger hiccup must not blank the preview the signer is looking at.
+    // Keyed on "<email>" so one address that contains another is not taken for it.
     try {
       const seen = await db.envelopeEvent.findFirst({
-        where: { envelopeId: env.id, action: "DOCUMENT_VIEWED", detail: { contains: recipient.email } },
+        where: { envelopeId: env.id, action: "DOCUMENT_VIEWED", detail: { contains: `<${recipient.email}>` } },
         select: { id: true },
       });
       if (!seen) {

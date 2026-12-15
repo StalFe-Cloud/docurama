@@ -12,7 +12,8 @@ export type EmailKind =
   | "invite" | "reminder" | "completed" | "copy"          // editable
   | "cc" | "signed" | "viewed" | "declined" | "sent"      // fixed wording
   | "expired" | "files"
-  | "approve" | "approved" | "skipped" | "withdrawn" | "delegated"; // signing order
+  | "approve" | "approved" | "skipped" | "withdrawn" | "delegated" // signing order
+  | "stepdone" | "ccview";                                // step notices
 
 export const EDITABLE_EMAILS = ["invite", "reminder", "completed", "copy"] as const;
 export type EditableEmail = (typeof EDITABLE_EMAILS)[number];
@@ -27,7 +28,7 @@ export const EMAIL_LABELS: Record<EditableEmail, { title: string; desc: string }
 export type EmailVars = Partial<Record<
   | "recipient.name" | "recipient.email" | "sender.name" | "sender.email" | "workspace.name"
   | "document.title" | "document.code" | "message" | "link" | "verify.link" | "signer.name" | "reason"
-  | "files.until" | "sign.by" | "waiting.on" | "delegate.name",
+  | "files.until" | "sign.by" | "waiting.on" | "delegate.name" | "step.index" | "step.total",
   string
 >>;
 
@@ -122,6 +123,16 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
     body: "Hello {{recipient.name}},\n\n{{signer.name}} forwarded \"{{document.title}}\" to {{delegate.name}}, who now acts in their place.\n\nReason: {{reason}}\n\nOpen the document:\n{{link}}",
     button: "Open the document",
   },
+  stepdone: {
+    subject: "Step {{step.index}} of {{step.total}} completed: {{document.title}}",
+    body: "Hello {{recipient.name}},\n\nStep {{step.index}} of {{step.total}} of \"{{document.title}}\" is complete, and the next step has started.\n\nNow waiting on: {{waiting.on}}.\n\nOpen the document:\n{{link}}",
+    button: "Open the document",
+  },
+  ccview: {
+    subject: "You can now view {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} added you as a copy recipient for \"{{document.title}}\". You can now view the document while it is being signed. No action is needed from you; you will receive the signed files once everyone has signed.\n\nYour view-only link (unique to you, do not forward):\n{{link}}\n\nVerification code once completed: {{document.code}}",
+    button: "View the document",
+  },
   sent: {
     subject: "Sent: {{document.title}}",
     body: "Hello {{recipient.name}},\n\n\"{{document.title}}\" was sent for signature (verification code {{document.code}}). You will be notified as it progresses.\n\nOpen the document:\n{{link}}",
@@ -202,6 +213,16 @@ export const EMAIL_DEFAULTS_FR: Record<EmailKind, Template> = {
     subject: "{{signer.name}} a transféré {{document.title}} à {{delegate.name}}",
     body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a transféré « {{document.title}} » à {{delegate.name}}, qui agit désormais à sa place.\n\nMotif : {{reason}}\n\nOuvrir le document :\n{{link}}",
     button: "Ouvrir le document",
+  },
+  stepdone: {
+    subject: "Étape {{step.index}} sur {{step.total}} terminée : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\nL'étape {{step.index}} sur {{step.total}} de « {{document.title}} » est terminée et l'étape suivante a commencé.\n\nEn attente de : {{waiting.on}}.\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  ccview: {
+    subject: "Vous pouvez maintenant consulter {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} vous a mis en copie de « {{document.title}} ». Vous pouvez maintenant consulter le document pendant sa signature. Aucune action ne vous est demandée ; vous recevrez les fichiers signés une fois que tout le monde aura signé.\n\nVotre lien de consultation (il vous est propre, ne le transférez pas) :\n{{link}}\n\nCode de vérification une fois finalisé : {{document.code}}",
+    button: "Consulter le document",
   },
   sent: {
     subject: "Envoyé : {{document.title}}",

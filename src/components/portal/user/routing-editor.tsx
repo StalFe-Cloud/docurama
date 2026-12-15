@@ -14,6 +14,11 @@
  * menu on each person (keyboard and touch). A live line under the lanes
  * says exactly who is emailed when. Presets apply a saved route to the
  * people listed, in order.
+ *
+ * A copy recipient gets the files at the end, and can also be given a
+ * view-only link from a chosen step (viewStep, numbered like the actors'
+ * steps in the current mode). With two or more steps the sender can ask to
+ * be emailed as each step completes (notifyEachStep; unset = workspace default).
  */
 
 import { useState } from "react";
@@ -27,11 +32,15 @@ import {
 } from "@/lib/routing";
 
 import { useI18n, T } from "@/lib/i18n";
-export type RoutedRecipient = { name: string; email: string; role?: string; step?: number; verification?: string };
-export type RoutingChoice = { mode: RoutingMode; rules: StepRules };
+export type RoutedRecipient = { name: string; email: string; role?: string; step?: number; verification?: string;
+  /** Copy recipients: the step from which they may also view the document (null/absent: a copy at the end only). */
+  viewStep?: number | null };
+export type RoutingChoice = { mode: RoutingMode; rules: StepRules;
+  /** "Notify me when each step completes"; undefined until the sender changes it (the workspace default applies). */
+  notifyEachStep?: boolean };
 export type RoutingPresetView = {
   id: string; name: string; routing: string;
-  slots: { role: string; step: number; label?: string }[]; rules: Record<string, string>; mine?: boolean;
+  slots: { role: string; step: number; label?: string; viewStep?: number }[]; rules: Record<string, string>; mine?: boolean;
 };
 
 export const MODE_LABELS: Record<RoutingMode, { title: string; hint: string }> = {
@@ -59,12 +68,74 @@ export function effectiveSteps(mode: RoutingMode, recipients: RoutedRecipient[])
 }
 
 /** Steps renumbered 1..n (order kept), with the rules following their step. */
-function normalise(steps: number[], rules: StepRules): { steps: number[]; rules: StepRules } {
+function normalise(steps: number[], rules: StepRules): { steps: number[]; rules: StepRules; map: Map<number, number> } {
   const distinct = [...new Set(steps.filter((s) => s > 0))].sort((a, b) => a - b);
   const map = new Map(distinct.map((s, i) => [s, i + 1]));
   const out: StepRules = {};
   for (const [k, v] of Object.entries(rules)) if (map.has(Number(k)) && v === "ANY") out[String(map.get(Number(k)))] = "ANY";
-  return { steps: steps.map((s) => (s > 0 ? map.get(s)! : 0)), rules: out };
+  return { steps: steps.map((s) => (s > 0 ? map.get(s)! : 0)), rules: out, map };
+}
+
+/**
+ * Each copy recipient's view step, kept only while it names one of the
+ * actors' steps in this mode (PARALLEL: any choice is step 1); null otherwise
+ * and for everyone who is not a copy recipient.
+ */
+export function viewSteps(mode: RoutingMode, recipients: RoutedRecipient[]): (number | null)[] {
+  const steps = effectiveSteps(mode, recipients);
+  const lanes = new Set(recipients.flatMap((r, i) => (roleOf(r) !== "CC" ? [steps[i]] : [])));
+  return recipients.map((r) => {
+    if (roleOf(r) !== "CC" || r.viewStep === undefined || r.viewStep === null) return null;
+    if (mode === "PARALLEL") return lanes.size ? 1 : null;
+    return lanes.has(r.viewStep) ? r.viewStep : null;
+  });
+}
+
+/**
+ * Remove one recipient and keep copy recipients' view steps pointing at the
+ * same person or step: in SEQUENTIAL a later position shifts down by one and
+ * a CC waiting for the removed person waits for whoever now takes that place;
+ * in STEPS a view step whose step has no actor left is cleared.
+ */
+export function removeRecipient(mode: RoutingMode, recipients: RoutedRecipient[], index: number): RoutedRecipient[] {
+  const steps = effectiveSteps(mode, recipients);
+  const removed = recipients[index];
+  const rest = recipients.filter((_, j) => j !== index);
+  if (!removed || roleOf(removed) === "CC") return rest;
+  const gone = steps[index];
+  const actors = rest.filter((r) => roleOf(r) !== "CC").length;
+  const lanes = new Set(rest.flatMap((r, j) => (roleOf(r) !== "CC" ? [effectiveSteps(mode, rest)[j]] : [])));
+  return rest.map((r) => {
+    if (roleOf(r) !== "CC" || r.viewStep === undefined || r.viewStep === null) return r;
+    if (mode === "SEQUENTIAL") {
+      const v = r.viewStep > gone ? r.viewStep - 1 : r.viewStep;
+      return { ...r, viewStep: actors === 0 ? null : Math.min(v, actors) };
+    }
+    if (mode === "STEPS") return lanes.has(r.viewStep) ? r : { ...r, viewStep: null };
+    return actors === 0 ? { ...r, viewStep: null } : r;
+  });
+}
+
+/** How many steps the route has (people with an email address only, as sent). */
+export function actorStepCount(mode: RoutingMode, recipients: RoutedRecipient[]): number {
+  const people = recipients.filter((r) => r.email.trim());
+  const steps = effectiveSteps(mode, people);
+  return new Set(people.flatMap((r, i) => (roleOf(r) !== "CC" ? [steps[i]] : []))).size;
+}
+
+/**
+ * The routing part of each recipient in the send payload, for the people
+ * with an email address (in order): STEPS sends every actor's step as shown
+ * in the editor; a copy recipient's viewStep is sent in every mode when set.
+ */
+export function routePayload(mode: RoutingMode, recipients: RoutedRecipient[]): { step?: number; viewStep?: number }[] {
+  const people = recipients.filter((r) => r.email.trim());
+  const steps = effectiveSteps(mode, people);
+  const views = viewSteps(mode, people);
+  return people.map((r, i) => ({
+    ...(mode === "STEPS" && roleOf(r) !== "CC" ? { step: steps[i] } : {}),
+    ...(views[i] !== null ? { viewStep: views[i]! } : {}),
+  }));
 }
 
 /** What the send route will do, in one line, or why it cannot. */
@@ -88,8 +159,11 @@ export function applyPreset(preset: RoutingPresetView, recipients: RoutedRecipie
   let extra = last;
   const next = recipients.map((r, i) => {
     const slot = preset.slots[i];
-    if (slot) return { ...r, role: slot.role, step: slot.role === "CC" ? 0 : slot.step, name: r.name || slot.label || r.name };
-    return { ...r, role: r.role ?? "SIGNER", step: ++extra };
+    if (slot) {
+      return { ...r, role: slot.role, step: slot.role === "CC" ? 0 : slot.step, name: r.name || slot.label || r.name,
+        viewStep: slot.role === "CC" ? slot.viewStep ?? null : null };
+    }
+    return { ...r, role: r.role ?? "SIGNER", step: ++extra, viewStep: null };
   });
   const rules: StepRules = {};
   for (const [k, v] of Object.entries(preset.rules)) if (v === "ANY") rules[k] = "ANY";
@@ -98,7 +172,7 @@ export function applyPreset(preset: RoutingPresetView, recipients: RoutedRecipie
 }
 
 export function RoutingEditor({
-  recipients, onRecipients, routing, onRouting, presets = [], onSavePreset, tone = "light",
+  recipients, onRecipients, routing, onRouting, presets = [], onSavePreset, defaultNotifyEachStep = false, tone = "light",
 }: {
   recipients: RoutedRecipient[];
   onRecipients: (next: RoutedRecipient[]) => void;
@@ -107,6 +181,8 @@ export function RoutingEditor({
   presets?: RoutingPresetView[];
   /** Save the current route as a named preset (omit to hide the button). */
   onSavePreset?: (name: string) => Promise<void> | void;
+  /** The workspace default for "Notify me when each step completes" (Settings → E-signature). */
+  defaultNotifyEachStep?: boolean;
   /** The Document Builder is dark. */
   tone?: "light" | "dark";
 }) {
@@ -119,23 +195,43 @@ export function RoutingEditor({
   const copies = recipients.map((r, i) => ({ r, i })).filter(({ r }) => roleOf(r) === "CC" && r.email.trim());
   const lanes = [...new Set(actors.map((a) => a.step))].sort((a, b) => a - b);
   const summary = routeSummary(routing.mode, recipients, routing.rules);
+  const views = viewSteps(routing.mode, recipients);
+  const notify = routing.notifyEachStep ?? defaultNotifyEachStep;
 
   const setMode = (mode: RoutingMode) => {
-    if (mode === "STEPS") {
-      // Start custom steps from what the sender sees now.
-      const from = effectiveSteps(routing.mode, recipients);
-      onRecipients(recipients.map((r, i) => ({ ...r, step: from[i] })));
-      onRouting({ mode, rules: routing.mode === "STEPS" ? routing.rules : {} });
-    } else {
-      onRouting({ mode, rules: {} });
-    }
+    const from = effectiveSteps(routing.mode, recipients);
+    const withSteps = mode === "STEPS" ? recipients.map((r, i) => ({ ...r, step: from[i] })) : recipients;
+    const to = effectiveSteps(mode, withSteps);
+    // A copy recipient keeps viewing from the same point: the step, in the new
+    // numbering, of the first person who acted in the step chosen.
+    const remapView = (v: number | null) => {
+      if (v === null) return null;
+      const first = recipients.findIndex((r, i) => roleOf(r) !== "CC" && from[i] === v);
+      return first >= 0 ? to[first] : null;
+    };
+    const next = withSteps.map((r, i) => (roleOf(r) === "CC" && views[i] !== null ? { ...r, viewStep: remapView(views[i]) } : r));
+    if (mode === "STEPS" || next.some((r, i) => r !== recipients[i])) onRecipients(next);
+    // Start custom steps from what the sender sees now.
+    onRouting({ ...routing, mode, rules: mode === "STEPS" && routing.mode === "STEPS" ? routing.rules : {} });
   };
 
   const moveTo = (index: number, step: number) => {
     const raw = recipients.map((r, i) => (i === index ? step : steps[i]));
     const tidy = normalise(raw, routing.rules);
-    onRecipients(recipients.map((r, i) => ({ ...r, step: tidy.steps[i] })));
-    onRouting({ mode: "STEPS", rules: tidy.rules });
+    // A copy recipient's view step follows its step; if that step emptied, the next one (else the last).
+    const kept = [...tidy.map.keys()];
+    const remapView = (v: number) => {
+      const at = kept.find((s) => s >= v) ?? kept[kept.length - 1];
+      return at === undefined ? null : tidy.map.get(at)!;
+    };
+    onRecipients(recipients.map((r, i) => ({
+      ...r, step: tidy.steps[i], ...(roleOf(r) === "CC" && views[i] !== null ? { viewStep: remapView(views[i]!) } : {}),
+    })));
+    onRouting({ ...routing, mode: "STEPS", rules: tidy.rules });
+  };
+
+  const setView = (index: number, step: number | null) => {
+    onRecipients(recipients.map((r, i) => (i === index ? { ...r, viewStep: step } : r)));
   };
 
   const setRule = (step: number, rule: StepRule) => {
@@ -162,7 +258,7 @@ export function RoutingEditor({
               if (!preset) return;
               const applied = applyPreset(preset, recipients);
               onRecipients(applied.recipients);
-              onRouting(applied.routing);
+              onRouting({ ...applied.routing, notifyEachStep: routing.notifyEachStep });
             }}
           >
             <option value="">{tr("Apply a preset…")}</option>
@@ -256,10 +352,47 @@ export function RoutingEditor({
         </ol>
       )}
 
-      {copies.length > 0 && (
+      {copies.length > 0 && (lanes.length === 0 ? (
         <p className={cn("flex items-center gap-1.5 text-xs", muted)}>
           <Users className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Gets a copy at the end:")}{" "}{copies.map(({ r, i }) => label(r, i)).join(", ")}
         </p>
+      ) : (
+        <div className="space-y-1" data-testid="routing-copies">
+          <p className={cn("flex items-center gap-1.5 text-xs", muted)}>
+            <Users className="h-3.5 w-3.5" aria-hidden />{" "}{tr("Gets a copy:")}</p>
+          <ul className="space-y-1">
+            {copies.map(({ r, i }) => (
+              <li key={i} className={cn("flex items-center gap-2 rounded-md px-1.5 py-1 text-sm", dark ? "bg-slate-900" : "bg-muted/40")}>
+                <span className={cn("min-w-0 flex-1 truncate", dark && "text-white")}>{label(r, i)}</span>
+                <select
+                  aria-label={tr("When {r} can see the document", { r: label(r, i) })} data-testid={`routing-view-${i + 1}`}
+                  value={views[i] === null ? "" : String(views[i])}
+                  onChange={(e) => setView(i, e.target.value ? Number(e.target.value) : null)}
+                  className={cn("h-7 max-w-[60%] rounded border px-1 text-xs", dark ? "border-slate-700 bg-slate-950 text-white" : "bg-background")}
+                >
+                  <option value="">{tr("Copy at the end")}</option>
+                  {lanes.map((step, k) => (
+                    <option key={step} value={String(step)}>{tr("Can also view from step {n}", { n: String(k + 1) })}</option>
+                  ))}
+                </select>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+
+      {lanes.length >= 2 && (
+        <label className={cn("flex items-start gap-2 text-xs", dark ? "text-slate-200" : "text-foreground")}>
+          <input
+            type="checkbox" data-testid="routing-notify-each-step" className="mt-0.5 h-3.5 w-3.5 accent-primary"
+            checked={notify}
+            onChange={(e) => onRouting({ ...routing, notifyEachStep: e.target.checked })}
+          />
+          <span>
+            {tr("Notify me when each step completes")}
+            <span className={cn("block", muted)}>{tr("One email as each step is done, saying who is now due. The final step is covered by the completion email.")}</span>
+          </span>
+        </label>
       )}
 
       <p
@@ -294,8 +427,9 @@ export function RoutingEditor({
   );
 }
 
-/** The route as a preset definition: one slot per person, in order (roles and steps, never names). */
-export function presetSlots(mode: RoutingMode, recipients: RoutedRecipient[]): { role: RecipientRole; step: number }[] {
+/** The route as a preset definition: one slot per person, in order (roles, steps and copy view steps, never names). */
+export function presetSlots(mode: RoutingMode, recipients: RoutedRecipient[]): { role: RecipientRole; step: number; viewStep?: number }[] {
   const steps = effectiveSteps(mode, recipients);
-  return recipients.flatMap((r, i) => (r.email.trim() ? [{ role: roleOf(r), step: steps[i] }] : []));
+  const views = viewSteps(mode, recipients);
+  return recipients.flatMap((r, i) => (r.email.trim() ? [{ role: roleOf(r), step: steps[i], ...(views[i] !== null ? { viewStep: views[i]! } : {}) }] : []));
 }

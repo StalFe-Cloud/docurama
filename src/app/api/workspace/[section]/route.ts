@@ -17,7 +17,7 @@ import { parseSignerAuthMethod } from "@/lib/signing-policy";
 import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
 import { RouteError, dueNow, parseStepRules } from "@/lib/routing";
 import { asLocale, isLocale } from "@/lib/locale";
-import { announceTurn, parseRecipientRole, parseStepRulesInput, planRecipients, resolveRoutingMode } from "@/lib/route-send";
+import { announceTurn, parseRecipientRole, parseStepRulesInput, parseViewStep, planRecipients, resolveNotifyEachStep, resolveRoutingMode, revealCopies } from "@/lib/route-send";
 
 export const dynamic = "force-dynamic";
 
@@ -166,7 +166,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             filesDeleteAt: e.filesDeleteAt?.toISOString() ?? null, filesDeletedAt: e.filesDeletedAt?.toISOString() ?? null,
             anonymiseAt: e.anonymiseAt?.toISOString() ?? null, anonymisedAt: e.anonymisedAt?.toISOString() ?? null,
             // Signing order (src/lib/routing.ts).
-            routing: e.routing, stepRules: parseStepRules(e.stepRules),
+            routing: e.routing, stepRules: parseStepRules(e.stepRules), notifyEachStep: e.notifyEachStep,
           },
           tenantName: e.tenant.name,
           // Self-scoped: a signing link is the signer's private credential. It
@@ -243,7 +243,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       case "envelopes": {
         if (op === "send") {
           const title = String(data.title ?? "").trim();
-          const recipients = Array.isArray(data.recipients) ? (data.recipients as { name?: string; email?: string; role?: string; step?: unknown; verification?: unknown }[]) : [];
+          const recipients = Array.isArray(data.recipients) ? (data.recipients as { name?: string; email?: string; role?: string; step?: unknown; viewStep?: unknown; verification?: unknown }[]) : [];
           if (!title) return jsonError("Document title is required");
           const valid = recipients.filter((r) => r.email && String(r.email).includes("@"));
           if (valid.length === 0) return jsonError("At least one valid recipient email is required");
@@ -302,13 +302,15 @@ export async function POST(req: NextRequest, ctx: Ctx) {
               planned = planRecipients(routing, valid.map((r) => ({
                 name: String(r.name ?? r.email), email: String(r.email).toLowerCase(), role: parseRecipientRole(r.role),
                 step: typeof r.step === "number" ? r.step : undefined,
+                viewStep: parseRecipientRole(r.role) === "CC" ? parseViewStep(r.viewStep) : null,
               })), parseStepRulesInput(data.stepRules), new Date());
             } catch (error) {
               throw error instanceof RouteError ? jsonError(error.message) : error;
             }
+            const notifyEachStep = await resolveNotifyEachStep(tx, tenantId!, data.notifyEachStep);
             const envelope = await tx.envelope.create({
               data: {
-                locale, routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null,
+                locale, routing, stepRules: Object.keys(planned.rules).length ? JSON.stringify(planned.rules) : null, notifyEachStep,
                 publicCode: code, title, titleLower: foldForSearch(title), signingDeadline,
                 tenantId: tenantId!, createdById: me.id, documentId,
                 templateId, // evidence chain: which template produced this envelope
@@ -326,6 +328,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
               data: planned.recipients.map((r, i) => ({
                 envelopeId: envelope.id, name: r.name, email: r.email, role: r.role, authMethod: methods[i],
                 order: i + 1, step: r.step, status: r.status, invitedAt: r.invitedAt, accessToken: r.accessToken,
+                viewFromStep: r.viewFromStep,
               })),
             });
             // Invitations (and copy notices) into the mail outbox for the first
@@ -341,9 +344,11 @@ export async function POST(req: NextRequest, ctx: Ctx) {
             await tx.envelopeEvent.createMany({
               data: [
                 { envelopeId: envelope.id, actor, action: "CREATED", detail: "Document prepared in Builder" },
-                { envelopeId: envelope.id, actor: "Docurama", action: "SENT", detail: `Signing invitations queued for ${valid.length} recipient${valid.length > 1 ? "s" : ""}` },
+                { envelopeId: envelope.id, actor: "Docurama", action: "SENT", detail: `Signing invitations queued for ${valid.length} recipient${valid.length > 1 ? "s" : ""}` +
+                  (notifyEachStep ? ". The sender is emailed as each step completes" : "") },
               ],
             });
+            await revealCopies(tx, { ...envelope, createdBy: me }, planned.recipients.filter((r) => r.role === "CC" && r.invitedAt), { origin, now: new Date(), stepIndex: 1 });
             return envelope;
           });
 

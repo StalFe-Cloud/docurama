@@ -1120,5 +1120,13 @@
  "Public Sector": "Secteur public",
  "Other": "Autre",
  "Expired on {date}: the link no longer works.": "Expirée le {date} : le lien ne fonctionne plus.",
- "Send again": "Renvoyer"
+ "Send again": "Renvoyer",
+ "Notify the sender when each step completes (default for new documents)": "Prévenir l'expéditeur à la fin de chaque étape (par défaut pour les nouveaux documents)",
+ "For documents with several steps, the sender gets one email as each step is done, saying who is now due. The sender can change this for each document when sending. Off by default.": "Pour les documents à plusieurs étapes, l'expéditeur reçoit un e-mail à la fin de chaque étape, indiquant qui doit maintenant agir. Il peut modifier ce choix pour chaque document lors de l'envoi. Désactivé par défaut.",
+ "Gets a copy:": "Reçoit une copie :",
+ "When {r} can see the document": "Quand {r} peut voir le document",
+ "Copy at the end": "Copie à la fin",
+ "Can also view from step {n}": "Peut aussi consulter dès l'étape {n}",
+ "Notify me when each step completes": "Me prévenir à la fin de chaque étape",
+ "One email as each step is done, saying who is now due. The final step is covered by the completion email.": "Un e-mail à la fin de chaque étape, indiquant qui doit maintenant agir. La dernière étape est couverte par l'e-mail de finalisation."
 }

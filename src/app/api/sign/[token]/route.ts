@@ -11,9 +11,9 @@ import { createHash } from "crypto";
 import { db } from "@/lib/db";
 import { queueEnvelopeEvent, retryFailedDeliveries } from "@/lib/webhooks";
 import { processOutbox } from "@/lib/mail";
-import { mailDate, queueCompletion, queueNotNeeded, queueSenderAlert, queueTurn, releaseCompletionMail } from "@/lib/notify";
-import { advance, awaiting, canAct, parseStepRules, routeProgress, type RouteRecipient, type StepRules } from "@/lib/routing";
-import { SwapError, announceTurn, swapRecipient } from "@/lib/route-send";
+import { mailDate, queueCompletion, queueNotNeeded, queueSenderAlert, queueStepDone, queueTurn, releaseCompletionMail } from "@/lib/notify";
+import { advance, awaiting, canAct, completedStep, currentStep, parseStepRules, routeProgress, stepNumbers, type RouteRecipient, type StepRules } from "@/lib/routing";
+import { SwapError, announceTurn, revealCopies, swapRecipient } from "@/lib/route-send";
 import { isLocale } from "@/lib/locale";
 import { datesOnCompletion, datesOnEnd } from "@/lib/lifecycle";
 import { checkFieldEntry, fieldLabel, isEnteredField } from "@/lib/field-kinds";
@@ -130,14 +130,19 @@ function turnGate(recipient: RouteRecipient, recipients: RouteRecipient[], rules
   throw jsonError(`It is not your turn yet${first.length ? `: waiting on ${first.join(", ")}` : ""}. You will get an email when it is your turn.`, 409);
 }
 
-type RouteOutcome = { complete: boolean; recipients: LoadedEnvelope["recipients"]; waitingOn: string[] };
+type RouteOutcome = { complete: boolean; recipients: LoadedEnvelope["recipients"]; waitingOn: string[];
+  /** A step (not the last) completed and the sender asked to hear about it: the step email went instead of the per-signature alert. */
+  stepNotified: boolean };
 
 /**
  * After someone signed or approved: people of an "any one of" step that is
  * now done are told they are not needed, the next step's people are invited
- * (with the recipient.turn webhook), and the envelope is complete once every
- * step is. Runs in the action's transaction, before sealing, so the seal
- * binds these events too.
+ * (with the recipient.turn webhook), copy recipients who may view from the
+ * new step get their view-only link, the sender hears that a step completed
+ * when they asked to (Envelope.notifyEachStep), and the envelope is complete
+ * once every step is. Runs in the action's transaction, before sealing, so
+ * the seal binds these events too. "Before" is the envelope as loaded for
+ * the action (before it), so a step change is read from the route itself.
  */
 async function progressRoute(tx: Prisma.TransactionClient, envelope: LoadedEnvelope, actorName: string, at: Date, origin: string): Promise<RouteOutcome> {
   const rules = parseStepRules(envelope.stepRules);
@@ -166,7 +171,25 @@ async function progressRoute(tx: Prisma.TransactionClient, envelope: LoadedEnvel
     await queueTurn(tx, envelope, invited, { origin, createdAt: at });
     await announceTurn(tx, envelope.tenantId, { ...envelope, status: "PARTIALLY_SIGNED" }, next.step!, invited);
   }
-  return { complete: next.complete, recipients: after, waitingOn: next.complete ? [] : routeProgress(after, rules).waitingOn };
+  const waitingOn = next.complete ? [] : routeProgress(after, rules).waitingOn;
+  const done = next.complete ? null : completedStep(envelope.recipients, after, rules);
+  let stepNotified = false;
+  if (done !== null) {
+    const steps = stepNumbers(after);
+    const now = currentStep(after, rules)!;
+    // Copy recipients who may view from the step that just started (or an earlier one, never revealed).
+    const reveal = after.filter((r) => r.role === "CC" && r.viewFromStep !== null && r.viewFromStep <= now && !r.invitedAt);
+    if (reveal.length) {
+      await tx.recipient.updateMany({ where: { id: { in: reveal.map((r) => r.id) }, invitedAt: null }, data: { invitedAt: at } });
+      for (const r of reveal) r.invitedAt = at;
+      await revealCopies(tx, envelope, reveal, { origin, now: at, stepIndex: steps.indexOf(now) + 1 });
+    }
+    if (envelope.notifyEachStep) {
+      await queueStepDone(tx, envelope, { origin, createdAt: at, index: steps.indexOf(done) + 1, total: steps.length, waitingOn });
+      stepNotified = true;
+    }
+  }
+  return { complete: next.complete, recipients: after, waitingOn, stepNotified };
 }
 
 /**
@@ -234,7 +257,8 @@ async function announceProgress(tx: Prisma.TransactionClient, envelope: LoadedEn
       origin: input.origin, createdAt: input.at, hasPdf: !!envelope.document || !!envelope.contractText,
       filesUntil: input.saved.filesDeleteAt, attachFiles: input.attachFiles,
     });
-  } else {
+  } else if (!input.route.stepNotified) {
+    // The step email (progressRoute) replaces the per-signature alert on the action that completed a step.
     await queueSenderAlert(tx, envelope, input.alert, {
       origin: input.origin, createdAt: input.at, signerName: input.actor.name, waitingOn: input.route.waitingOn,
       reason: input.note ?? "",

@@ -8,7 +8,7 @@ import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileTex
 import { EnvelopeLifecycle, lifecycleLine } from "@/components/portal/user/envelope-lifecycle";
 import { apiGet, apiPost, apiUpload, ApiError } from "@/lib/client";
 import { DocumentBuilder, type BuilderDraft, type BuilderRecipient, type PlacedField } from "./document-builder";
-import { ROLE_LABELS, RoutingEditor, presetSlots, type RoutedRecipient, type RoutingChoice, type RoutingPresetView } from "./routing-editor";
+import { ROLE_LABELS, RoutingEditor, presetSlots, removeRecipient, routePayload, type RoutedRecipient, type RoutingChoice, type RoutingPresetView } from "./routing-editor";
 import { describeRoute, isRoutingMode, type RecipientRole } from "@/lib/routing";
 import { MODE_LABELS } from "./routing-editor";
 import type { SessionUser } from "@/lib/auth";
@@ -133,7 +133,7 @@ export function UserDocuments() {
   const session = useQuery({ queryKey: ["session"], queryFn: () => apiGet<{ user: SessionUser | null }>("/api/auth/me"), staleTime: 30_000 });
   const esign = useQuery({
     queryKey: ["workspace", "settings-esign"],
-    queryFn: () => apiGet<{ prefs?: { defaultRouting?: string }; routingPresets?: RoutingPresetView[] }>("/api/workspace/settings-esign"),
+    queryFn: () => apiGet<{ prefs?: { defaultRouting?: string; defaultNotifyEachStep?: boolean }; routingPresets?: RoutingPresetView[] }>("/api/workspace/settings-esign"),
     enabled: sendOpen || builderOpen, staleTime: 60_000,
   });
   const defaultMode = esign.data?.prefs?.defaultRouting;
@@ -254,17 +254,18 @@ export function UserDocuments() {
           ...(docLocale ? { locale: docLocale } : {}),
           routing: (override?.routing ?? routing).mode,
           stepRules: (override?.routing ?? routing).rules,
+          // Unset until the sender ticks or unticks it: the workspace default applies.
+          ...((override?.routing ?? routing).notifyEachStep !== undefined ? { notifyEachStep: (override?.routing ?? routing).notifyEachStep } : {}),
           message: form.message,
           signBy: form.signBy || undefined,
           documentId: uploadedDoc?.id,
           templateId: selectedTemplate?.id,
-          recipients: (override?.recipients && override.recipients.length > 0
-            ? override.recipients
-            : form.recipients
-          ).filter((r) => r.email.trim()).map((r) => ({
-            name: r.name, email: r.email, role: r.role ?? "SIGNER", verification: r.verification,
-            ...((override?.routing ?? routing).mode === "STEPS" && r.step ? { step: r.step } : {}),
-          })),
+          recipients: (() => {
+            const list = (override?.recipients && override.recipients.length > 0 ? override.recipients : form.recipients).filter((r) => r.email.trim());
+            // Steps (custom steps) and copy recipients' view steps, as the signing order editor shows them.
+            const routed = routePayload((override?.routing ?? routing).mode, list);
+            return list.map((r, i) => ({ name: r.name, email: r.email, role: r.role ?? "SIGNER", verification: r.verification, ...routed[i] }));
+          })(),
           fields: override?.fields ?? draftFieldsFor(form.recipients.filter((r) => r.email.trim())),
         },
       }),
@@ -908,7 +909,7 @@ export function UserDocuments() {
                     <Button
                       variant="ghost" size="icon" className="h-11 w-11 shrink-0 text-muted-foreground"
                       aria-label={`Remove recipient ${i + 1}`}
-                      onClick={() => setForm({ ...form, recipients: form.recipients.filter((_, j) => j !== i) })}
+                      onClick={() => setForm({ ...form, recipients: removeRecipient(routing.mode, form.recipients, i) })}
                     >
                       <Trash2 className="h-4 w-4" aria-hidden />
                     </Button>
@@ -931,7 +932,9 @@ export function UserDocuments() {
                   const add = (first: boolean) => {
                     const rest = form.recipients.filter((r) => !blank(r));
                     // First: step 1 and everyone else one step later; last: after everyone.
-                    const list = first ? [{ ...self, step: 1 }, ...rest.map((r) => ({ ...r, step: r.step ? r.step + 1 : undefined }))] : [...rest, { ...self, step: undefined }];
+                    const list = first
+                      ? [{ ...self, step: 1 }, ...rest.map((r) => ({ ...r, step: r.step ? r.step + 1 : undefined, viewStep: r.viewStep ? r.viewStep + 1 : r.viewStep }))]
+                      : [...rest, { ...self, step: undefined }];
                     setForm({ ...form, recipients: list });
                   };
                   return (
@@ -951,6 +954,7 @@ export function UserDocuments() {
                 onRouting={setRoutingChoice}
                 presets={esign.data?.routingPresets ?? []}
                 onSavePreset={(name) => savePreset(name, routing, form.recipients)}
+                defaultNotifyEachStep={esign.data?.prefs?.defaultNotifyEachStep === true}
               />
             </div>
             </>}
@@ -1032,8 +1036,9 @@ export function UserDocuments() {
           message={form.message}
           isSending={send.isPending}
           routing={routing}
+          defaultNotifyEachStep={esign.data?.prefs?.defaultNotifyEachStep === true}
           onClose={(draft) => {
-            const recipients = draft.recipients.map((r) => ({ name: r.name, email: r.email, role: r.role, step: r.step }));
+            const recipients = draft.recipients.map((r) => ({ name: r.name, email: r.email, role: r.role, step: r.step, viewStep: r.viewStep }));
             setForm((prev) => ({ ...prev, title: draft.title.trim() || prev.title, recipients }));
             setRoutingChoice(draft.routing);
             setBuilderDraft({ draft, recipientsKey: recipientsKey(recipients) });
@@ -1043,7 +1048,7 @@ export function UserDocuments() {
           onSend={(placedFields, builderRecipients, currentTitle, builderRouting) => {
             send.mutate({
               fields: placedFields,
-              recipients: builderRecipients.map((r) => ({ name: r.name, email: r.email, verification: r.verification, role: r.role, step: r.step })),
+              recipients: builderRecipients.map((r) => ({ name: r.name, email: r.email, verification: r.verification, role: r.role, step: r.step, viewStep: r.viewStep })),
               title: currentTitle,
               routing: builderRouting,
             });

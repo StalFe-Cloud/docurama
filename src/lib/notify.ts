@@ -23,6 +23,7 @@ export const OUTBOX_TEMPLATE: Record<EmailKind, string> = {
   cc: "COPY_NOTICE", signed: "SIGNED_NOTICE", viewed: "VIEWED_NOTICE", declined: "DECLINED_NOTICE", sent: "SENT_NOTICE",
   expired: "EXPIRED_NOTICE", files: "FILES_NOTICE",
   approve: "APPROVAL_REQUEST", approved: "APPROVED_NOTICE", skipped: "NOT_NEEDED_NOTICE", withdrawn: "WITHDRAWN_NOTICE", delegated: "DELEGATED_NOTICE",
+  stepdone: "STEP_COMPLETED_NOTICE", ccview: "COPY_VIEW_LINK",
 };
 
 export type OutgoingEmail = {
@@ -133,6 +134,44 @@ export async function queueSenderAlert(client: Client, envelope: EnvelopeRef, al
         "waiting.on": input.waitingOn?.join(", ") ?? "", "delegate.name": input.delegateName ?? "",
       },
     }],
+  });
+}
+
+/**
+ * The sender asked to hear as each step completes (Envelope.notifyEachStep):
+ * an explicit choice on this document, so not subject to the workspace's
+ * Notifications settings. Never for the last step (the completion mail).
+ */
+export async function queueStepDone(client: Client, envelope: EnvelopeRef, input: {
+  origin: string; createdAt?: Date; index: number; total: number; waitingOn: string[];
+}): Promise<number> {
+  const locale = senderLocale(envelope);
+  return queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt,
+    emails: [{
+      kind: "stepdone", to: envelope.createdBy.email, locale,
+      link: `${input.origin}/documents?code=${encodeURIComponent(envelope.publicCode)}`,
+      vars: {
+        ...envelopeVars(envelope, locale), "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email,
+        "step.index": String(input.index), "step.total": String(input.total), "waiting.on": input.waitingOn.join(", "),
+      },
+    }],
+  });
+}
+
+/** Copy recipients whose view step has come: their view-only link (/sign/<token>). */
+export async function queueCopyView(client: Client, envelope: EnvelopeRef, recipients: { name: string; email: string; accessToken: string | null; locale?: string | null }[], input: {
+  origin: string; createdAt?: Date;
+}): Promise<number> {
+  return queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
+    emails: recipients.filter((r) => r.accessToken).map((r) => {
+      const locale = recipientLocale(r, envelope);
+      return {
+        kind: "ccview" as const, to: r.email, link: `${input.origin}/sign/${r.accessToken}`, locale,
+        vars: { ...envelopeVars(envelope, locale), "recipient.name": r.name, "recipient.email": r.email },
+      };
+    }),
   });
 }
 

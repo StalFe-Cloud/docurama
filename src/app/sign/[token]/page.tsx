@@ -37,7 +37,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
       envelope: {
         include: {
           recipients: { orderBy: { order: "asc" } },
-          tenant: { select: { name: true, esignPrefs: { select: { requireReauth: true, part11Mode: true, allowDelegation: true } } } },
+          tenant: { select: { name: true, status: true, esignPrefs: { select: { requireReauth: true, part11Mode: true, allowDelegation: true } } } },
           template: { select: { bodyMarkdown: true, sourceNotes: true } },
           document: { select: { filename: true, pageCount: true, sha256: true } },
           createdBy: { select: { email: true } },
@@ -86,6 +86,23 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         voidReason: expired && env.signingDeadline
           ? tr("the signing deadline passed on {date}. Contact the sender if you still need to sign: they can send it again.", { date: longDate(locale, env.signingDeadline) })
           : env.voidReason ?? null,
+      };
+    } else if (recipient.role === "CC" && env.status === "COMPLETED") {
+      // Everyone has acted: a copy recipient gets what any late visitor gets, plus their files.
+      state = {
+        phase: "completed", title: env.title, code: env.publicCode,
+        tenantName: env.tenant.name, hasDocument: !!env.document || !!env.contractText,
+      };
+    } else if (recipient.role === "CC" && recipient.invitedAt && ["SENT", "PARTIALLY_SIGNED"].includes(env.status)
+      && env.tenant.status !== "SUSPENDED") {
+      // A copy recipient whose view step was reached (invitedAt is that marker,
+      // src/lib/route-send.ts): read-only. Never the fields or anyone's entries.
+      state = {
+        phase: "ccview", title: env.title, code: env.publicCode,
+        tenantName: env.tenant.name, recipientName: recipient.name, waitingOn: progress.waitingOn,
+        step: { index: progress.index, total: progress.total },
+        route, document,
+        bodyMarkdown: env.contractText || env.template?.bodyMarkdown || null,
       };
     } else if (recipient.role === "CC") {
       state = {
