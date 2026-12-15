@@ -220,5 +220,7 @@
  "View only: no action needed": "Consultation seule : aucune action requise",
  "{name}, you are in copy of {title} sent by {tenant}. You can read it while it is being signed; there is nothing for you to sign or approve.": "{name}, vous êtes en copie de {title}, envoyé par {tenant}. Vous pouvez le consulter pendant sa signature ; vous n'avez rien à signer ni à approuver.",
  "You will receive the signed files once everyone has signed.": "Vous recevrez les fichiers signés une fois que tout le monde aura signé.",
- "The signed files": "Les fichiers signés"
+ "The signed files": "Les fichiers signés",
+ "Back to your documents": "Retour à vos documents",
+ "Back to your workspace": "Retour à votre espace"
 }

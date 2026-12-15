@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { BadgeCheck, Clock, FileCheck2, FileText, Hourglass, ShieldCheck, Trash2 } from "lucide-react";
+import { BadgeCheck, ChevronLeft, Clock, FileCheck2, FileText, Hourglass, ShieldCheck, Trash2 } from "lucide-react";
 import { db } from "@/lib/db";
 import { DAY_MS } from "@/lib/retention";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { MarketingHomeLink } from "@/components/brand/home-link";
 import { rich } from "@/components/i18n/rich";
 import { asLocale, longDate, trFor, trPlural } from "@/lib/locale";
 import { requestLocale } from "@/lib/locale-server";
+import { portalReturnFor } from "@/lib/portal-return";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function DownloadPage({ params }: { params: Promise<{ token
       envelope: { select: {
         locale: true, title: true, publicCode: true, status: true, completedAt: true, documentId: true, contractText: true,
         filesDeleteAt: true, filesDeletedAt: true, anonymisedAt: true, certificateKey: true,
-        tenant: { select: { name: true, status: true } },
+        tenantId: true, tenant: { select: { name: true, status: true } },
       } },
     },
   }) : null;
@@ -49,11 +50,20 @@ export default async function DownloadPage({ params }: { params: Promise<{ token
   const now = Date.now();
   const daysLeft = e?.filesDeleteAt ? Math.max(0, Math.ceil((e.filesDeleteAt.getTime() - now) / DAY_MS)) : null;
   const legacy = e?.certificateKey === "EMBEDDED";
+  // Signed in (self-signing, or a member's own copy): the way back to the portal.
+  const back = e ? await portalReturnFor(e.tenantId, e.publicCode) : null;
 
   return (
     <main className="min-h-screen bg-muted/40 px-4 py-8 sm:py-14">
       <div className="mx-auto max-w-xl space-y-6">
         <div className="flex justify-center"><MarketingHomeLink newTab><BrandLogo /></MarketingHomeLink></div>
+        {back && (
+          <Link href={back.href} data-testid="portal-return"
+            className="inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+            {back.kind === "documents" ? tr("Back to your documents") : tr("Back to your workspace")}
+          </Link>
+        )}
         <Card>
           <CardContent className="space-y-5 p-6 sm:p-8">
             {!e || e.tenant.status === "SUSPENDED" ? (

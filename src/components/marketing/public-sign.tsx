@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import type { Locale } from "@/lib/locale";
 import { rich } from "@/components/i18n/rich";
+import type { PortalReturn } from "@/lib/portal-return";
 
 /** Envelope statuses as words a signer reads (translated with tr). */
 const STATUS_WORDS: Record<string, string> = { VOIDED: "voided", DECLINED: "declined", EXPIRED: "expired", UNAVAILABLE: "unavailable" };
@@ -117,11 +118,11 @@ class ReverifyError extends Error {
  * the recipient switched to; switching is remembered for this recipient only
  * (their emails follow it), never for whoever is signed in on this browser.
  */
-export function PublicSign({ token, state, brand = null, locale = "en" }: { token: string; state: SignPageState; brand?: SignBrand | null; locale?: Locale }) {
+export function PublicSign({ token, state, brand = null, locale = "en", portalReturn = null }: { token: string; state: SignPageState; brand?: SignBrand | null; locale?: Locale; portalReturn?: PortalReturn | null }) {
   return (
     <PortalProviders>
       <I18nProvider initialLocale={locale} persist={false}>
-        <SignInner token={token} state={state} brand={brand} />
+        <SignInner token={token} state={state} brand={brand} portalReturn={portalReturn} />
       </I18nProvider>
     </PortalProviders>
   );
@@ -147,7 +148,7 @@ function LanguageToggle({ token }: { token: string }) {
   );
 }
 
-function SignInner({ token, state, brand }: { token: string; state: SignPageState; brand: SignBrand | null }) {
+function SignInner({ token, state, brand, portalReturn }: { token: string; state: SignPageState; brand: SignBrand | null; portalReturn: PortalReturn | null }) {
   const { tr, trPlural } = useI18n();
   const [phase, setPhase] = useState<SignPageState["phase"] | "delegated">(state.phase);
   const approver = state.phase === "active" && state.role === "APPROVER";
@@ -322,6 +323,14 @@ function SignInner({ token, state, brand }: { token: string; state: SignPageStat
       </header>
 
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6 sm:py-12">
+        {/* Signed in (self-signing, or a member's own turn): the way back to the portal. */}
+        {portalReturn && (
+          <a href={portalReturn.href} data-testid="portal-return"
+            className="mb-4 inline-flex min-h-11 items-center gap-1 rounded-md text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-ring">
+            <ChevronLeft className="h-4 w-4" aria-hidden />
+            {portalReturn.kind === "documents" ? tr("Back to your documents") : tr("Back to your workspace")}
+          </a>
+        )}
         {/* ── invalid link ─────────────────────────────────────────────── */}
         {phase === "invalid" && (
           <Card className="mx-auto max-w-md text-center">

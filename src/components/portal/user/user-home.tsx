@@ -23,7 +23,8 @@ type OverviewData = {
   quota: { used: number; limit: number; carriedForward: number; total: number; remaining: number };
   kpis: { sentThisMonth: number; completed: number; pending: number; awaitingMe: number };
   recent: { id: string; publicCode: string; title: string; status: string; createdAt: string; recipients: { name: string; status: string }[] }[];
-  mySignQueue: { id: string; publicCode: string; title: string; tenantName: string; createdAt: string; recipients: { name: string; status: string }[] }[];
+  // signHref: the caller's own signing link (server-scoped to its email); null falls back to Documents.
+  mySignQueue: { id: string; publicCode: string; title: string; tenantName: string; createdAt: string; recipients: { name: string; status: string }[]; signHref: string | null }[];
   team: { id: string; role: string; name: string; email: string; status: string; totpEnabled: boolean }[];
 };
 
@@ -70,7 +71,8 @@ export function UserHome({ user, onNavigate }: { user: SessionUser; onNavigate: 
               <button
                 key={e.id}
                 type="button"
-                onClick={() => onNavigate("documents")}
+                data-testid="sign-queue-item"
+                onClick={() => { if (e.signHref) window.location.assign(e.signHref); else onNavigate("documents"); }}
                 className="flex min-h-14 w-full items-center justify-between gap-3 rounded-lg border bg-card p-3.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
               >
                 <div className="min-w-0">

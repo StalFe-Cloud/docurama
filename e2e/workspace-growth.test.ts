@@ -170,6 +170,71 @@ describe("self-signing", () => {
   });
 });
 
+describe("documents waiting for my signature", () => {
+  async function selfSent(title: string) {
+    const res = await envelopesOp({ op: "send", data: { selfSign: true, title, recipients: [] } });
+    expect(res.status).toBe(200);
+    return db.envelope.findFirstOrThrow({ where: { title }, include: { recipients: true } });
+  }
+  async function overview() {
+    const res = await workspaceRoute.GET(new NextRequest("https://app.docurama.test/api/workspace/overview"), { params: Promise.resolve({ section: "overview" }) });
+    expect(res.status).toBe(200);
+    return (await res.json()) as {
+      kpis: { awaitingMe: number };
+      mySignQueue: { publicCode: string; tenantName: string; signHref: string | null }[];
+    };
+  }
+
+  test("the home banner lists only what I can still act on, each opening my own signing page", async () => {
+    const me = await workspace("Atelier Queue", "queue");
+    const other = await workspace("Personal", "personal");
+
+    sessionToken = me.session;
+    const open = await selfSent(`Open ${stamp}`);
+    const opened = await selfSent(`Opened ${stamp}`);
+    await db.recipient.update({ where: { id: opened.recipients[0].id }, data: { status: "DELIVERED" } });
+    const lapsed = await selfSent(`Lapsed ${stamp}`);
+    await db.envelope.update({ where: { id: lapsed.id }, data: { signingDeadline: new Date(Date.now() - 60_000) } });
+    const copy = await selfSent(`Copy ${stamp}`);
+    await db.recipient.update({ where: { id: copy.recipients[0].id }, data: { role: "CC" } });
+
+    // Another workspace asks me (by email) to sign: it shows too, from that workspace.
+    sessionToken = other.session;
+    const elsewhere = await selfSent(`Elsewhere ${stamp}`);
+    await db.recipient.update({ where: { id: elsewhere.recipients[0].id }, data: { email: me.user.email } });
+
+    sessionToken = me.session;
+    const data = await overview();
+    const byCode = new Map(data.mySignQueue.map((e) => [e.publicCode, e]));
+    expect(byCode.has(open.publicCode)).toBe(true);
+    expect(byCode.has(opened.publicCode)).toBe(true); // opened, not yet signed: still waiting
+    expect(byCode.has(lapsed.publicCode)).toBe(false); // deadline passed: nothing to sign any more
+    expect(byCode.has(copy.publicCode)).toBe(false); // a copy has nothing to sign
+    expect(byCode.get(elsewhere.publicCode)?.tenantName).toBe("Personal");
+    expect(byCode.get(open.publicCode)?.signHref).toBe(`/sign/${open.recipients[0].accessToken}`);
+    expect(byCode.get(elsewhere.publicCode)?.signHref).toBe(`/sign/${elsewhere.recipients[0].accessToken}`);
+    // The KPI counts the same documents as the banner.
+    expect(data.kpis.awaitingMe).toBe(data.mySignQueue.length);
+
+    // Signing it removes it from the banner.
+    const token = open.recipients[0].accessToken;
+    const verified = await signCall(token, { op: "verify-as-account" });
+    expect((await signCall(token, { op: "sign", name: "Camille queue" }, verified.cookie)).status).toBe(200);
+    expect((await overview()).mySignQueue.some((e) => e.publicCode === open.publicCode)).toBe(false);
+  });
+
+  test("a signed-in visitor of a signing or download page gets a way back to the portal", async () => {
+    const { portalReturnFor } = await import("../src/lib/portal-return");
+    const me = await workspace("Atelier Retour", "retour");
+    const other = await workspace("Ailleurs", "ailleurs");
+    sessionToken = me.session;
+    expect(await portalReturnFor(me.tenant.id, "DOC-ABCD1234")).toEqual({ href: "/documents?code=DOC-ABCD1234", kind: "documents" });
+    expect(await portalReturnFor(other.tenant.id, "DOC-ABCD1234")).toEqual({ href: "/", kind: "workspace" });
+    sessionToken = undefined;
+    expect(await portalReturnFor(me.tenant.id, "DOC-ABCD1234")).toBeNull();
+  });
+});
+
 describe("knowledge library search", () => {
   test("all words must match, titles first, nothing for an empty query", async () => {
     const blog = await import("../src/lib/blog");

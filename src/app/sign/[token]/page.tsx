@@ -5,6 +5,7 @@ import { asLocale, longDate, trFor, type Locale } from "@/lib/locale";
 import { requestLocale } from "@/lib/locale-server";
 import { ConsentTermsError, envelopeConsentTerms } from "@/lib/consent";
 import { getSessionUser } from "@/lib/auth";
+import { portalReturnFor } from "@/lib/portal-return";
 import { effectiveSignerAuthMethod, methodChannels } from "@/lib/signing-policy";
 import { SIGN_SESSION_COOKIE, maskEmail, readSignerSession, sessionSatisfies } from "@/lib/signer-auth";
 import { PublicSign, type RouteView, type SignBrand, type SignPageState } from "@/components/marketing/public-sign";
@@ -206,7 +207,8 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
     }
   }
 
-  return <PublicSign token={token} state={state} brand={brand} locale={locale} />;
+  const portalReturn = recipient ? await portalReturnFor(recipient.envelope.tenantId, recipient.envelope.publicCode) : null;
+  return <PublicSign token={token} state={state} brand={brand} locale={locale} portalReturn={portalReturn} />;
 }
 
 /** The route as a signer sees it: steps in order, each with its people and their status. */

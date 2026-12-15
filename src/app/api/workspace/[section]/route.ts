@@ -54,22 +54,18 @@ export async function GET(req: NextRequest, ctx: Ctx) {
         const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
         const tenant = (await db.tenant.findUnique({ where: { id: tenantId! } }))!;
         const plan = await db.plan.findUnique({ where: { code: tenant.planCode } });
+        const mySignWhere = signQueueWhere(me.email);
         const [sentThisMonth, completed, pending, awaitingMe, recent, mySignQueue] = await Promise.all([
           db.envelope.count({ where: { tenantId: tenantId!, createdAt: { gte: monthStart } } }),
           db.envelope.count({ where: { tenantId: tenantId!, status: "COMPLETED" } }),
           db.envelope.count({ where: { tenantId: tenantId!, status: { in: ["SENT", "PARTIALLY_SIGNED"] } } }),
-          db.envelope.count({
-            where: {
-              tenantId: tenantId!, status: { in: ["SENT", "PARTIALLY_SIGNED"] },
-              recipients: { some: { email: me.email, status: "PENDING" } },
-            },
-          }),
+          db.envelope.count({ where: mySignWhere }),
           db.envelope.findMany({
             where: { tenantId: tenantId! }, orderBy: { createdAt: "desc" }, take: 6,
             include: { recipients: true, createdBy: { select: { firstName: true, lastName: true } } },
           }),
           db.envelope.findMany({
-            where: { recipients: { some: { email: me.email, status: "PENDING" } }, status: { in: ["SENT", "PARTIALLY_SIGNED"] } },
+            where: mySignWhere,
             orderBy: { createdAt: "desc" }, take: 5, include: { recipients: true, tenant: { select: { name: true } } },
           }),
         ]);
@@ -89,6 +85,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           })),
           mySignQueue: mySignQueue.map((e) => ({
             ...envelopeRow(e), tenantName: e.tenant.name, recipients: e.recipients.map(publicRecipient),
+            signHref: ownSignHref(e.recipients, me.email),
           })),
           team: team.map((m) => ({
             id: m.id, role: m.role, name: `${m.user.firstName} ${m.user.lastName}`,
@@ -110,7 +107,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             include: { recipients: true, createdBy: { select: { firstName: true, lastName: true } } },
           }),
           db.envelope.findMany({
-            where: { recipients: { some: { email: me.email, status: "PENDING" } }, status: { in: ["SENT", "PARTIALLY_SIGNED"] } },
+            where: signQueueWhere(me.email),
             include: { recipients: true, tenant: { select: { name: true } } },
           }),
         ]);
@@ -120,7 +117,10 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             ...envelopeRow(e), createdBy: `${e.createdBy.firstName} ${e.createdBy.lastName}`,
             recipients: e.recipients.map(publicRecipient),
           })),
-          myQueue: myQueue.map((e) => ({ ...envelopeRow(e), tenantName: e.tenant.name, recipients: e.recipients.map(publicRecipient) })),
+          myQueue: myQueue.map((e) => ({
+            ...envelopeRow(e), tenantName: e.tenant.name, recipients: e.recipients.map(publicRecipient),
+            signHref: ownSignHref(e.recipients, me.email),
+          })),
         });
       }
 
@@ -456,4 +456,31 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     console.error("[workspace POST]", err);
     return jsonError("Operation failed", 500);
   }
+}
+
+/**
+ * Envelopes this account can act on now, in any workspace: its own signer or
+ * approver turn (invited or opened; a copy has nothing to sign), the envelope
+ * still open, its workspace not suspended and its deadline not passed (the
+ * worker expires it on its next pass). The home banner, the "Awaiting me"
+ * count and the Documents queue all use this, so they agree.
+ */
+function signQueueWhere(email: string) {
+  return {
+    status: { in: ["SENT", "PARTIALLY_SIGNED"] },
+    tenant: { status: { not: "SUSPENDED" } },
+    OR: [{ signingDeadline: null }, { signingDeadline: { gt: new Date() } }],
+    recipients: { some: { email, role: { in: ["SIGNER", "APPROVER"] }, status: { in: ["PENDING", "DELIVERED"] } } },
+  };
+}
+
+/**
+ * The caller's OWN signing link on an envelope of its queue (email match, as
+ * for `signLink` in the envelope detail): the queue opens the signing page,
+ * which still asks for the signer's second factor. Never another person's link.
+ */
+function ownSignHref(recipients: { email: string; role: string; status: string; accessToken: string }[], email: string): string | null {
+  const mine = recipients.find((r) =>
+    r.email.toLowerCase() === email.toLowerCase() && r.role !== "CC" && ["PENDING", "DELIVERED"].includes(r.status));
+  return mine ? `/sign/${encodeURIComponent(mine.accessToken)}` : null;
 }
