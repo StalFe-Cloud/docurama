@@ -310,7 +310,7 @@ export function SignIn() {
                 <>
                   {enrollment && <div className="space-y-2 rounded border p-3">
                     <h3 className="font-semibold">{tr("Set up two-factor authentication")}</h3>
-                    <p className="text-sm text-muted-foreground">{tr("Your workspace requires an authenticator. Add this setup key to your app, then enter its six-digit code.")}</p>
+                    <p className="text-sm text-muted-foreground">{tr("This account requires an authenticator. Add this setup key to your app, then enter its six-digit code.")}</p>
                     <code className="block break-all select-all text-sm">{enrollment.secret}</code>
                     <a className="text-sm underline" href={enrollment.uri}>{tr("Open in your authenticator app")}</a>
                   </div>}

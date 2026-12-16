@@ -18,7 +18,8 @@ export function useSettingsAct(invalidate: string[] = ["settings"]) {
     onSuccess: (res) => {
       toast.success(res.message);
       for (const key of invalidate) {
-        queryClient.invalidateQueries({ queryKey: ["workspace", key] });
+        // "session" is the signed-in account itself (two-factor state); the rest are workspace queries.
+        queryClient.invalidateQueries({ queryKey: key === "session" ? ["session"] : ["workspace", key] });
       }
     },
     onError: (err: ApiError) => toast.error(err.message),

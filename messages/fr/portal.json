@@ -221,7 +221,7 @@
  "Two-factor authentication enabled": "Double authentification activée",
  "I saved my codes — continue": "J'ai conservé mes codes, continuer",
  "Set up two-factor authentication": "Configurer la double authentification",
- "Your workspace requires an authenticator. Add this setup key to your app, then enter its six-digit code.": "Votre espace exige une application d'authentification. Ajoutez cette clé dans l'application, puis saisissez son code à six chiffres.",
+ "This account requires an authenticator. Add this setup key to your app, then enter its six-digit code.": "Ce compte exige une application d'authentification. Ajoutez cette clé de configuration à votre application, puis saisissez son code à six chiffres.",
  "Open in your authenticator app": "Ouvrir dans votre application d'authentification",
  "Verify and sign in": "Vérifier et se connecter",
  "Back": "Retour",
@@ -1155,5 +1155,6 @@
  "Saving…": "Enregistrement…",
  "Add note": "Ajouter la note",
  "Mobile (optional)": "Mobile (facultatif)",
- "Optional. Used only for an SMS reminder through your gateway (Settings, Notifications) and pre-filled for SMS codes.": "Facultatif. Sert uniquement à un rappel par SMS via votre passerelle (Paramètres, Notifications) et pré-remplit les codes SMS."
+ "Optional. Used only for an SMS reminder through your gateway (Settings, Notifications) and pre-filled for SMS codes.": "Facultatif. Sert uniquement à un rappel par SMS via votre passerelle (Paramètres, Notifications) et pré-remplit les codes SMS.",
+ "Your account": "Votre compte"
 }

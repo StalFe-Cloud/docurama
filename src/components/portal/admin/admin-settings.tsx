@@ -15,6 +15,8 @@ import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 
 import { useI18n, T } from "@/lib/i18n";
+import { TwoFactorCard } from "@/components/portal/user/settings/settings-profile";
+import type { SessionUser } from "@/lib/auth";
 type PlatformSettings = {
   smtpHost: string; smtpPort: number; smtpUser: string; smtpPassword?: string; smtpPasswordSet?: boolean; smtpFrom: string; smtpTls: boolean;
   tsaUrl: string; tsaReachable: boolean; certFingerprint: string; certExpiryAt: string;
@@ -270,9 +272,11 @@ export function AdminSettings() {
   const { tr } = useI18n();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["admin", "settings"],
-    queryFn: () => apiGet<{ settings: PlatformSettings; sealing: SealingOverview }>("/api/admin/settings"),
+    queryFn: () => apiGet<{ settings: PlatformSettings | null; sealing: SealingOverview }>("/api/admin/settings"),
   });
   const act = useAct();
+  // Your own account: two-factor for the platform admin (no workspace Settings page here).
+  const session = useQuery({ queryKey: ["session"], queryFn: () => apiGet<{ user: SessionUser | null }>("/api/auth/me"), staleTime: 30_000 });
 
   if (error) return <ErrorState message={(error as Error).message} onRetry={() => refetch()} />;
   if (isLoading || !data) {
@@ -285,7 +289,13 @@ export function AdminSettings() {
         title={tr("Platform settings")}
         description={tr("Global configuration for delivery, timestamping, sealing and feature availability.")}
       />
-      <SettingsBody settings={data.settings} sealing={data.sealing} act={act} />
+      <section aria-label={tr("Your account")} className="space-y-2">
+        <h2 className="text-sm font-semibold">{tr("Your account")}</h2>
+        <TwoFactorCard enabled={!!session.data?.user?.totpEnabled} />
+      </section>
+      {data.settings
+        ? <SettingsBody settings={data.settings} sealing={data.sealing} act={act} />
+        : <p className="rounded-lg border p-4 text-sm text-muted-foreground">{tr("Platform settings are not initialised on this instance yet.")}</p>}
     </div>
   );
 }

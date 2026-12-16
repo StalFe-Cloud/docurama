@@ -53,12 +53,13 @@ async function handlePost(req: NextRequest) {
     return jsonError("This account has been deactivated. Contact your administrator.", 403);
   }
 
-  if (user.totpEnabled && !user.totpSecret) return jsonError("Two-factor enrollment is incomplete; contact your administrator", 403);
   const memberships = await db.member.findMany({ where: { userId: user.id, status: "ACTIVE", tenant: { status: { not: "SUSPENDED" } } }, include: { tenant: true } });
   const active = memberships.find((m) => m.tenantId === user.activeTenantId) ?? memberships[0];
   let mfaVerifiedAt: Date | null = null;
   let recoveryCodes: string[] | undefined;
-  if (active?.tenant.enforceTwoFactor && !user.totpEnabled) {
+  // Enrollment at sign-in: the workspace requires two-factor, or an administrator
+  // switched it on for this account (Admin → Users) before any authenticator existed.
+  if ((active?.tenant.enforceTwoFactor && !user.totpEnabled) || (user.totpEnabled && !user.totpSecret)) {
     if (!body.enrollment) {
       const secret = generateTotpSecret();
       await db.user.update({ where: { id: user.id }, data: { totpPendingSecret: storeTotpSecret(secret) } });
@@ -78,7 +79,7 @@ async function handlePost(req: NextRequest) {
     const enrolled = await db.$transaction(async (tx) => {
       const consumed = await tx.authChallenge.deleteMany({ where: { id: challenge.id, userId: user.id, purpose: enrollmentPurpose(secret), expiresAt: { gt: new Date() }, attempts: { lt: 5 } } });
       if (consumed.count !== 1) return false;
-      const changed = await tx.user.updateMany({ where: { id: user.id, totpEnabled: false, totpPendingSecret: storedPending }, data: { totpEnabled: true, totpSecret: storedPending, totpPendingSecret: null, totpRecoveryCodes: JSON.stringify(recovery.hashes) } });
+      const changed = await tx.user.updateMany({ where: { id: user.id, totpSecret: null, totpPendingSecret: storedPending }, data: { totpEnabled: true, totpSecret: storedPending, totpPendingSecret: null, totpRecoveryCodes: JSON.stringify(recovery.hashes) } });
       if (changed.count !== 1) throw new Response(JSON.stringify({ error: "Enrollment changed; start again" }), { status: 409, headers: { "content-type": "application/json" } });
       await tx.session.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
       return true;

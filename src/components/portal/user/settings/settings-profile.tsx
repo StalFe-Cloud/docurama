@@ -363,9 +363,9 @@ function SignatureDialog({
 
 // ── Two-factor authentication (TOTP) ─────────────────────────────────────────
 
-function TwoFactorCard({ enabled }: { enabled: boolean }) {
+export function TwoFactorCard({ enabled }: { enabled: boolean }) {
   const { tr } = useI18n();
-  const act = useSettingsAct(["settings", "settings-account"]);
+  const act = useSettingsAct(["settings", "settings-account", "session"]);
   const [enrol, setEnrol] = useState<{ open: boolean; qrSvg?: string; secret?: string; uri?: string; code: string }>({ open: false, code: "" });
   const [recovery, setRecovery] = useState<string[] | null>(null);
   const [disable, setDisable] = useState({ open: false, password: "", code: "" });
