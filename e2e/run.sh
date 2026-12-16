@@ -139,6 +139,7 @@ bun test e2e/auth-security.test.ts || { echo "!! authentication security tests f
 bun test e2e/password-security.test.ts || { echo "!! password security tests failed"; exit 1; }
 bun test e2e/quota-security.test.ts || { echo "!! quota and API entitlement tests failed"; exit 1; }
 bun test e2e/lead-conversion.test.ts || { echo "!! enterprise lead conversion tests failed"; exit 1; }
+bun test e2e/admin-privacy.test.ts || { echo "!! admin privacy tests failed"; exit 1; }
 bun test e2e/blog.test.ts e2e/storage-config.test.ts e2e/docintel.test.ts e2e/seal.test.ts e2e/timestamp.test.ts e2e/pades.test.ts || { echo "!! content/storage/document-intelligence/seal/timestamp/PAdES tests failed"; exit 1; }
 # Own process: it points workspace SMTP at a loopback relay.
 bun test e2e/notifications.test.ts || { echo "!! envelope email and reminder tests failed"; exit 1; }

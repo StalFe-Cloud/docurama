@@ -162,8 +162,8 @@ const FAQS = [
     a: msg("A separate PDF that comes with every signed document. It lists each participant, how they proved who they were, when they acted and in which step, the full event timeline, the fingerprints of the original and signed documents, and the seal with its RFC 3161 timestamp. It is digitally signed, and it carries the seal record inside, so it can be checked on our verify page or offline, even after the files are deleted."),
   },
   {
-    q: msg("Is there a free month?"),
-    a: msg("Solo starts with a 14-day free trial. When we run an offer, a code gives one to three free months on any plan: some codes need no card at all, others take your card at checkout and charge nothing until the free months end. Enter a code at signup, from a link, or in Settings, Billing."),
+    q: msg("Do you run offers?"),
+    a: msg("Solo starts with a 14-day free trial. When we run an offer, a code gives up to 12 months on us on any plan: some codes need no card at all, others take your card at checkout and charge nothing until the offer ends. Enter a code at signup, from a link, or in Settings, Billing."),
   },
   {
     q: msg("How do we exercise GDPR rights?"),
@@ -480,8 +480,8 @@ export function MarketingPage() {
             <p className="mt-6 flex max-w-2xl items-start gap-2 rounded-xl border border-primary/40 bg-primary-soft/40 px-4 py-3 text-sm" role="status" data-testid="pricing-promo">
               <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
               <span>
-                <span className="font-semibold">{promo.label}</span>: {trPlural(promo.freeMonths, "{count} free month", "{count} free months")} · {promo.plans === "ALL" ? tr("all plans") : promo.planNames}
-                {" · "}{promo.cardRequired ? tr("Add your card at checkout; nothing is charged until the free period ends.") : tr("No card needed.")}
+                <span className="font-semibold">{promo.label}</span>: {trPlural(promo.freeMonths, "{count} month on us", "{count} months on us")} · {promo.plans === "ALL" ? tr("all plans") : promo.planNames}
+                {" · "}{promo.cardRequired ? tr("Add your card at checkout; nothing is charged until the offer ends.") : tr("No card needed.")}
                 {" "}{rich(tr("Code {code} is applied when you sign up below."), { code: <span className="font-mono">{promo.code}</span> })}
               </span>
             </p>
@@ -697,7 +697,7 @@ function PricingCard({ code, term, promo = null }: { code: string; term: Billing
 
       <Button className="mt-5 w-full" variant="outline" asChild>
         <Link href={`/welcome?plan=${p.code}${promoHere ? `&code=${encodeURIComponent(promoHere.code)}` : ""}`}>
-          {promoHere ? trPlural(promoHere.freeMonths, "Start {count} free month", "Start {count} free months") : planHasFreeTrial(p.code) ? tr("Start free trial") : tr("Get {plan}", { plan: p.name })}
+          {promoHere ? trPlural(promoHere.freeMonths, "Start with {count} month on us", "Start with {count} months on us") : planHasFreeTrial(p.code) ? tr("Start free trial") : tr("Get {plan}", { plan: p.name })}
         </Link>
       </Button>
     </div>

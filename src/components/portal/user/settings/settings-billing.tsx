@@ -55,10 +55,10 @@ const TERMS = BILLING_TERMS.map((t) => ({
 }));
 
 const eur = (cents: number) => `€${(cents / 100).toFixed(2)}`;
-const fmtLong = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "the end of the free period");
+const fmtLong = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "the end of the offer");
 
 export function BillingTab() {
-  const { tr } = useI18n();
+  const { tr, trPlural } = useI18n();
   const queryClient = useQueryClient();
   const [planChoice, setPlanChoice] = useState("");
   const [termChoice, setTermChoice] = useState("1");
@@ -191,12 +191,12 @@ export function BillingTab() {
         <div className="flex items-start gap-3 rounded-xl border border-primary/40 bg-primary-soft/40 p-4" data-testid="coupon-banner">
           <Gift className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden />
           <div className="text-sm">
-            <p className="font-semibold">{data.coupon.label}: {data.coupon.freeMonths}{" "}{tr("free month")}{data.coupon.freeMonths > 1 ? "s" : ""}{" "}{tr("(code")}{" "}{data.coupon.code})</p>
+            <p className="font-semibold">{data.coupon.label}: {trPlural(data.coupon.freeMonths, "{count} month on us", "{count} months on us")}{" "}{tr("(code")}{" "}{data.coupon.code})</p>
             <p className="mt-1 text-muted-foreground">
               {data.coupon.status === "PENDING"
                 ? `Choose a term below and add your card at checkout: nothing is charged for the first ${data.coupon.freeMonths} month${data.coupon.freeMonths > 1 ? "s" : ""}.`
                 : data.coupon.mode === "CARD"
-                  ? `Free until ${fmtLong(data.coupon.endsAt)}; then your card is charged for the term you chose. We remind you 7 days and 1 day before.`
+                  ? `On us until ${fmtLong(data.coupon.endsAt)}; then your card is charged for the term you chose. We remind you 7 days and 1 day before.`
                   : `Your ${planDef(data.coupon.planCode).name} plan is active until ${fmtLong(data.coupon.endsAt)}, no card needed. To keep sending after that, choose a term below; nothing is charged unless you do.`}
             </p>
           </div>

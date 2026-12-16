@@ -34,7 +34,7 @@ type TenantDetail = {
   subscriptions: { id: string; planCode: string; status: string; mrrEur: number; seats: number; renewalAt: string; paymentMethod: string; lastInvoiceAt: string | null; failedPayment: boolean }[];
   domains: { id: string; domain: string; method: string; status: string; verifiedAt: string | null }[];
   counts: { envelopes: number; templates: number; apiKeys: number; webhookEndpoints: number };
-  recentEnvelopes: { id: string; publicCode: string; title: string; status: string; createdAt: string; sealedAt: string | null }[];
+  recentEnvelopes: { id: string; publicCode: string; status: string; createdAt: string; sealedAt: string | null; signerCount: number; signedCount: number }[];
   statusCounts: { status: string; _count: number }[];
 };
 
@@ -322,8 +322,8 @@ export function AdminTenants() {
                   {detail.data.recentEnvelopes.map((e) => (
                     <li key={e.id} className="flex items-center justify-between gap-3 p-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm">{e.title}</p>
-                        <p className="font-mono text-xs text-muted-foreground">{e.publicCode} · {fmtRelative(e.createdAt)}</p>
+                        <p className="font-mono text-sm">{e.publicCode}</p>
+                        <p className="text-xs text-muted-foreground">{fmtRelative(e.createdAt)} · {tr("{signed}/{total} signed", { signed: e.signedCount, total: e.signerCount })}</p>
                       </div>
                       <StatusBadge status={e.status} />
                     </li>

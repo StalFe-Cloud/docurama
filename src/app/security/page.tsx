@@ -15,7 +15,7 @@ const PRACTICES = [
   {
     icon: Lock,
     title: "Encryption in transit and at rest",
-    body: "All traffic is served over TLS. API keys, TOTP secrets and recovery codes are stored as SHA-256 hashes, never in plaintext. Certificate passphrases are never persisted.",
+    body: "All traffic is served over TLS. Passwords are salted and hashed; API keys and recovery codes are stored as SHA-256 hashes; TOTP secrets and sealing keys are encrypted at rest (AES-256-GCM). Certificate passphrases are never persisted.",
   },
   {
     icon: KeyRound,
@@ -40,7 +40,7 @@ const PRACTICES = [
   {
     icon: ShieldCheck,
     title: "Operational readiness",
-    body: "Access reviews, risk registers, change management and restore drills are tracked inside the platform's own compliance tooling.",
+    body: "Access reviews, incidents, risks, changes and restore drills are recorded in the platform's own compliance registers as they happen. Nothing in them is invented or pre-filled.",
   },
 ];
 
@@ -155,13 +155,16 @@ export default function SecurityPage() {
           <h2 className="text-lg font-semibold tracking-tight">Compliance posture, stated plainly</h2>
           <ul className="mt-4 space-y-2.5 text-sm leading-relaxed text-muted-foreground">
             <li>GDPR: EU data residency, DSAR workflows, versioned consent records, DPO at privacy@docurama.eu.</li>
+            <li>Data minimisation: our platform staff do not see your documents. The admin console shows a verification code, workspace, status, dates and counts; never document content, titles, or the names and email addresses of the people involved.</li>
+            <li>No tracking: no analytics, advertising or third-party trackers, on the site or in the app.</li>
+            <li>Certifications: Docurama is not certified ISO/IEC 27001 or audited SOC 2 today. We say so rather than imply it.</li>
             <li>eIDAS: Simple, Advanced and Qualified-aligned signature workflows with honest conformance reporting. Docurama is not an accredited QTSP.</li>
             <li>21 CFR Part 11: optional mode with signature manifestation, versioned consent and re-authentication controls.</li>
           </ul>
           <p className="mt-4 text-xs text-muted-foreground">
-            Full legal documents, including the Data Processing Agreement and
-            sub-processor list, are collected in{" "}
+            Our public policies and the sub-processor list are collected in{" "}
             <Link className="underline underline-offset-2" href="/docs/legal">Documentation, Legal</Link>.
+            The Data Processing Agreement (GDPR Art. 28) is available from legal@docurama.eu.
           </p>
         </section>
 

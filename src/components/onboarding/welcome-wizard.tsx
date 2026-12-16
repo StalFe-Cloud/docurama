@@ -393,7 +393,7 @@ function StepPanel({ title, description, children }: { title: string; descriptio
 // ─── Step 1: account (unauthenticated only) ───────────────────────────────────
 
 function AccountStep({ invite, inviteTokenRef, planRef, promo, referral, onDone }: { invite: InviteInfo | null; inviteTokenRef: React.RefObject<string | null>; planRef: React.RefObject<string | null>; promo: PromoInfo | null; referral: { code: string; name: string } | null; onDone: () => void }) {
-  const { tr } = useI18n();
+  const { tr, trPlural } = useI18n();
   const qc = useQueryClient();
   const viaInvite = invite?.status === "PENDING";
   const [form, setForm] = useState({
@@ -506,7 +506,7 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, referral, onDone 
           ? "Your teammates are already here - create your login with the invited email address."
           : corporateDomain?.autoJoin
           ? `Confirm your @${corporateDomain.domain} email address to access ${corporateDomain.tenantName}.`
-          : "You'll be the owner of a new organization. Solo comes with a 14-day free trial, no credit card required; Starter and Business are activated at checkout before your first envelope."
+          : "You'll own a new workspace, for yourself or your organisation. Solo comes with a 14-day free trial, no credit card required; Starter and Business are activated at checkout before your first envelope."
       }
     >
       {referral && !viaInvite && !corporateDomain?.autoJoin && (
@@ -522,8 +522,8 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, referral, onDone 
           <p className="mb-4 flex items-start gap-2 rounded-lg border border-primary/40 bg-primary-soft/40 px-3 py-2 text-sm" role="status" data-testid="promo-banner">
             <Gift className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden />
             <span>
-              <span className="font-medium">{promo.label}</span>: {promo.freeMonths}{" "}{tr("free month")}{promo.freeMonths > 1 ? "s" : ""} on {promo.planNames}
-              {promo.cardRequired ? " · add your card at checkout, nothing is charged until the free period ends" : " · no card needed"}
+              <span className="font-medium">{promo.label}</span>: {trPlural(promo.freeMonths, "{count} month on us", "{count} months on us")}{" · "}{promo.planNames === "all plans" ? tr("all plans") : promo.planNames}
+              {" · "}{promo.cardRequired ? tr("Add your card at checkout; nothing is charged until the offer ends.") : tr("No card needed.")}
               {" "}{tr("(code")}{" "}<span className="font-mono">{promo.code}</span>).
             </span>
           </p>
@@ -579,11 +579,11 @@ function AccountStep({ invite, inviteTokenRef, planRef, promo, referral, onDone 
         </div>
         {!viaInvite && !corporateDomain?.autoJoin && (
           <div className="space-y-1.5">
-            <Label htmlFor="su-org">{tr("Organization name")}</Label>
+            <Label htmlFor="su-org">{tr("Organisation or your name")}</Label>
             <Input id="su-org" required maxLength={80} value={form.organization}
               onChange={(e) => setForm({ ...form, organization: e.target.value })}
-              placeholder="StålFe" className="h-11" />
-            <p className="text-xs text-muted-foreground">{tr("Your workspace - teammates join it by invitation.")}</p>
+              placeholder="Docurama" className="h-11" />
+            <p className="text-xs text-muted-foreground">{tr("Your workspace name: sign up as yourself or for your organisation. Teammates join it by invitation.")}</p>
           </div>
         )}
         <label className="flex items-start gap-2.5 rounded-lg border bg-muted/50 p-3 text-sm">
@@ -710,7 +710,7 @@ function OrgStep({ state, onDone }: { state: OnboardingData; onDone: () => void 
         <div className="space-y-1.5">
           <Label htmlFor="org-name">{individual ? tr("Your name as signers see it") : tr("Organization name")}</Label>
           <Input id="org-name" required maxLength={WORKSPACE_NAME_MAX} value={form.name} className="h-11"
-            onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={individual ? "Camille Martin" : "StålFe"} />
+            onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder={individual ? "Camille Martin" : "Docurama"} />
         </div>
         {!individual && <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">

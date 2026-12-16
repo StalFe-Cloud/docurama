@@ -60,3 +60,30 @@ export const jsonOk = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data), {
     status, headers: { "content-type": "application/json" },
   });
+
+/**
+ * What the platform admin console may see of a customer's envelope: metadata
+ * only (GDPR Art. 5(1)(c) data minimisation, Art. 25 privacy by design). No
+ * title, no document, no signer or sender identity: support works from the
+ * verification code, the workspace and the status. A data subject's own
+ * export (DSAR) is the one place titles leave the workspace, by law.
+ */
+export const ADMIN_ENVELOPE_SELECT = {
+  id: true, publicCode: true, status: true, createdAt: true, sealedAt: true, completedAt: true,
+  conformanceLevel: true, pages: true,
+  recipients: { select: { role: true, status: true } },
+} as const;
+
+export function adminEnvelopeMeta(e: {
+  id: string; publicCode: string; status: string; createdAt: Date; sealedAt: Date | null; completedAt: Date | null;
+  conformanceLevel: string | null; pages: number; recipients: { role: string; status: string }[];
+}) {
+  const parties = e.recipients.filter((r) => r.role !== "CC");
+  return {
+    id: e.id, publicCode: e.publicCode, status: e.status, pages: e.pages, conformanceLevel: e.conformanceLevel,
+    createdAt: e.createdAt.toISOString(), sealedAt: e.sealedAt?.toISOString() ?? null, completedAt: e.completedAt?.toISOString() ?? null,
+    signerCount: parties.length,
+    signedCount: parties.filter((r) => r.status === "SIGNED" || r.status === "APPROVED").length,
+    ccCount: e.recipients.length - parties.length,
+  };
+}

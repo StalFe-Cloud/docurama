@@ -134,7 +134,7 @@ export async function createCheckout(input: {
     // charged until the free months end, then the term renews as usual.
     const promo = await import("@/lib/promo");
     const freeTrial = await promo.pendingCardTrial(db, input.tenantId, input.planCode);
-    if (freeTrial) description += ` — first ${freeTrial.freeMonths} month${freeTrial.freeMonths > 1 ? "s" : ""} free (${freeTrial.code})`;
+    if (freeTrial) description += ` — first ${freeTrial.freeMonths} month${freeTrial.freeMonths > 1 ? "s" : ""} on us (${freeTrial.code})`;
     // Without the signing secret no paid checkout could ever activate a plan:
     // refuse to take money rather than charge customers into a void.
     if (!process.env.STRIPE_WEBHOOK_SECRET) {
@@ -670,10 +670,10 @@ async function queueFreeStartMail(tenantId: string, planName: string, months: nu
   await client.mailOutbox.create({
     data: {
       toEmail: owner.user.email,
-      subject: `Your ${planName} plan is active, free until ${day}`,
+      subject: `Your ${planName} plan is active, on us until ${day}`,
       template: "BILLING",
       bodyText:
-        `Your ${planName} plan is active. Nothing has been charged: your free period runs until ${day}.
+        `Your ${planName} plan is active. Nothing has been charged: your welcome offer runs until ${day}.
 
 ` +
         `On ${day} your card is charged ${centsToEur(termAmountCents)} for the first ${months}-month term, then the term renews. ` +

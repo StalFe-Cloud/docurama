@@ -305,12 +305,12 @@ function CreateCertDialog({
         <div className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="cn">{tr("Certificate name (CN)")}{" "}<span className="text-destructive" aria-hidden>*</span></Label>
-            <Input id="cn" value={form.commonName} onChange={(e) => setForm({ ...form, commonName: e.target.value })} placeholder={tr("StålFe Signing 2026")} className="h-11" />
+            <Input id="cn" value={form.commonName} onChange={(e) => setForm({ ...form, commonName: e.target.value })} placeholder={tr("Docurama Signing 2026")} className="h-11" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="org">{tr("Organization (O)")}</Label>
-              <Input id="org" value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })} placeholder="StålFe AB" className="h-11" />
+              <Input id="org" value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })} placeholder="Docurama" className="h-11" />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="cemail">{tr("Email")}</Label>
@@ -389,7 +389,7 @@ function ImportCertDialog({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="p12-label">{tr("Display name (optional)")}</Label>
-            <Input id="p12-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr("StålFe AB seal 2026")} className="h-11" />
+            <Input id="p12-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder={tr("Docurama seal 2026")} className="h-11" />
           </div>
           {!keyVault && (
             <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">{tr("Server-side key encryption is not configured, so an imported key cannot be stored. Ask your administrator to set DOCURAMA_KEY_ENCRYPTION_KEY.")}</p>

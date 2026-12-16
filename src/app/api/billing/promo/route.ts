@@ -45,11 +45,11 @@ export async function POST(req: NextRequest) {
       action: "billing.promo_applied", resource: `tenant:${me.tenantSlug}`, ip: requestClientIp(req),
       detail: `${result.label}: ${result.freeMonths} free month(s), ${result.mode === "CARD" ? "card at checkout" : "no card"}`,
     });
-    const months = `${result.freeMonths} free month${result.freeMonths > 1 ? "s" : ""}`;
+    const months = `${result.freeMonths} month${result.freeMonths > 1 ? "s" : ""} on us`;
     return jsonOk({
       ok: true, ...result, endsAt: result.endsAt?.toISOString() ?? null,
       message: result.mode === "CARD"
-        ? `Code applied: ${months}. Choose a term and add your card; nothing is charged until the free period ends.`
+        ? `Code applied: ${months}. Choose a term and add your card; nothing is charged until the offer ends.`
         : `Code applied: ${months} of the plan, active now. No card needed.`,
     });
   } catch (error) {

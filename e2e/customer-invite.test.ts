@@ -78,7 +78,7 @@ describe("inviting", () => {
     expect(JSON.stringify(invitation)).not.toContain(tokenOf(link));
     const mail = await db.mailOutbox.findFirstOrThrow({ where: { toEmail: to, template: "CUSTOMER_INVITE" } });
     expect(mail.linkUrl).toBe(link);
-    expect(mail.bodyText).toContain("The Business plan for 12 users, free for 3 months, no card needed.");
+    expect(mail.bodyText).toContain("The Business plan for 12 users, with 3 months on us, no card needed.");
     expect(mail.bodyText).toContain("Welcome aboard");
     await expect(invite({ email: to, access: "PLAN", planCode: "STARTER" })).rejects.toThrow("already has a pending invitation");
   });
@@ -104,7 +104,7 @@ describe("joining", () => {
       const summary = await joinGet(token);
       expect(summary.status).toBe(200);
       expect(summary.json).toMatchObject({ email: to, access: "PLAN", plan: { code: "BUSINESS" }, accountExists: false, signedInAsInvitee: false });
-      expect(summary.json.offer).toBe("The Business plan for 12 users, free for 3 months, no card needed.");
+      expect(summary.json.offer).toBe("The Business plan for 12 users, with 3 months on us, no card needed.");
 
       const joined = await joinPost(token, { op: "create", ...account });
       expect(joined.status).toBe(200);
@@ -146,7 +146,7 @@ describe("joining", () => {
     const { link } = await invite({ email: to, access: "NONE", promoCode: "invite-month" });
     const summary = await joinGet(tokenOf(link));
     expect(summary.json.choosablePlans).toEqual(["SOLO", "STARTER", "BUSINESS"]);
-    expect(summary.json.offer).toBe("Choose your plan; 2 free months with code INVITE-MONTH, no card needed.");
+    expect(summary.json.offer).toBe("Choose your plan; 2 months on us with code INVITE-MONTH, no card needed.");
     expect((await joinPost(tokenOf(link), { op: "create", ...account, planCode: "BUSINESS" })).status).toBe(200);
     const user = await db.user.findUniqueOrThrow({ where: { email: to } });
     const tenant = await db.tenant.findUniqueOrThrow({ where: { id: user.activeTenantId! }, include: { promoRedemption: true } });

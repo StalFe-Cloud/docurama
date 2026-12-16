@@ -84,7 +84,7 @@ export function offerLine(inv: Pick<CustomerInvitation, "access" | "planCode" | 
     const seats = inv.seats ? (fr ? ` pour ${inv.seats} utilisateur${inv.seats > 1 ? "s" : ""}` : ` for ${inv.seats} user${inv.seats > 1 ? "s" : ""}`) : "";
     if (inv.complimentary) return fr ? `L'offre ${plan}${seats}, offerte (sans carte, sans date de fin).` : `The ${plan} plan${seats}, complimentary (no card, no end date).`;
     const m = inv.freeMonths;
-    return fr ? `L'offre ${plan}${seats}, gratuite pendant ${m} mois, sans carte.` : `The ${plan} plan${seats}, free for ${m} month${m > 1 ? "s" : ""}, no card needed.`;
+    return fr ? `L'offre ${plan}${seats}, avec ${m} mois offert${m > 1 ? "s" : ""}, sans carte.` : `The ${plan} plan${seats}, with ${m} month${m > 1 ? "s" : ""} on us, no card needed.`;
   }
   if (couponText) return fr ? `Choisissez votre offre ; ${couponText}` : `Choose your plan; ${couponText}`;
   return fr ? "Choisissez l'offre qui vous convient au moment de créer votre espace." : "Choose the plan that suits you when you create your workspace.";
@@ -95,7 +95,7 @@ function couponTextFor(promo: Awaited<ReturnType<typeof publicPromo>> | null, la
   const m = promo.freeMonths;
   return language === "fr"
     ? `${m} mois offert${m > 1 ? "s" : ""} avec le code ${promo.code}${promo.cardRequired ? " (carte demandée au paiement, rien n'est prélevé avant la fin)" : ", sans carte"}.`
-    : `${m} free month${m > 1 ? "s" : ""} with code ${promo.code}${promo.cardRequired ? " (card at checkout, nothing charged until it ends)" : ", no card needed"}.`;
+    : `${m} month${m > 1 ? "s" : ""} on us with code ${promo.code}${promo.cardRequired ? " (card at checkout, nothing charged until it ends)" : ", no card needed"}.`;
 }
 
 async function sendInvitationMail(inv: CustomerInvitation, token: string, origin: string, inviter: string) {

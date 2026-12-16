@@ -852,6 +852,20 @@ describe("free-month coupons", () => {
     expect([r.mode, r.status, r.planCode, r.freeMonths]).toEqual(["NO_CARD", "ACTIVE", "BUSINESS", 2]);
   });
 
+  test("a 12-month code: no card runs for 12 calendar months, a card code asks Stripe for a trial of about a year", async () => {
+    stripeMode();
+    await db.promoCode.create({ data: { code: "YEAR-ON-US", label: "Welcome offer", freeMonths: 12, cardRequired: false } });
+    const t = await workspace("STARTER");
+    const before = new Date();
+    const result = await redeem(t.id, "YEAR-ON-US", "BUSINESS");
+    expect(result.freeMonths).toBe(12);
+    const ends = result.endsAt!;
+    expect(ends.getUTCFullYear() * 12 + ends.getUTCMonth()).toBe(before.getUTCFullYear() * 12 + before.getUTCMonth() + 12);
+    const days = promo.trialDays(12, new Date(Date.UTC(2027, 0, 15)));
+    expect(days).toBe(365);
+    expect(days).toBeLessThanOrEqual(730); // Stripe's trial limit
+  });
+
   test("card at checkout: a Stripe trial that takes the card, activates with nothing charged, then renews as usual", async () => {
     stripeMode();
     await db.promoCode.create({ data: { code: "CARD-MONTH", label: "Launch month", freeMonths: 1, cardRequired: true } });
@@ -870,7 +884,7 @@ describe("free-month coupons", () => {
     expect(days).toBeLessThanOrEqual(31);
     expect(session.get("payment_method_collection")).toBe("always");
     expect(session.get("metadata[promoCode]")).toBe("CARD-MONTH");
-    expect(session.get("subscription_data[description]")).toContain("first 1 month free (CARD-MONTH)");
+    expect(session.get("subscription_data[description]")).toContain("first 1 month on us (CARD-MONTH)");
 
     const trialEnd = Math.floor((Date.now() + days * 86_400_000) / 1000);
     stripeState.subscriptions.set("sub_trial_1", { id: "sub_trial_1", object: "subscription", status: "trialing", customer: "cus_test_1", items: { data: [{ current_period_end: trialEnd }] } });
@@ -889,7 +903,7 @@ describe("free-month coupons", () => {
     expect(r.status).toBe("ACTIVE");
     expect(r.endsAt!.getTime()).toBe(trialEnd * 1000);
     const mail = await db.mailOutbox.findFirstOrThrow({ where: { toEmail: `coupon-owner-${n}@example.test`, template: "BILLING" } });
-    expect(mail.subject).toContain("free until");
+    expect(mail.subject).toContain("on us until");
     expect(mail.bodyText).toContain("Nothing has been charged");
 
     // The first charge after the free month is an ordinary renewal.
@@ -943,7 +957,10 @@ describe("free-month coupons", () => {
     expect(r1.changed).toHaveLength(5);
     expect((await promo.updatePromo(db, fresh.id, { label: "Spring offer", freeMonths: 2 })).changed).toEqual([]);
     await expect(promo.updatePromo(db, fresh.id, { label: "  " })).rejects.toThrow("cannot be empty");
-    await expect(promo.updatePromo(db, fresh.id, { freeMonths: 4 })).rejects.toThrow("1 to 3");
+    for (const bad of [0, 13, 1.5, "abc"]) await expect(promo.updatePromo(db, fresh.id, { freeMonths: bad })).rejects.toThrow("1 to 12");
+    expect((await promo.updatePromo(db, fresh.id, { freeMonths: 12 })).promo.freeMonths).toBe(12);
+    expect((await promo.updatePromo(db, fresh.id, { freeMonths: "7" })).promo.freeMonths).toBe(7);
+    await promo.updatePromo(db, fresh.id, { freeMonths: 2 });
     await expect(promo.updatePromo(db, fresh.id, { expiresAt: new Date(Date.now() - 1000).toISOString() })).rejects.toThrow("in the future");
     await expect(promo.updatePromo(db, fresh.id, { plans: ["BOGUS"] })).rejects.toThrow("Choose the plans");
     await expect(promo.updatePromo(db, "missing-id", { label: "x" })).rejects.toThrow("not found");

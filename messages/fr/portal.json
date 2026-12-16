@@ -57,7 +57,6 @@
  "VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France · EU data residency · Questions during setup?": "VOIRIA SAS - 1 Rue Marguerin, 75014 Paris, France · Données hébergées dans l'UE · Des questions pendant la configuration ?",
  "Code": "Code",
  ". You can still sign up without it.": ". Vous pouvez tout de même vous inscrire sans.",
- "free month": "mois offert",
  "(code": "(code",
  "Website": "Site web",
  "First name": "Prénom",
@@ -72,7 +71,6 @@
  "Password": "Mot de passe",
  "Minimum 10 characters with at least one letter and one number.": "Au moins 10 caractères, dont au moins une lettre et un chiffre.",
  "Organization name": "Nom de l'organisation",
- "Your workspace - teammates join it by invitation.": "Votre espace : vos collègues le rejoignent sur invitation.",
  "I agree to the Docurama": "J'accepte les",
  "and": "et la",
  ", and I consent to the processing of my account data as described there (GDPR Art. 6(1)(b)).": "de Docurama, et je consens au traitement des données de mon compte qui y est décrit (RGPD art. 6(1)(b)).",
@@ -498,7 +496,6 @@
  "Request a signing certificate": "Demander un certificat de signature",
  "Fill in the certificate identity - provisioning happens in one click right after, exactly like domain DNS verification.": "Renseignez l'identité du certificat : la génération se fait ensuite en un clic, comme la vérification DNS d'un domaine.",
  "Certificate name (CN)": "Nom du certificat (CN)",
- "StålFe Signing 2026": "StålFe Signing 2026",
  "Organization (O)": "Organisation (O)",
  "Email": "E-mail",
  "Purpose": "Usage",
@@ -512,7 +509,6 @@
  "File passphrase": "Phrase secrète du fichier",
  "Used once to open the file; it is not stored.": "Utilisée une fois pour ouvrir le fichier ; elle n'est pas conservée.",
  "Display name (optional)": "Nom affiché (facultatif)",
- "StålFe AB seal 2026": "StålFe AB seal 2026",
  "Server-side key encryption is not configured, so an imported key cannot be stored. Ask your administrator to set DOCURAMA_KEY_ENCRYPTION_KEY.": "Le chiffrement des clés côté serveur n'est pas configuré : une clé importée ne peut pas être stockée. Demandez à votre administrateur de définir DOCURAMA_KEY_ENCRYPTION_KEY.",
  "Provision “": "Générer « ",
  "OpenSSL generates a real RSA-2048 key pair and issues the certificate. Choose an encryption passphrase for the downloadable .p12 - it is never stored, so keep it safe. A workspace seal certificate also keeps its key on the server, encrypted, to sign sealed PDFs.": "OpenSSL génère une vraie paire de clés RSA-2048 et émet le certificat. Choisissez une phrase secrète de chiffrement pour le .p12 téléchargeable : elle n'est jamais stockée, gardez-la précieusement. Un certificat de sceau d'espace garde aussi sa clé chiffrée sur le serveur pour signer les PDF scellés.",
@@ -1128,5 +1124,9 @@
  "Copy at the end": "Copie à la fin",
  "Can also view from step {n}": "Peut aussi consulter dès l'étape {n}",
  "Notify me when each step completes": "Me prévenir à la fin de chaque étape",
- "One email as each step is done, saying who is now due. The final step is covered by the completion email.": "Un e-mail à la fin de chaque étape, indiquant qui doit maintenant agir. La dernière étape est couverte par l'e-mail de finalisation."
+ "One email as each step is done, saying who is now due. The final step is covered by the completion email.": "Un e-mail à la fin de chaque étape, indiquant qui doit maintenant agir. La dernière étape est couverte par l'e-mail de finalisation.",
+ "Organisation or your name": "Organisation ou votre nom",
+ "Your workspace name: sign up as yourself or for your organisation. Teammates join it by invitation.": "Le nom de votre espace : inscrivez-vous en votre nom ou pour votre organisation. Vos collègues le rejoignent sur invitation.",
+ "Docurama Signing 2026": "Docurama Signature 2026",
+ "Docurama seal 2026": "Cachet Docurama 2026"
 }

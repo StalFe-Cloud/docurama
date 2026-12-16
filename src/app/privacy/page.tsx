@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: "/privacy" },
 };
 
-const UPDATED = "11 December 2026";
+const UPDATED = "16 December 2026";
 
 export default function PrivacyPage() {
   return (
@@ -106,6 +106,15 @@ export default function PrivacyPage() {
               transfer documents or signing evidence outside the EU, and we do not use analytics or
               advertising trackers on the platform.
             </p>
+            <p className="mt-3">
+              <span className="font-medium text-foreground">Who at Docurama can see your documents.</span>{" "}
+              Nobody, in the normal course of the service. Our platform administration console shows
+              a document&apos;s verification code, workspace, status, dates and the number of
+              signers; it never shows the document, its title, or the names and email addresses of
+              the people involved. A workspace&apos;s own members see its documents according to
+              their role. Server access by our operators is limited to maintenance and security, is
+              logged, and is never used to read customer documents.
+            </p>
           </section>
 
           <section>
@@ -169,7 +178,7 @@ export default function PrivacyPage() {
               <li>One-time signing codes are deleted 30 days after the document is completed or ends.</li>
               <li>Message content in the email ledger is cleared 90 days after sending.</li>
               <li>A legal hold placed by a workspace or by us pauses deletion and anonymisation within its scope.</li>
-              <li>Deleted data leaves our encrypted backups within 30 days.</li>
+              <li>Deleted data leaves our backups within 30 days.</li>
             </ul>
             <p className="mt-3">
               Documents and evidence records are also deleted when a workspace is deleted or a document

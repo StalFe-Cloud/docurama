@@ -59,7 +59,7 @@ export function AdminCustomerInvites({ invitations }: { invitations: CustomerInv
       <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <div>
           <CardTitle className="flex items-center gap-2 text-base"><UserPlus className="h-4 w-4 text-primary" aria-hidden />{" "}{tr("Customer invitations")}</CardTitle>
-          <p className="mt-0.5 text-xs text-muted-foreground">{tr("Invite a new customer with a plan (free months or complimentary), or let them choose with a coupon.")}</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{tr("Invite a new customer with a plan (months on us, or complimentary), or let them choose with a coupon.")}</p>
         </div>
         <Button size="sm" data-testid="invite-customer" onClick={() => { setForm(blank); setOpen(true); }}><Send className="h-4 w-4" aria-hidden />{" "}{tr("Invite customer")}</Button>
       </CardHeader>
@@ -110,7 +110,7 @@ export function AdminCustomerInvites({ invitations }: { invitations: CustomerInv
               <legend className="text-sm font-medium">{tr("Access")}</legend>
               {[
                 { v: "PLAN", title: tr("With a subscription"), desc: tr("You choose the plan and seats; free for a period or complimentary. No card.") },
-                { v: "NONE", title: tr("Without a subscription"), desc: tr("They choose a plan when they join, as at signup. Attach a coupon to give free months.") },
+                { v: "NONE", title: tr("Without a subscription"), desc: tr("They choose a plan when they join, as at signup. Attach a coupon to give months on us.") },
               ].map((o) => (
                 <label key={o.v} className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm">
                   <input type="radio" name="ci-access" className="mt-1" checked={form.access === o.v} onChange={() => setForm({ ...form, access: o.v })} data-testid={`ci-access-${o.v}`} />

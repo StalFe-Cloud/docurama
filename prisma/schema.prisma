@@ -1387,7 +1387,7 @@ model PromoCode {
   id              String    @id @default(cuid())
   code            String    @unique // upper case: A-Z, 0-9 and dashes
   label           String    // what customers see, e.g. "Launch month"
-  freeMonths      Int       @default(1) // 1 to 3
+  freeMonths      Int       @default(1) // 1 to 12 (src/lib/offer-months.ts)
   // true: card at checkout, nothing charged until the free months end (Stripe trial);
   // false: no card, the plan is active at once until the free months end.
   cardRequired    Boolean   @default(false)

@@ -1,8 +1,8 @@
 /**
  * Free-month coupon codes.
  *
- * An admin creates a code (Admin > Billing > Coupons) for one to three free
- * months on every plan or on chosen ones. Each code is one of two kinds:
+ * An admin creates a code (Admin > Billing > Coupons) for 1 to 12 months on
+ * us (MAX_FREE_MONTHS) on every plan or on chosen ones. Each code is one of two kinds:
  *
  *   No card   the plan is active at once, as a trial ending after the free
  *             months (Tenant.status TRIAL + trialEndsAt: billingBlock()
@@ -24,10 +24,11 @@ import { paymentMode } from "@/lib/payments";
 import { PLAN_ORDER, planDef, termCents } from "@/lib/plans";
 import { shiftUtcMonth } from "@/lib/monthly-period";
 import { randomBytes } from "node:crypto";
+import { OFFER_MONTHS_ERROR, parseOfferMonths } from "@/lib/offer-months";
 
 type Client = Prisma.TransactionClient | typeof db;
 
-export const MAX_FREE_MONTHS = 3;
+export { MAX_FREE_MONTHS, OFFER_MONTHS_ERROR, parseOfferMonths } from "@/lib/offer-months";
 export const CODE_RE = /^[A-Z0-9][A-Z0-9-]{3,31}$/;
 
 export class PromoError extends Error {
@@ -189,11 +190,11 @@ export async function runPromoPass(opts: { now?: Date; limit?: number } = {}): P
       const sub = r.tenant.subscriptions[0];
       const when = stage === 2 ? "tomorrow" : `on ${day}`;
       const body = r.mode === "CARD" && sub
-        ? `Your free period of ${plan} ends ${when}. Your card will then be charged ${eur(termCents(sub.planCode, sub.termMonths))} for the first ${sub.termMonths}-month term, and the term renews after that.\n\nNothing to do if you want to continue. To change your plan or cancel before the first charge, open Settings → Billing.`
-        : `Your free period of ${plan} ends ${when}. To keep sending documents after that, choose a term in Settings → Billing; nothing is charged unless you do.\n\nSigned documents, certificates and verification keep working either way.`;
+        ? `Your welcome offer on ${plan} ends ${when}. Your card will then be charged ${eur(termCents(sub.planCode, sub.termMonths))} for the first ${sub.termMonths}-month term, and the term renews after that.\n\nNothing to do if you want to continue. To change your plan or cancel before the first charge, open Settings → Billing.`
+        : `Your welcome offer on ${plan} ends ${when}. To keep sending documents after that, choose a term in Settings → Billing; nothing is charged unless you do.\n\nSigned documents, certificates and verification keep working either way.`;
       await tx.mailOutbox.create({ data: {
         toEmail: owner.user.email, template: "BILLING",
-        subject: `Your free ${plan} period ends ${stage === 2 ? "tomorrow" : `on ${day}`}`,
+        subject: `Your ${plan} welcome offer ends ${stage === 2 ? "tomorrow" : `on ${day}`}`,
         bodyText: `Hello ${owner.user.firstName || ""},\n\n${body}`.replace("Hello ,", "Hello,"),
       } });
       return true;
@@ -227,10 +228,10 @@ export async function updatePromo(client: Client, id: string, input: PromoEdit, 
     if (label !== promo.label) { data.label = label; changed.push(`label "${label}"`); }
   }
   if (input.freeMonths !== undefined) {
-    const freeMonths = Math.round(Number(input.freeMonths));
-    if (!(freeMonths >= 1 && freeMonths <= MAX_FREE_MONTHS)) throw new PromoError(`Free months: 1 to ${MAX_FREE_MONTHS}`);
+    const freeMonths = parseOfferMonths(input.freeMonths);
+    if (freeMonths === null) throw new PromoError(OFFER_MONTHS_ERROR);
     if (freeMonths !== promo.freeMonths) {
-      if (promo.redemptionCount > 0) throw new PromoError("The free months cannot change once the code has been used");
+      if (promo.redemptionCount > 0) throw new PromoError("The offer length cannot change once the code has been used");
       data.freeMonths = freeMonths; changed.push(`${freeMonths} free month(s)`);
     }
   }

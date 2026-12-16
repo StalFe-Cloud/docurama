@@ -4,7 +4,7 @@ import { promises as dns } from "dns";
 import { randomBytes } from "crypto";
 import { db } from "@/lib/db";
 import { requirePlatformAdmin, recordAudit, hashPasswordAsync } from "@/lib/auth";
-import { publicRecipient, isos, iso, envelopeRow, jsonError, jsonOk } from "@/lib/serializers";
+import { ADMIN_ENVELOPE_SELECT, adminEnvelopeMeta, isos, iso, jsonError, jsonOk } from "@/lib/serializers";
 import { requestTimestamp } from "@/lib/tsa";
 import { keyVaultConfigured } from "@/lib/key-vault";
 import { purgeExpired, storageHealthProbe } from "@/lib/document-store";
@@ -17,7 +17,7 @@ import {
 import { createInvitation, requestOrigin, slugifyOrg } from "@/lib/onboarding";
 import { foldForSearch } from "@/lib/search";
 import { PLAN_CATALOG, PLAN_ORDER } from "@/lib/plans";
-import { CODE_RE, MAX_FREE_MONTHS, PromoError, deletePromo, generateCode, normaliseCode, publicPromo, redemptionsFor, updatePromo } from "@/lib/promo";
+import { CODE_RE, OFFER_MONTHS_ERROR, PromoError, parseOfferMonths, deletePromo, generateCode, normaliseCode, publicPromo, redemptionsFor, updatePromo } from "@/lib/promo";
 import { InviteError, createCustomerInvitation, draftInvitation, offerLine, resendCustomerInvitation } from "@/lib/customer-invite";
 import { testSmtpConnection, outboxStats, smtpMode } from "@/lib/mail";
 
@@ -103,9 +103,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           },
         });
         if (!t) return jsonError("Tenant not found", 404);
+        // Metadata only: the console never shows what a customer signs or with whom.
         const envelopes = await db.envelope.findMany({
-          where: { tenantId: id }, orderBy: { createdAt: "desc" }, take: 8,
-          include: { recipients: true },
+          where: { tenantId: id }, orderBy: { createdAt: "desc" }, take: 8, select: ADMIN_ENVELOPE_SELECT,
         });
         const statusCounts = await db.envelope.groupBy({ by: ["status"], where: { tenantId: id }, _count: true });
         return jsonOk({
@@ -119,9 +119,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           subscriptions: isos(t.subscriptions),
           domains: isos(t.domains),
           counts: t._count,
-          recentEnvelopes: envelopes.map((e) => ({
-            ...envelopeRow(e), recipients: e.recipients.map(publicRecipient),
-          })),
+          recentEnvelopes: envelopes.map(adminEnvelopeMeta),
           statusCounts,
         });
       }
@@ -167,23 +165,21 @@ export async function GET(req: NextRequest, ctx: Ctx) {
 
       case "envelopes": {
         const status = q.get("status");
+        // Metadata only (adminEnvelopeMeta): no title, sender or signer identity.
+        // Search by verification code or workspace name, never by content.
         const all = await db.envelope.findMany({
           orderBy: { createdAt: "desc" },
-          include: { recipients: true, tenant: { select: { name: true } }, createdBy: { select: { firstName: true, lastName: true } } },
+          select: { ...ADMIN_ENVELOPE_SELECT, tenant: { select: { name: true } } },
         });
         const filtered = all.filter((e) => {
           if (status && status !== "ALL" && e.status !== status) return false;
-          if (search && !e.title.toLowerCase().includes(search) && !e.publicCode.toLowerCase().includes(search)) return false;
+          if (search && !e.publicCode.toLowerCase().includes(search) && !e.tenant.name.toLowerCase().includes(search)) return false;
           return true;
         });
         const rows = filtered.slice((page - 1) * perPage, page * perPage);
         return jsonOk({
           total: filtered.length, page, perPage,
-          rows: rows.map((e) => ({
-            ...envelopeRow(e), tenantName: e.tenant.name,
-            createdBy: `${e.createdBy.firstName} ${e.createdBy.lastName}`,
-            recipients: e.recipients.map(publicRecipient),
-          })),
+          rows: rows.map((e) => ({ ...adminEnvelopeMeta(e), tenantName: e.tenant.name })),
         });
       }
 
@@ -476,6 +472,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
         if (!r) return jsonError("DSAR request not found", 404);
 
         const email = r.subjectEmail.toLowerCase();
+        // The one place an envelope title leaves its workspace: the data
+        // subject's own export (GDPR Art. 15 and 20). The admin console
+        // otherwise sees metadata only (adminEnvelopeMeta).
         const [user, memberRecords, recipients, auditLogs, consents] = await Promise.all([
           db.user.findUnique({ where: { email }, select: { id: true, email: true, firstName: true, lastName: true, role: true, createdAt: true, lastActiveAt: true } }),
           db.member.findMany({ where: { user: { email } }, include: { tenant: { select: { name: true } } } }),
@@ -1581,14 +1580,14 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           return jsonOk({ ok: true, message: `Plan "${name}" updated`, plan: iso(updated) });
         }
 
-        // ── Free-month coupons (src/lib/promo.ts) ──
+        // ── Coupons: months on us (src/lib/promo.ts) ──
         if (op === "coupon.create") {
           const code = data.code ? normaliseCode(data.code) : generateCode();
           if (!CODE_RE.test(code)) return jsonError("Codes are 4 to 32 characters: letters, digits and dashes");
           if (await db.promoCode.findUnique({ where: { code } })) return jsonError(`The code ${code} already exists`, 409);
-          const label = String(data.label ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || "Free month";
-          const freeMonths = Math.round(Number(data.freeMonths ?? 1));
-          if (!(freeMonths >= 1 && freeMonths <= MAX_FREE_MONTHS)) return jsonError(`Free months: 1 to ${MAX_FREE_MONTHS}`);
+          const label = String(data.label ?? "").replace(/\s+/g, " ").trim().slice(0, 80) || "Welcome offer";
+          const freeMonths = parseOfferMonths(data.freeMonths ?? 1);
+          if (freeMonths === null) return jsonError(OFFER_MONTHS_ERROR);
           const plansIn = Array.isArray(data.plans) ? (data.plans as unknown[]).map((p) => String(p).toUpperCase()) : [];
           const plans = plansIn.length === 0 || plansIn.includes("ALL") ? "ALL" : plansIn.filter((p) => PLAN_ORDER.includes(p as never)).join("|");
           if (!plans) return jsonError("Choose the plans this code is for");
