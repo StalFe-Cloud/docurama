@@ -121,22 +121,30 @@ Docurama produit des signatures électroniques au sens du règlement eIDAS (UE) 
     category: "Plan",
     owner: OWNER,
     status: "IN_REVIEW",
-    version: "4.0.0",
+    version: "4.1.0",
     locale: "fr",
-    summary: "Sauvegardes, contrôle de santé au déploiement et procédure de restauration. Objectifs RTO/RPO à valider par la direction.",
+    summary: "Sauvegarde nocturne vérifiée de la base et des documents, conservée 14 jours ; aucune copie au-delà de 30 jours ; copie avant chaque déploiement. Copie hors site et objectifs RTO/RPO à décider.",
     isPublic: false,
     controlRefs: "ISO-27001-A.8.13|ISO-27001-A.8.14",
     bodyMarkdown: `# PLAN DE CONTINUITÉ ET DE REPRISE D'ACTIVITÉ (PCA/PRA)
 
-### 1. Mesures en place
-- **Sauvegarde avant chaque déploiement :** la base de données est copiée avant toute mise à jour ; le déploiement s'arrête si le contrôle de santé échoue.
-- **Sauvegardes planifiées :** le script de sauvegarde (base de données et documents) conserve 30 jours d'historique, avec copie hors site et chiffrement GPG optionnels.
-- **Restauration :** arrêt du service, restauration de la base et des documents, redémarrage, contrôle de santé.
+### 1. Sauvegardes en place
+- **Chaque nuit (03:15 UTC), pour chaque site :** copie cohérente de la base de données (VACUUM INTO sur une connexion en lecture seule), vérifiée par \`integrity_check\`, et archive des documents stockés. Conservation : 14 jours (scripts/vps/docurama-backup.sh, minuteur docurama-backup.timer).
+- **Avant chaque déploiement :** copie de la base ; le déploiement s'arrête si le contrôle de santé échoue.
+- **Plafond de 30 jours :** aucune copie (nocturne, avant déploiement ou manuelle) n'est conservée plus de 30 jours. C'est ce qui permet d'affirmer que les données supprimées sortent des sauvegardes sous 30 jours.
+- Les secrets (fichier .env, clé DOCURAMA_KEY_ENCRYPTION_KEY) ne sont pas dans ces copies : ils sont conservés à part.
 
-### 2. À valider par la direction
-- Objectifs de reprise (RTO) et de perte de données (RPO).
-- Fréquence des sauvegardes planifiées et lieu de la copie hors site.
-- Calendrier des exercices de restauration, à consigner dans le registre « Exercices de restauration ».
+### 2. Limites connues
+- Les copies restent sur le même serveur : pas encore de copie hors site.
+- Les copies ne sont pas chiffrées au repos.
+
+### 3. Restauration
+Arrêt du conteneur, remplacement de db/custom.db par la copie décompressée, restauration de storage/, redémarrage, contrôle de santé.
+
+### 4. À décider par la direction
+- Copie hors site (chiffrée) et son emplacement.
+- Objectifs de reprise (RTO) et de perte de données (RPO, 24 heures aujourd'hui).
+- Calendrier des exercices de restauration, consignés dans le registre « Exercices de restauration ».
 `,
   },
   {

@@ -48,7 +48,7 @@ const CONTROLS: { ref: string; title: string; framework: string; category: strin
   { ref: "ISO-27001-A.8.24", title: "Sealing keys encrypted at rest (AES-256-GCM, operator key outside the database)", framework: "ISO 27001", category: "Cryptography", status: "IMPLEMENTED" },
   { ref: "ISO-27001-A.8.5", title: "Authentication: 10-character passwords, TOTP, sign-in rate limiting", framework: "ISO 27001", category: "Access", status: "IMPLEMENTED" },
   { ref: "ISO-27001-A.8.15", title: "Audit log of administrative actions", framework: "ISO 27001", category: "Logging", status: "IMPLEMENTED" },
-  { ref: "ISO-27001-A.8.13", title: "Backups: pre-deploy database copy; scheduled backup script", framework: "ISO 27001", category: "Availability", status: "PARTIAL" },
+  { ref: "ISO-27001-A.8.13", title: "Backups: nightly verified copy kept 14 days, nothing kept past 30 days; no off-site copy yet", framework: "ISO 27001", category: "Availability", status: "PARTIAL" },
   { ref: "ISO-27001-A.5.18", title: "Quarterly review of platform admin accounts", framework: "ISO 27001", category: "Access", status: "PLANNED" },
   { ref: "eIDAS-Art26", title: "Seal, RFC 3161 timestamp and PAdES up to B-LTA", framework: "eIDAS", category: "Signature", status: "IMPLEMENTED" },
 ];
