@@ -85,7 +85,7 @@ export function VerifyTab() {
             <dt className="text-muted-foreground">Code</dt><dd className="font-mono">{result.env.code}</dd>
             <dt className="text-muted-foreground">Seal covers</dt><dd>Document, signers, audit trail, field values</dd>
             <dt className="text-muted-foreground">Timestamp</dt><dd>RFC 3161, from an independent authority</dd>
-            <dt className="text-muted-foreground">Signed PDF</dt><dd>PAdES B-LTA, checkable in any PDF reader for decades</dd>
+            <dt className="text-muted-foreground">Signed PDF</dt><dd>PAdES (B-LT by default, B-LTA available), checkable in any PDF reader</dd>
             <dt className="text-muted-foreground">SHA-256</dt><dd className="break-all font-mono text-[10px]">{result.digest}</dd>
           </dl>
           <ul className="space-y-1 border-t pt-2 text-xs">

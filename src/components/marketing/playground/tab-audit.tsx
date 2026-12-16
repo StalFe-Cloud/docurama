@@ -18,13 +18,13 @@ const EVIDENCE = [
 
 export function AuditTab() {
   const { state } = usePlayground();
-  const candidates = state.envelopes.filter((e) => e.thread.some((t) => t.kind === "event"));
+  const candidates = state.envelopes.filter((e) => e.thread.length > 0);
   const [envId, setEnvId] = useState(candidates[0]?.id ?? "");
   const env = candidates.find((e) => e.id === envId) ?? candidates[0];
   const [tampered, setTampered] = useState<number | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
 
-  const events = env ? env.thread.filter((t) => t.kind !== "note") : [];
+  const events = env ? env.thread : [];
 
   useEffect(() => {
     let cancelled = false;

@@ -23,11 +23,11 @@ const TOOLS: { kind: Kind; label: string; icon: typeof PenLine }[] = [
 
 const SIGNERS = [
   { name: "Jonas Weber", email: "jonas.weber@nordlicht.de", company: "Nordlicht GmbH" },
-  { name: "Alexandra Fischer", email: "alex@docurama.example", company: "Docurama" },
+  { name: "Alexandra Fischer", email: "alex@stalfe.example", company: "StålFe SAS" },
 ];
 
 /** The signature blocks on this page: one per party, in the signers' order. */
-const PARTIES = ["For Nordlicht GmbH", "For Docurama"];
+const PARTIES = ["For Nordlicht GmbH", "For StålFe SAS"];
 const BLANKS: { key: string; label: string; kind: Kind }[] = [
   { key: "signature", label: "Signature", kind: "signature" },
   { key: "name", label: "Name", kind: "text" },
@@ -166,7 +166,7 @@ export function BuilderTab() {
         >
           <p className="text-[clamp(11px,1.6vw,15px)] font-semibold">{title}</p>
           <p className="mt-2 text-[clamp(7px,0.9vw,9px)] leading-relaxed text-zinc-600">
-            This agreement is made between Docurama, Paris, and Nordlicht GmbH,
+            This agreement is made between StålFe SAS and Nordlicht GmbH,
             Friedrichstrasse 44, 10117 Berlin. Nordlicht is appointed non-exclusive distributor for the DACH region.
           </p>
           <p className="mt-2 text-[clamp(7px,0.9vw,9px)] font-semibold">1. Term</p>

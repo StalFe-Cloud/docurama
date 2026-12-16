@@ -11,7 +11,7 @@
  *    shrinking to illegibility on phones);
  *  - useDemoLifecycle: play while visible, pause offscreen and on hidden
  *    tabs, restart on re-entry;
- *  - atoms: chrome bar, buttons, the Docurama letterhead, signature fields
+ *  - atoms: chrome bar, buttons, the StålFe letterhead, signature fields
  *    that draw themselves, round stamps, toasts and status chips.
  */
 
@@ -37,7 +37,7 @@ export const SUCCESS = "#1a7f37";
 export const SUCCESS_SOFT = "#d9f3e1";
 export const INFO = "#0075de";
 export const INFO_SOFT = "#dcecfa";
-export const NAVY = "#14284b"; // letterhead ink colour of the demo papers
+export const NAVY = "#14284b"; // StålFe brand colour, from their logo
 export const MONO = "var(--font-geist-mono), monospace";
 
 /* ── Timeline ─────────────────────────────────────────────────────── */
@@ -234,28 +234,28 @@ export function btnOutline(extra?: React.CSSProperties): React.CSSProperties {
   };
 }
 
-/** The Docurama mark and wordmark used on the demo papers. */
-export function DemoMark({ size = 26 }: { size?: number }) {
+/** The real StålFe mark (hexagon SF) and wordmark, as inline images. */
+export function StalfeMark({ size = 26 }: { size?: number }) {
   return (
-    <img src="/brand/docurama-mark.svg" alt="" width={size} height={size} style={{ display: "block" }} />
+    <img src="/brand/stalfe-mark.png" alt="" width={Math.round(size * 0.86)} height={size} style={{ display: "block" }} />
   );
 }
 
-export function DemoWordmark({ height = 13 }: { height?: number }) {
+export function StalfeWordmark({ height = 13 }: { height?: number }) {
   return (
-    <span style={{ display: "block", fontSize: height * 1.15, lineHeight: 1, fontWeight: 700, color: NAVY, letterSpacing: ".01em" }}>Docurama</span>
+    <img src="/brand/stalfe-wordmark.png" alt="StålFe" style={{ height, width: "auto", display: "block" }} />
   );
 }
 
 /** Document letterhead used on the demo papers. */
-export function DemoLetterhead({ compact = false }: { compact?: boolean }) {
+export function StalfeLetterhead({ compact = false }: { compact?: boolean }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-      <DemoMark size={compact ? 22 : 27} />
+      <StalfeMark size={compact ? 22 : 27} />
       <span>
-        <DemoWordmark height={compact ? 11 : 13} />
+        <StalfeWordmark height={compact ? 11 : 13} />
         <span style={{ display: "block", fontSize: compact ? 6.5 : 7, color: FAINT, letterSpacing: ".14em", marginTop: 2 }}>
-          SIGN · SEAL · VERIFY
+          FOUNDRY &amp; INDUSTRIAL SUPPLY CHAIN
         </span>
       </span>
     </div>

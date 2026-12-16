@@ -319,7 +319,7 @@ async function main() {
   }
   if (demoAdmin.created) console.log("demo accounts: provisioned admin@docurama.eu");
 
-  // "Workspace Admin - demo workspace" button: an owner seat in the same StålFe
+  // "Workspace Admin - StålFe" demo button: an owner seat in the same StålFe
   // workspace as alex/marco/sofia. Fixture-only, so its password is reset on
   // every seed to match the button.
   const stalfeSeat = await db.member.findFirst({ where: { userId: alex.user.id }, orderBy: { createdAt: "asc" } });

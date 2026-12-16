@@ -121,9 +121,9 @@ Docurama produit des signatures électroniques au sens du règlement eIDAS (UE) 
     category: "Plan",
     owner: OWNER,
     status: "IN_REVIEW",
-    version: "4.1.0",
+    version: "4.2.0",
     locale: "fr",
-    summary: "Sauvegarde nocturne vérifiée de la base et des documents, conservée 14 jours ; aucune copie au-delà de 30 jours ; copie avant chaque déploiement. Copie hors site et objectifs RTO/RPO à décider.",
+    summary: "Sauvegarde nocturne vérifiée de la base et des documents, conservée 14 jours ; aucune copie au-delà de 30 jours ; copie avant chaque déploiement. RTO 4 h et RPO 24 h pour un incident sur le serveur ; exercice de restauration chaque trimestre.",
     isPublic: false,
     controlRefs: "ISO-27001-A.8.13|ISO-27001-A.8.14",
     bodyMarkdown: `# PLAN DE CONTINUITÉ ET DE REPRISE D'ACTIVITÉ (PCA/PRA)
@@ -141,10 +141,19 @@ Docurama produit des signatures électroniques au sens du règlement eIDAS (UE) 
 ### 3. Restauration
 Arrêt du conteneur, remplacement de db/custom.db par la copie décompressée, restauration de storage/, redémarrage, contrôle de santé.
 
-### 4. À décider par la direction
-- Copie hors site (chiffrée) et son emplacement.
-- Objectifs de reprise (RTO) et de perte de données (RPO, 24 heures aujourd'hui).
-- Calendrier des exercices de restauration, consignés dans le registre « Exercices de restauration ».
+### 4. Objectifs (décidés le 16 décembre 2026)
+| Situation | Reprise (RTO) | Perte de données maximale (RPO) |
+|---|---|---|
+| Incident sur le serveur (déploiement raté, base corrompue, erreur d'exploitation) | 4 heures | 24 heures (dernière sauvegarde nocturne ; copie avant déploiement pour un déploiement raté) |
+| Perte du serveur | 24 heures (nouveau serveur, déploiement, restauration) | Tant qu'aucune copie hors site n'existe, les données du serveur sont perdues |
+
+### 5. Exercices de restauration
+- Une fois par trimestre, et après tout changement de la procédure de sauvegarde.
+- Procédure : décompresser la dernière sauvegarde dans un répertoire de travail, puis \`bun scripts/restore-drill.ts <copie> --files <n> --seconds <s> --record\`. Le résultat est consigné dans le registre « Exercices de restauration ». Aucune instance de l'application n'est démarrée sur la copie (elle enverrait des e-mails à de vrais signataires).
+- Premier exercice : 16 décembre 2026, réussi sur les deux sites.
+
+### 6. Reste à faire
+- Copie hors site chiffrée, conservée 30 jours au plus.
 `,
   },
   {

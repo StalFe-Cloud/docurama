@@ -36,7 +36,7 @@ const DEMO_ACCOUNTS = DEMO_MODE ? [
     get desc() { return T("Full admin control panel: tenants, compliance, billing, ops"); },
   },
   {
-    get label() { return T("Workspace Admin - demo workspace"); },
+    get label() { return T("Workspace Admin - StålFe"); },
     email: "camille.laurent@stalfe.test",
     password: "DemoStalfe2026!",
     get desc() { return T("Enterprise user portal: documents, templates, settings"); },

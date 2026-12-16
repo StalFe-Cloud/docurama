@@ -1,28 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, AtSign, Link2, Lock, MessageCircle, Search, Send, Smartphone, Sparkles, StickyNote } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, CalendarClock, Check, Eye, FileCheck2, MailCheck, Search, ShieldCheck, Undo2, UserRound, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { STATUS_LABEL, STATUS_TONE, initials, type Channel, type Envelope } from "./data";
+import { STATUS_LABEL, STATUS_TONE, initials, type Envelope, type EventAction } from "./data";
 import { usePlayground } from "./store";
 
-const CHANNELS: { key: Channel; label: string; icon: typeof AtSign }[] = [
-  { key: "email", label: "Email", icon: AtSign },
-  { key: "sms", label: "SMS", icon: Smartphone },
-  { key: "whatsapp", label: "WhatsApp", icon: MessageCircle },
-  { key: "link", label: "Signing link", icon: Link2 },
-];
-
-type Mode = "reminder" | "note" | "smart";
-
-function smartReminder(env: Envelope): string {
-  const signer = env.signers.find((s) => s.status !== "SIGNED");
-  const first = signer?.name.split(" ")[0] ?? "there";
-  return `Hi ${first}, a quick reminder about "${env.title}". It takes about two minutes to sign, and your personal link is below. Thank you!`;
-}
+/** One icon per recorded event, as in the portal's envelope history. */
+const EVENT_ICON: Record<EventAction, typeof Check> = {
+  SENT: MailCheck, VIEWED: Eye, TURN: UserRound, SIGNED: Check, SEALED: ShieldCheck,
+  REMINDED: BellRing, DEADLINE_CHANGED: CalendarClock, DECLINED: XCircle, VOIDED: Ban,
+};
 
 export function DocumentsTab() {
-  const { state, select, post } = usePlayground();
+  const { state, select } = usePlayground();
   const [query, setQuery] = useState("");
   const [mobileDetail, setMobileDetail] = useState(false);
   const selected = state.envelopes.find((e) => e.id === state.selectedId) ?? state.envelopes[0];
@@ -34,13 +25,13 @@ export function DocumentsTab() {
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 md:grid-cols-[17rem_minmax(0,1fr)]">
-      {/* Envelope inbox */}
+      {/* Envelope list */}
       <aside className={cn("min-h-0 flex-col border-r", mobileDetail ? "hidden md:flex" : "flex")} aria-label="Envelopes">
         <label className="relative m-3">
           <span className="sr-only">Search envelopes</span>
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
           <input
-            value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search envelopes"
+            value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by title, code or signer"
             className="h-8 w-full rounded-lg border bg-background pl-8 pr-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </label>
@@ -74,43 +65,31 @@ export function DocumentsTab() {
         </ul>
       </aside>
 
-      {/* Envelope conversation */}
       <section className={cn("min-h-0 flex-col", mobileDetail ? "flex" : "hidden md:flex")} aria-label={selected.title}>
-        <EnvelopeThread env={selected} onBack={() => setMobileDetail(false)} onPost={post} />
+        <EnvelopeDetail key={selected.id} env={selected} onBack={() => setMobileDetail(false)} />
       </section>
     </div>
   );
 }
 
-function EnvelopeThread({ env, onBack, onPost }: {
-  env: Envelope;
-  onBack: () => void;
-  onPost: (id: string, kind: "out" | "note", text: string, channel: Channel) => void;
-}) {
-  const [channel, setChannel] = useState<Channel>("email");
-  const [mode, setMode] = useState<Mode>("reminder");
-  const [draft, setDraft] = useState("");
-  const threadRef = useRef<HTMLDivElement>(null);
-  const closed = env.status === "COMPLETED" || env.status === "DECLINED";
+function EnvelopeDetail({ env, onBack }: { env: Envelope; onBack: () => void }) {
+  const { remind, extend, voidEnvelope, verify } = usePlayground();
+  const [notice, setNotice] = useState<string | null>(null);
+  const [voiding, setVoiding] = useState(false);
+  const [reason, setReason] = useState("");
+  const timelineRef = useRef<HTMLOListElement>(null);
+  const active = env.status === "SENT" || env.status === "PARTIALLY_SIGNED";
+  const turn = env.signers.find((s) => s.status !== "SIGNED");
 
-  // Scroll the thread itself, never the page: scrollIntoView would also move
-  // the window and make the homepage jump whenever a message arrives.
+  // Scroll the timeline itself, never the page.
   useEffect(() => {
-    const el = threadRef.current;
+    const el = timelineRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [env.thread.length, env.id]);
+  }, [env.thread.length]);
 
-  const pickMode = (m: Mode) => {
-    setMode(m);
-    if (m === "smart") setDraft(smartReminder(env));
-  };
-
-  const send = () => {
-    const text = draft.trim();
-    if (!text) return;
-    onPost(env.id, mode === "note" ? "note" : "out", text, channel);
-    setDraft("");
-    if (mode === "smart") setMode("reminder");
+  const sendReminder = () => {
+    const refused = remind(env.id);
+    setNotice(refused ?? `Reminder queued: ${turn?.name} gets an email with their signing link.`);
   };
 
   return (
@@ -122,7 +101,7 @@ function EnvelopeThread({ env, onBack, onPost }: {
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold">{env.title}</p>
           <p className="truncate text-[11px] text-muted-foreground">
-            <span className="font-mono">{env.code}</span> · {env.pages} pages
+            <span className="font-mono">{env.code}</span> · {env.pages} pages{active && <> · sign by {env.deadline}</>}
           </p>
         </div>
         <span className="hidden shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium sm:inline-flex">
@@ -131,107 +110,83 @@ function EnvelopeThread({ env, onBack, onPost }: {
         </span>
       </header>
 
-      {/* Signers and delivery channel */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2">
-        <div className="flex min-w-0 flex-wrap gap-1.5">
-          {env.signers.map((s) => (
-            <span key={s.email} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px]">
-              <span className="font-medium">{s.name}</span>
-              <span className={cn(s.status === "SIGNED" ? "text-primary" : "text-muted-foreground")}>
-                {s.status === "SIGNED" ? "signed" : s.status === "VIEWED" ? "viewed" : "pending"}
-              </span>
+      {/* Recipients in signing order */}
+      <ol className="flex flex-wrap gap-1.5 border-b px-4 py-2" aria-label="Signing order">
+        {env.signers.map((s, i) => (
+          <li key={s.email} className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 text-[11px]">
+            {env.signers.length > 1 && <span className="text-muted-foreground">{i + 1}.</span>}
+            <span className="font-medium">{s.name}</span>
+            <span className={cn(s.status === "SIGNED" ? "text-primary" : "text-muted-foreground")}>
+              {s.status === "SIGNED" ? "signed" : s === turn && active ? (s.status === "VIEWED" ? "opened, to sign" : "to sign") : s.status === "VIEWED" ? "opened" : "waiting"}
             </span>
-          ))}
-        </div>
-        <div className="ml-auto flex items-center gap-0.5" role="radiogroup" aria-label="Reminder channel">
-          {CHANNELS.map((c) => (
-            <button
-              key={c.key} type="button" role="radio" aria-checked={channel === c.key} title={c.label}
-              onClick={() => setChannel(c.key)}
-              className={cn(
-                "rounded-md p-1.5 transition-colors",
-                channel === c.key ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              <c.icon className="h-3.5 w-3.5" aria-hidden />
-              <span className="sr-only">{c.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
+          </li>
+        ))}
+      </ol>
 
-      {/* Thread */}
-      <div ref={threadRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-muted/20 px-4 py-4" aria-live="polite">
+      {/* Envelope history: what the audit trail records */}
+      <ol ref={timelineRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-muted/20 px-4 py-4" aria-live="polite" aria-label="Envelope history">
         {env.thread.map((item) => {
-          if (item.kind === "event") {
-            return (
-              <p key={item.id} className="mx-auto w-fit max-w-[90%] rounded-full bg-background px-3 py-1 text-center text-[11px] text-muted-foreground shadow-sm motion-safe:animate-in motion-safe:fade-in">
-                {item.text} <span className="opacity-70">{item.at}</span>
-              </p>
-            );
-          }
-          const mine = item.kind !== "in";
+          const Icon = EVENT_ICON[item.action];
           return (
-            <div key={item.id} className={cn("flex items-end gap-2 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1", mine && "flex-row-reverse")}>
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-semibold">{initials(item.actor)}</span>
-              <div className={cn(
-                "max-w-[78%] rounded-xl px-3 py-2 text-xs leading-relaxed",
-                item.kind === "in" && "bg-background shadow-sm",
-                item.kind === "out" && "bg-primary text-primary-foreground",
-                item.kind === "note" && "border border-dashed bg-background text-foreground",
+            <li key={item.id} className="flex items-start gap-2.5 motion-safe:animate-in motion-safe:fade-in">
+              <span className={cn(
+                "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border bg-background",
+                item.action === "SIGNED" || item.action === "SEALED" ? "text-primary" : item.action === "DECLINED" || item.action === "VOIDED" ? "text-rose-600" : "text-muted-foreground",
               )}>
-                {item.kind === "note" && (
-                  <span className="mb-0.5 flex items-center gap-1 text-[10px] font-medium text-muted-foreground"><Lock className="h-2.5 w-2.5" aria-hidden /> Internal note, only your team sees this</span>
-                )}
-                {item.kind === "out" && item.channel && (
-                  <span className="mb-0.5 block text-[10px] opacity-80">Reminder by {CHANNELS.find((c) => c.key === item.channel)?.label}</span>
-                )}
+                <Icon className="h-3 w-3" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1 text-xs leading-relaxed">
                 {item.text}
-                <span className={cn("mt-1 block text-right text-[10px]", item.kind === "out" ? "opacity-75" : "text-muted-foreground")}>{item.at}</span>
-              </div>
-            </div>
+                <span className="ml-1.5 text-[10px] text-muted-foreground">{item.at}</span>
+              </span>
+            </li>
           );
         })}
-      </div>
+      </ol>
 
-      {/* Composer: reminder, internal note, smart reminder */}
-      <div className="border-t bg-background">
-        <div className="flex gap-1 px-3 pt-2" role="tablist" aria-label="Message type">
-          {([
-            ["reminder", "Reminder", Send],
-            ["note", "Internal note", StickyNote],
-            ["smart", "Smart reminder", Sparkles],
-          ] as const).map(([key, label, Icon]) => (
-            <button
-              key={key} type="button" role="tab" aria-selected={mode === key}
-              onClick={() => pickMode(key)}
-              className={cn(
-                "inline-flex items-center gap-1 border-b-2 px-2 pb-1.5 text-[11px] font-medium transition-colors",
-                mode === key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <Icon className="h-3 w-3" aria-hidden /> {label}
-            </button>
-          ))}
-        </div>
-        <form className="flex items-end gap-2 p-3" onSubmit={(e) => { e.preventDefault(); send(); }}>
-          <label className="min-w-0 flex-1">
-            <span className="sr-only">{mode === "note" ? "Internal note" : "Reminder message"}</span>
-            <textarea
-              value={draft} onChange={(e) => setDraft(e.target.value)} rows={2}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } }}
-              placeholder={closed && mode !== "note" ? "This envelope is closed. Internal notes still work." : mode === "note" ? "Write a note for your team" : "Write a reminder, or try Smart reminder"}
-              disabled={closed && mode !== "note"}
-              className="w-full resize-none rounded-lg border bg-background px-3 py-2 text-xs outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-            />
-          </label>
-          <button
-            type="submit" disabled={!draft.trim() || (closed && mode !== "note")}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground transition active:scale-[0.98] disabled:opacity-50"
-          >
-            <Send className="h-3.5 w-3.5" aria-hidden /> {mode === "note" ? "Save" : "Send"}
-          </button>
-        </form>
+      {/* Actions the portal offers on an envelope */}
+      <div className="space-y-2 border-t bg-background p-3">
+        {notice && <p className="text-[11px] text-muted-foreground" role="status">{notice}</p>}
+        {voiding ? (
+          <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) { voidEnvelope(env.id, reason.trim()); setVoiding(false); setNotice("Voided. The signers were told by email."); } }}>
+            <label className="min-w-0 flex-1">
+              <span className="sr-only">Reason for voiding</span>
+              <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason (required, the signers see it)"
+                className="h-8 w-full rounded-lg border bg-background px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            </label>
+            <button type="submit" disabled={!reason.trim()} className="h-8 rounded-lg bg-rose-600 px-3 text-xs font-medium text-white disabled:opacity-50">Void</button>
+            <button type="button" onClick={() => setVoiding(false)} className="h-8 rounded-lg border px-2.5 text-xs" aria-label="Cancel"><Undo2 className="h-3.5 w-3.5" aria-hidden /></button>
+          </form>
+        ) : (
+          <div className="flex flex-wrap items-center gap-2">
+            {active && (
+              <>
+                <button type="button" onClick={sendReminder} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground active:scale-[0.98]">
+                  <BellRing className="h-3.5 w-3.5" aria-hidden /> Send reminder
+                </button>
+                <button type="button" onClick={() => { extend(env.id); setNotice("Deadline moved. The signers' links stay the same."); }} className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium hover:bg-muted">
+                  <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Extend deadline
+                </button>
+                <button type="button" onClick={() => { setReason(""); setVoiding(true); }} className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium text-rose-600 hover:bg-rose-500/10">
+                  <Ban className="h-3.5 w-3.5" aria-hidden /> Void
+                </button>
+              </>
+            )}
+            {env.status === "COMPLETED" && (
+              <button type="button" onClick={() => verify(env.code)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground active:scale-[0.98]">
+                <FileCheck2 className="h-3.5 w-3.5" aria-hidden /> Verify the seal
+              </button>
+            )}
+            {(env.status === "DECLINED" || env.status === "VOIDED") && (
+              <p className="text-[11px] text-muted-foreground">Closed. The history and the reason stay in the audit trail.</p>
+            )}
+          </div>
+        )}
+        {active && (
+          <p className="text-[11px] text-muted-foreground">
+            Reminders go by email to whoever&apos;s turn it is, at most one every 6 hours. Automatic reminders run every 3 days and can switch to SMS or WhatsApp through your own gateway.
+          </p>
+        )}
       </div>
     </>
   );

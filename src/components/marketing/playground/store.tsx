@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
 import {
   SEED_ENVELOPES, SEED_TEAM, YOU, newCode, nowLabel,
-  type Channel, type Envelope, type Member, type Signer, type TabKey, type ThreadItem,
+  type Envelope, type Member, type Signer, type TabKey, type ThreadItem,
 } from "./data";
 
 export interface Delivery { id: string; event: string; code: string; status: 200; at: string }
@@ -35,6 +35,8 @@ type Action =
   | { type: "verify"; code: string | null };
 
 let seq = 0;
+/** The product refuses a second manual reminder within 6 hours. */
+const REMIND_PAUSE_MS = 6 * 3_600_000;
 const uid = (p: string) => `${p}${Date.now().toString(36)}${(seq++).toString(36)}`;
 
 function reducer(state: State, action: Action): State {
@@ -72,8 +74,13 @@ function reducer(state: State, action: Action): State {
         const signer = signers[action.signerIndex];
         const thread: ThreadItem[] = [
           ...e.thread,
-          { id: uid("t"), kind: "event", actor: signer.name, text: `${signer.name} signed`, at: action.at },
-          ...(done ? [{ id: uid("t"), kind: "event" as const, actor: "Docurama", text: "Sealed with an RFC 3161 timestamp. Evidence pack ready", at: action.at }] : []),
+          { id: uid("t"), action: "SIGNED", actor: signer.name, text: `${signer.name} signed`, at: action.at },
+          ...(done
+            ? [{ id: uid("t"), action: "SEALED" as const, actor: "Docurama", text: "Sealed: PAdES signature and RFC 3161 timestamp. Evidence pack ready", at: action.at }]
+            : (() => {
+                const next = signers.find((s) => s.status !== "SIGNED");
+                return next ? [{ id: uid("t"), action: "TURN" as const, actor: "Docurama", text: `${next.name}'s turn: invitation sent by email`, at: action.at }] : [];
+              })()),
         ];
         return { ...e, signers, thread, status: done ? "COMPLETED" as const : "PARTIALLY_SIGNED" as const };
       });
@@ -94,9 +101,13 @@ interface Api {
   state: State;
   setTab: (tab: TabKey) => void;
   select: (id: string) => void;
-  /** Reminder (out) or internal note; reminders get a scripted signer reaction. */
-  post: (id: string, kind: "out" | "note", text: string, channel: Channel) => void;
-  create: (input: { title: string; pages: number; signers: Omit<Signer, "status">[]; via?: "builder" | "api" }) => Envelope;
+  /** Manual reminder by email to whoever's turn it is; null when sent, else why not. */
+  remind: (id: string) => string | null;
+  /** New signing deadline, a week later. */
+  extend: (id: string) => void;
+  /** Void with a reason; the signers are told by email. */
+  voidEnvelope: (id: string, reason: string) => void;
+  create: (input: { title: string; pages: number; signers: Omit<Signer, "status">[] }) => Envelope;
   sign: (id: string, signerIndex: number) => void;
   invite: (member: Member) => void;
   applyTemplate: (title: string) => void;
@@ -145,40 +156,52 @@ export function PlaygroundProvider({ children }: { children: ReactNode }) {
     state,
     setTab: (tab) => dispatch({ type: "tab", tab }),
     select: (id) => dispatch({ type: "select", id }),
-    post: (id, kind, text, channel) => {
-      dispatch({ type: "append", id, item: { id: uid("t"), kind, actor: YOU, text, at: nowLabel(), channel } });
-      if (kind !== "out") return;
+    remind: (id) => {
       const env = envelopesRef.current.find((e) => e.id === id);
-      const signer = env?.signers.find((s) => s.status !== "SIGNED");
-      if (!env || !signer || env.status === "COMPLETED" || env.status === "DECLINED") return;
-      const first = signer.name.split(" ")[0];
-      later(1200, () => dispatch({ type: "append", id, item: { id: uid("t"), kind: "event", actor: signer.name, text: `${signer.name} opened your reminder`, at: nowLabel() } }));
-      if (env.script === "view") return;
-      if (env.script === "reply") {
-        later(2600, () => dispatch({ type: "append", id, item: {
-          id: uid("t"), kind: "in", actor: signer.name, at: nowLabel(),
-          text: `Hi, ${first} here. Got it, I will sign it this afternoon.`,
-        } }));
-        return;
+      if (!env || !["SENT", "PARTIALLY_SIGNED"].includes(env.status)) return "Reminders can only be sent for active envelopes";
+      if (env.remindedAt && Date.now() - env.remindedAt < REMIND_PAUSE_MS) return "A reminder was already sent recently - please wait before sending another.";
+      const signer = env.signers.find((s) => s.status !== "SIGNED");
+      if (!signer) return "Nobody is waiting to sign right now";
+      dispatch({ type: "append", id, item: { id: uid("t"), action: "REMINDED", actor: YOU, text: `Reminder sent to ${signer.name} by email`, at: nowLabel() },
+        patch: (e) => ({ ...e, remindedAt: Date.now() }) });
+      deliver("reminder.sent", env.code);
+      if (signer.status === "PENDING") {
+        later(1400, () => dispatch({ type: "append", id, item: { id: uid("t"), action: "VIEWED", actor: signer.name, text: `${signer.name} opened the document`, at: nowLabel() },
+          patch: (e) => ({ ...e, signers: e.signers.map((s) => (s.email === signer.email ? { ...s, status: "VIEWED" as const } : s)) }) }));
+        later(1500, () => deliver("envelope.viewed", env.code));
       }
-      later(2400, () => dispatch({ type: "append", id, item: {
-        id: uid("t"), kind: "in", actor: signer.name, at: nowLabel(),
-        text: "All clear on our side, signing now.",
-      } }));
-      later(3800, () => {
-        const index = env.signers.findIndex((s) => s.status !== "SIGNED");
-        dispatch({ type: "sign", id, signerIndex: index, at: nowLabel() });
-        deliver("envelope.signed", env.code);
-        if (env.signers.filter((s) => s.status !== "SIGNED").length === 1) deliver("envelope.completed", env.code);
-      });
+      if (env.script === "sign") {
+        later(3200, () => {
+          const index = env.signers.findIndex((s) => s.status !== "SIGNED");
+          dispatch({ type: "sign", id, signerIndex: index, at: nowLabel() });
+          deliver("envelope.signed", env.code);
+          if (env.signers.filter((s) => s.status !== "SIGNED").length === 1) deliver("envelope.completed", env.code);
+        });
+      }
+      return null;
     },
-    create: ({ title, pages, signers, via = "builder" }) => {
+    extend: (id) => {
+      const env = envelopesRef.current.find((e) => e.id === id);
+      if (!env) return;
+      const next = new Date(Date.now() + 14 * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+      dispatch({ type: "append", id, item: { id: uid("t"), action: "DEADLINE_CHANGED", actor: YOU, text: `Signing deadline moved to ${next}`, at: nowLabel() },
+        patch: (e) => ({ ...e, deadline: next }) });
+    },
+    voidEnvelope: (id, reason) => {
+      const env = envelopesRef.current.find((e) => e.id === id);
+      if (!env) return;
+      dispatch({ type: "append", id, item: { id: uid("t"), action: "VOIDED", actor: YOU, text: `Voided by ${YOU}: ${reason}. The signers were told by email`, at: nowLabel() },
+        patch: (e) => ({ ...e, status: "VOIDED" as const }) });
+      deliver("envelope.voided", env.code);
+    },
+    create: ({ title, pages, signers }) => {
       const envelope: Envelope = {
         id: uid("e"), code: newCode(), title, pages, status: "SENT", unread: false, script: "sign",
+        deadline: new Date(Date.now() + 14 * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
         signers: signers.map((s) => ({ ...s, status: "PENDING" })),
         thread: [{
-          id: uid("t"), kind: "event", actor: YOU, at: nowLabel(),
-          text: `${via === "api" ? "Created through the API and sent" : "Sent"} to ${signers.map((s) => s.name).join(" and ")}${signers.length > 1 ? " in routing order" : ""}`,
+          id: uid("t"), action: "SENT", actor: YOU, at: nowLabel(),
+          text: signers.length > 1 ? `Sent in signing order: ${signers.map((s) => s.name).join(", then ")}` : `Sent to ${signers[0]?.name} by email`,
         }],
       };
       dispatch({ type: "create", envelope });

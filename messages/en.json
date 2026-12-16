@@ -26,7 +26,7 @@
     "subtitle": "The enterprise e-signature portal with PAdES cryptographic sealing, RFC 3161 timestamps and an audit trail built for review.",
     "startFree": "Start free trial",
     "verifyDoc": "Verify a document",
-    "caption": "The Docurama demo workspace replayed end to end: a mill certificate goes to the foundry, is signed, sealed and proven with cryptographic evidence."
+    "caption": "The StålFe demo workspace replayed end to end: a mill certificate goes to the foundry, is signed, sealed and proven with cryptographic evidence."
   },
   "trust": {
     "summary": "EU data residency. GDPR and eIDAS-aligned workflows with 21 CFR Part 11-supporting controls. Public status at docurama.eu/status, platform security at docurama.eu/security."

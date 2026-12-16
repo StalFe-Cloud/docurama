@@ -46,7 +46,7 @@ async function main() {
   if (args.includes("--record")) {
     await db.restoreDrill.create({ data: {
       scope: "Database and stored files from the nightly backup",
-      rtoTarget: "Not set (management decision pending)",
+      rtoTarget: "4 h for an incident on the server (PCA v4.2.0)",
       rtoActual: Number.isFinite(seconds) ? `${seconds.toFixed(1)} s to restore and check the copy` : null,
       result, notes,
     } });

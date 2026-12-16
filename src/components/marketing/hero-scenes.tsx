@@ -242,12 +242,12 @@ export function SignerScene({ visible, sigFocus, signing, signed, adopting, adop
             transition: "transform .25s cubic-bezier(.34,1.56,.64,1)",
           }}
         >
-          {/* Letterhead: the Docurama mark */}
+          {/* Letterhead: the real StålFe mark */}
           <div style={{ position: "absolute", left: 20, top: 16, display: "flex", alignItems: "center", gap: 8 }}>
-            <img src="/brand/docurama-mark.svg" alt="" width={25} height={25} style={{ display: "block" }} />
+            <img src="/brand/stalfe-mark.png" alt="" width={23} height={27} style={{ display: "block" }} />
             <span>
-              <span style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#14284b", lineHeight: 1.05, letterSpacing: ".01em" }}>Docurama</span>
-              <span style={{ display: "block", fontSize: 7, color: FAINT, letterSpacing: ".14em", marginTop: 1 }}>SIGN · SEAL · VERIFY</span>
+              <span style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#14284b", lineHeight: 1.05, letterSpacing: ".01em" }}>StålFe</span>
+              <span style={{ display: "block", fontSize: 7, color: FAINT, letterSpacing: ".14em", marginTop: 1 }}>FOUNDRY &amp; INDUSTRIAL SUPPLY CHAIN</span>
             </span>
           </div>
           <p style={{ position: "absolute", right: 20, top: 20, fontSize: 8, color: FAINT, fontFamily: "var(--font-geist-mono), monospace" }}>EN 10204 · TYPE 3.1</p>
@@ -389,7 +389,7 @@ export function SignerScene({ visible, sigFocus, signing, signed, adopting, adop
 
 export function EvidenceDrawer({ open, hash, audit }: { open: boolean; hash: string; audit: boolean }) {
   const auditRows: [string, string][] = [
-    ["envelope created", "Alexandra Fischer · Docurama"],
+    ["envelope created", "Alexandra Fischer · StålFe"],
     ["sent", "Docurama · signing link delivered"],
     ["viewed", "Lars Bergström · Nordjärm Gjuteri"],
     ["signed", "Lars Bergström · PAdES compliant"],

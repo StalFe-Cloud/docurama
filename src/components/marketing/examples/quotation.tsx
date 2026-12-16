@@ -11,7 +11,7 @@
 import { Check, PenLine } from "lucide-react";
 import {
   DemoCanvas, DemoChrome, HeroCursor, INK, MUTED, FAINT, HAIR, SOFT, EMERALD,
-  RoundStamp, SignatureField, SIG_ELISA, Spinner, DemoLetterhead, ToastCard,
+  RoundStamp, SignatureField, SIG_ELISA, Spinner, StalfeLetterhead, ToastCard,
   btnPrimary, useExample,
 } from "../demo-kit";
 
@@ -80,7 +80,7 @@ export function ExampleQuotation() {
     <div ref={viewRef} className="demo-root">
       <DemoCanvas
         w={W} h={H}
-        label="Live example: Elisa Righi at Fonderia Padana approves a cast housing quotation from Docurama. The total is checked, the approval signature is drawn, and the sealed copy goes to both parties."
+        label="Live example: Elisa Righi at Fonderia Padana approves a cast housing quotation from StålFe. The total is checked, the approval signature is drawn, and the sealed copy goes to both parties."
       >
         <div style={{ position: "absolute", inset: 0, background: "#fafaf9" }}>
           <DemoChrome url="app.docurama.eu/sign/9f2c-71kd" />
@@ -166,7 +166,7 @@ export function ExampleQuotation() {
                 <span style={{ fontSize: 8, fontWeight: 600, color: EMERALD }}>eIDAS-aligned · PAdES</span>
               </div>
               <p style={{ fontSize: 7.5, color: FAINT, marginTop: 3, lineHeight: 1.4 }}>
-                Qualified timestamp and SHA-256 seal upon approval.
+                RFC 3161 timestamp and SHA-256 seal upon approval.
               </p>
             </div>
           </div>
@@ -186,7 +186,7 @@ export function ExampleQuotation() {
             >
               {/* Letterhead */}
               <div style={{ position: "absolute", left: 20, top: 16 }}>
-                <DemoLetterhead />
+                <StalfeLetterhead />
               </div>
               <div style={{ position: "absolute", right: 20, top: 18, textAlign: "right" }}>
                 <span style={{ display: "block", fontSize: 11, fontWeight: 700, letterSpacing: ".12em", color: INK }}>QUOTATION</span>

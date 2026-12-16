@@ -5,9 +5,8 @@
 
 export type TabKey = "documents" | "builder" | "signing" | "verify" | "templates" | "audit" | "team" | "api";
 
-export type EnvelopeStatus = "SENT" | "PARTIALLY_SIGNED" | "COMPLETED" | "DECLINED";
+export type EnvelopeStatus = "SENT" | "PARTIALLY_SIGNED" | "COMPLETED" | "DECLINED" | "VOIDED";
 export type SignerStatus = "PENDING" | "VIEWED" | "SIGNED";
-export type Channel = "email" | "sms" | "whatsapp" | "link";
 
 export interface Signer {
   name: string;
@@ -17,14 +16,15 @@ export interface Signer {
   signedAt?: string;
 }
 
+/** Envelope events, named as the product records them (EnvelopeEvent.action). */
+export type EventAction = "SENT" | "VIEWED" | "TURN" | "SIGNED" | "SEALED" | "REMINDED" | "DEADLINE_CHANGED" | "DECLINED" | "VOIDED";
+
 export interface ThreadItem {
   id: string;
-  /** event: system line · out: reminder sent by you · in: signer reply · note: internal, team only */
-  kind: "event" | "out" | "in" | "note";
+  action: EventAction;
   actor: string;
   text: string;
   at: string;
-  channel?: Channel;
 }
 
 export interface Envelope {
@@ -36,8 +36,12 @@ export interface Envelope {
   signers: Signer[];
   thread: ThreadItem[];
   unread: boolean;
-  /** How the next reminder is answered (scripted). */
-  script: "reply" | "sign" | "view";
+  /** Signing deadline, as shown to the sender. */
+  deadline: string;
+  /** When the last manual reminder went out (ms); the product waits 6 hours between two. */
+  remindedAt?: number;
+  /** What the signer does after a reminder (scripted). */
+  script: "sign" | "view";
 }
 
 export interface Member {
@@ -60,46 +64,47 @@ export const YOU = "Alexandra Fischer";
 
 export const SEED_ENVELOPES: Envelope[] = [
   {
-    id: "e1", code: "DOC-7KQ2M9", title: "Supply agreement 2027", pages: 6, status: "SENT", unread: true, script: "sign",
+    id: "e1", code: "DOC-7KQ2M9", title: "Supply agreement 2027", pages: 6, status: "SENT", unread: true, script: "sign", deadline: "23 Dec",
     signers: [{ name: "Lena Müller", email: "lena.mueller@hartmann-logistik.de", company: "Hartmann Logistik GmbH", status: "VIEWED" }],
     thread: [
-      { id: "e1a", kind: "event", actor: YOU, text: "Sent to Lena Müller by email", at: "09:12" },
-      { id: "e1b", kind: "event", actor: "Lena Müller", text: "Lena Müller opened the document", at: "09:40" },
-      { id: "e1c", kind: "in", actor: "Lena Müller", text: "Thanks. Is clause 7 on delivery penalties negotiable before I sign?", at: "09:44" },
+      { id: "e1a", action: "SENT", actor: YOU, text: "Sent to Lena Müller by email", at: "09:12" },
+      { id: "e1b", action: "VIEWED", actor: "Lena Müller", text: "Lena Müller opened the document", at: "09:40" },
     ],
   },
   {
-    id: "e2", code: "DOC-4RW8T1", title: "Mutual NDA, Atelier Lumen", pages: 3, status: "PARTIALLY_SIGNED", unread: true, script: "reply",
+    id: "e2", code: "DOC-4RW8T1", title: "Mutual NDA, Atelier Lumen", pages: 3, status: "PARTIALLY_SIGNED", unread: true, script: "sign", deadline: "30 Dec",
     signers: [
-      { name: "Claire Martin", email: "claire.martin@atelier-lumen.fr", company: "Atelier Lumen SAS", status: "SIGNED", signedAt: "Yesterday" },
+      { name: "Claire Martin", email: "claire.martin@atelier-lumen.fr", company: "Atelier Lumen SAS", status: "SIGNED", signedAt: "Mon" },
       { name: "Tomás Ribeiro", email: "tomas@porto-ceramics.pt", company: "Porto Ceramics Lda", status: "PENDING" },
     ],
     thread: [
-      { id: "e2a", kind: "event", actor: YOU, text: "Sent to 2 signers in routing order", at: "Yesterday" },
-      { id: "e2b", kind: "event", actor: "Claire Martin", text: "Claire Martin signed", at: "Yesterday" },
-      { id: "e2c", kind: "note", actor: YOU, text: "Tomás is travelling until Thursday, a WhatsApp reminder works best.", at: "08:05" },
+      { id: "e2a", action: "SENT", actor: YOU, text: "Sent in signing order: Claire Martin, then Tomás Ribeiro", at: "Mon" },
+      { id: "e2b", action: "SIGNED", actor: "Claire Martin", text: "Claire Martin signed", at: "Mon" },
+      { id: "e2c", action: "TURN", actor: "Docurama", text: "Tomás Ribeiro's turn: invitation sent by email", at: "Mon" },
+      { id: "e2d", action: "REMINDED", actor: "Docurama", text: "Automatic reminder to Tomás Ribeiro by email (every 3 days)", at: "08:05" },
     ],
   },
   {
-    id: "e3", code: "DOC-9PL3X6", title: "Employment contract, Camille Dubois", pages: 8, status: "SENT", unread: false, script: "view",
-    signers: [{ name: "Camille Dubois", email: "camille.dubois@example.fr", company: "Joining Docurama", status: "PENDING" }],
-    thread: [{ id: "e3a", kind: "event", actor: YOU, text: "Sent to Camille Dubois by email", at: "Mon" }],
+    id: "e3", code: "DOC-9PL3X6", title: "Employment contract, Camille Dubois", pages: 8, status: "SENT", unread: false, script: "view", deadline: "19 Dec",
+    signers: [{ name: "Camille Dubois", email: "camille.dubois@example.fr", company: "Joining StålFe SAS", status: "PENDING" }],
+    thread: [{ id: "e3a", action: "SENT", actor: YOU, text: "Sent to Camille Dubois by email", at: "Tue" }],
   },
   {
-    id: "e4", code: "DOC-2HV5N8", title: "Purchase order PO-2026-0418", pages: 2, status: "COMPLETED", unread: false, script: "reply",
+    id: "e4", code: "DOC-2HV5N8", title: "Purchase order PO-2026-0418", pages: 2, status: "COMPLETED", unread: false, script: "sign", deadline: "-",
     signers: [{ name: "Marco Bianchi", email: "m.bianchi@bianchi-meccanica.it", company: "Bianchi Meccanica Srl", status: "SIGNED", signedAt: "Mon" }],
     thread: [
-      { id: "e4a", kind: "event", actor: YOU, text: "Sent to Marco Bianchi by email", at: "Mon" },
-      { id: "e4b", kind: "event", actor: "Marco Bianchi", text: "Marco Bianchi signed", at: "Mon" },
-      { id: "e4c", kind: "event", actor: "Docurama", text: "Sealed with an RFC 3161 timestamp. Evidence pack ready", at: "Mon" },
+      { id: "e4a", action: "SENT", actor: YOU, text: "Sent to Marco Bianchi by email", at: "Mon" },
+      { id: "e4b", action: "SIGNED", actor: "Marco Bianchi", text: "Marco Bianchi signed", at: "Mon" },
+      { id: "e4c", action: "SEALED", actor: "Docurama", text: "Sealed: PAdES signature and RFC 3161 timestamp. Evidence pack ready", at: "Mon" },
     ],
   },
   {
-    id: "e5", code: "DOC-6MJ1C4", title: "Studio lease renewal", pages: 11, status: "DECLINED", unread: false, script: "reply",
+    id: "e5", code: "DOC-6MJ1C4", title: "Studio lease renewal", pages: 11, status: "DECLINED", unread: false, script: "view", deadline: "-",
     signers: [{ name: "Sofia Lindqvist", email: "sofia@kvarnstudio.se", company: "Kvarn Studio AB", status: "VIEWED" }],
     thread: [
-      { id: "e5a", kind: "event", actor: YOU, text: "Sent to Sofia Lindqvist by email", at: "Last week" },
-      { id: "e5b", kind: "event", actor: "Sofia Lindqvist", text: "Declined: the rent indexation date is wrong, it should be 1 March", at: "Last week" },
+      { id: "e5a", action: "SENT", actor: YOU, text: "Sent to Sofia Lindqvist by email", at: "Last week" },
+      { id: "e5b", action: "VIEWED", actor: "Sofia Lindqvist", text: "Sofia Lindqvist opened the document", at: "Last week" },
+      { id: "e5c", action: "DECLINED", actor: "Sofia Lindqvist", text: "Declined by Sofia Lindqvist: the rent indexation date is wrong, it should be 1 March", at: "Last week" },
     ],
   },
 ];
@@ -116,14 +121,14 @@ export const TEMPLATES: Template[] = [
 ];
 
 export const SEED_TEAM: Member[] = [
-  { name: YOU, email: "alex@docurama.example", role: "Owner", status: "Active" },
+  { name: YOU, email: "alex@stalfe.example", role: "Owner", status: "Active" },
   { name: "Hugo Moreau", email: "hugo.moreau@stalfe.example", role: "Admin", status: "Active" },
 ];
 
 export const SEAT_LIMIT = 3; // the Starter plan
 
 export const STATUS_LABEL: Record<EnvelopeStatus, string> = {
-  SENT: "Sent", PARTIALLY_SIGNED: "Partially signed", COMPLETED: "Completed", DECLINED: "Declined",
+  SENT: "Sent", PARTIALLY_SIGNED: "Partially signed", COMPLETED: "Completed", DECLINED: "Declined", VOIDED: "Voided",
 };
 
 /** Semantic state colours (real status, not decoration). */
@@ -132,6 +137,7 @@ export const STATUS_TONE: Record<EnvelopeStatus, string> = {
   PARTIALLY_SIGNED: "bg-amber-500",
   COMPLETED: "bg-primary",
   DECLINED: "bg-rose-500",
+  VOIDED: "bg-zinc-400",
 };
 
 export const SIGNER_TONES = [

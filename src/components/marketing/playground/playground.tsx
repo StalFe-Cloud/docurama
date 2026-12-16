@@ -111,7 +111,7 @@ function PlaygroundShell({ onReset }: { onReset: () => void }) {
           {/* Workspace bar */}
           <div className="flex items-center gap-2 border-b px-4 py-2">
             <BrandMark className="h-5 w-5" />
-            <span className="text-xs font-semibold">Docurama</span>
+            <span className="text-xs font-semibold">StålFe SAS</span>
             <span className="hidden text-[11px] text-muted-foreground sm:inline">Starter workspace</span>
             <span className="ml-auto flex items-center gap-2">
               <button type="button" onClick={onReset} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] text-muted-foreground hover:bg-muted hover:text-foreground" title="Reset the demo">
