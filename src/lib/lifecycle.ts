@@ -146,11 +146,14 @@ export async function anonymiseEnvelope(envelopeId: string, opts: { now?: Date; 
       const name = `${r.role === "CC" ? "Copy recipient" : r.role === "APPROVER" ? "Approver" : "Signer"} ${r.order}`;
       label.set(r.id, name);
       await tx.recipient.update({ where: { id: r.id }, data: {
-        name, email: `anonymised-${r.order}@invalid`, signatureImage: null, signatureFont: null,
+        name, email: `anonymised-${r.order}@invalid`, signatureImage: null, signatureFont: null, phone: null,
         accessToken: `anon_${randomBytes(24).toString("base64url")}`,
       } });
     }
     await tx.signerChallenge.deleteMany({ where: { recipient: { envelopeId: e.id } } });
+    // The conversation around the envelope (src/lib/envelope-conversation.ts) is personal data too.
+    await tx.envelopeNote.deleteMany({ where: { envelopeId: e.id } });
+    await tx.envelopeMessage.deleteMany({ where: { envelopeId: e.id } });
     const events = await tx.envelopeEvent.findMany({ where: { envelopeId: e.id }, select: { id: true, actor: true } });
     for (const ev of events) {
       await tx.envelopeEvent.update({ where: { id: ev.id }, data: { actor: ev.actor === "Docurama" ? "Docurama" : "Participant", detail: null, ipHash: null } });
@@ -162,7 +165,7 @@ export async function anonymiseEnvelope(envelopeId: string, opts: { now?: Date; 
     if (e.documentId) await tx.document.updateMany({ where: { id: e.documentId }, data: { filename: "document.pdf", extractedText: null, detectedFields: null } });
     await tx.envelopeEvent.create({ data: {
       envelopeId: e.id, actor: "Docurama", action: "ANONYMISED", at: now,
-      detail: "Evidence retention period ended: names, emails, network data, field values and the title were removed. The code, dates, hashes, seal digest, timestamp and ledger entry are kept.",
+      detail: "Evidence retention period ended: names, emails, phone numbers, network data, field values, questions, team notes and the title were removed. The code, dates, hashes, seal digest, timestamp and ledger entry are kept.",
     } });
     await queueEnvelopeEvent(tx, e.tenantId, "envelope.anonymised", { code: e.publicCode, title: `Anonymised document ${e.publicCode}`, status: e.status, anonymisedAt: now.toISOString() });
     return true;

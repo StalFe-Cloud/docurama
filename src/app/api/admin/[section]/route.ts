@@ -487,6 +487,19 @@ export async function GET(req: NextRequest, ctx: Ctx) {
           db.consent.findMany({ where: { subjectEmail: email } }),
         ]);
 
+        // The conversation around their envelopes: their own questions and the
+        // answers, and team notes that name them or that they wrote (Art. 15).
+        const recipientIds = recipients.map((rc) => rc.id);
+        const names = [...new Set(recipients.map((rc) => rc.name).filter((n) => n && n.length >= 3))];
+        const [messages, notesAbout, notesBy] = await Promise.all([
+          recipientIds.length ? db.envelopeMessage.findMany({ where: { recipientId: { in: recipientIds } }, include: { envelope: { select: { publicCode: true } } }, orderBy: { createdAt: "asc" } }) : [],
+          recipientIds.length ? db.envelopeNote.findMany({
+            where: { envelope: { recipients: { some: { id: { in: recipientIds } } } }, OR: [{ body: { contains: email } }, ...names.map((n) => ({ body: { contains: n } }))] },
+            include: { envelope: { select: { publicCode: true } } },
+          }) : [],
+          user ? db.envelopeNote.findMany({ where: { authorId: user.id }, include: { envelope: { select: { publicCode: true } } } }) : [],
+        ]);
+
         await db.dsarRequest.update({ where: { id }, data: { status: "COMPLETED", completedAt: new Date() } });
         await recordAudit({ actor: `${admin.firstName} ${admin.lastName}`, actorRole: "PLATFORM_ADMIN", action: "dsar.exported", resource: `dsar:${email}`, severity: "INFO" });
 
@@ -505,6 +518,10 @@ export async function GET(req: NextRequest, ctx: Ctx) {
               signedAt: rc.signedAt,
               envelopeCreatedAt: rc.envelope.createdAt,
             })),
+            mobileNumbersGivenForReminders: [...new Set(recipients.map((rc) => rc.phone).filter(Boolean))],
+            questionsAndAnswers: messages.map((m) => ({ envelopeCode: m.envelope.publicCode, kind: m.kind, by: m.authorName, text: m.body, at: m.createdAt })),
+            teamNotesAboutYou: notesAbout.map((n) => ({ envelopeCode: n.envelope.publicCode, by: n.authorName, text: n.body, at: n.createdAt })),
+            teamNotesYouWrote: notesBy.map((n) => ({ envelopeCode: n.envelope.publicCode, text: n.body, at: n.createdAt })),
             consentRecords: consents,
             auditTrailSummary: auditLogs.map((a) => ({ at: a.at, action: a.action, detail: a.detail })),
           },

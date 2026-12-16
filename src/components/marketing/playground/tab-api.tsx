@@ -7,22 +7,24 @@ import { usePlayground } from "./store";
 import { TEMPLATES } from "./data";
 
 /**
- * The real public REST API (src/lib/api-reference.ts): read-only, with an
- * X-API-Key header. Sending happens in the portal; webhooks tell your systems
- * what changed. Responses below follow the documented shapes.
+ * The real public REST API (src/lib/api-reference.ts), with an X-API-Key
+ * header: reads, plus reminders. Sending happens in the portal; webhooks tell
+ * your systems what changed. Responses below follow the documented shapes.
  */
-type EndpointKey = "list" | "get" | "pack" | "verify" | "templates";
+type EndpointKey = "list" | "get" | "remind" | "pack" | "verify" | "templates";
 
-const ENDPOINTS: { key: EndpointKey; path: string; label: string; auth: boolean }[] = [
+const ENDPOINTS: { key: EndpointKey; path: string; label: string; auth: boolean; method?: "POST" }[] = [
   { key: "list", path: "/v1/envelopes?status=SENT", label: "List envelopes", auth: true },
   { key: "get", path: "/v1/envelopes/{code}", label: "Envelope detail", auth: true },
+  { key: "remind", path: "/v1/envelopes/{code}/remind", label: "Send reminder", auth: true, method: "POST" },
   { key: "pack", path: "/v1/envelopes/{code}/evidence-pack", label: "Evidence pack", auth: true },
   { key: "verify", path: "/v1/verify/{code}", label: "Public verify", auth: false },
   { key: "templates", path: "/v1/templates", label: "Templates", auth: true },
 ];
 
 export function ApiTab() {
-  const { state } = usePlayground();
+  const { state, remind } = usePlayground();
+  const [body, setBody] = useState('{\n  "message": "Hello, a friendly nudge from our CRM: the deadline is Friday."\n}');
   const [endpoint, setEndpoint] = useState<EndpointKey>("get");
   const [busy, setBusy] = useState(false);
   const [response, setResponse] = useState<{ status: number; json?: unknown; text?: string } | null>(null);
@@ -44,6 +46,18 @@ export function ApiTab() {
           recipients: target.signers.map((s) => ({ name: s.name, email: s.email, status: s.status })),
           events: target.thread.map((t) => ({ action: t.action, at: t.at })),
         } });
+      } else if (endpoint === "remind") {
+        let message = "";
+        try { message = String((JSON.parse(body || "{}") as { message?: unknown }).message ?? ""); } catch {
+          setResponse({ status: 400, json: { error: "Invalid JSON body" } });
+          setBusy(false);
+          return;
+        }
+        const refused = remind(target.id, message);
+        const turn = target.signers.find((s) => s.status !== "SIGNED");
+        setResponse(refused
+          ? { status: refused.includes("recently") ? 429 : 409, json: { error: refused } }
+          : { status: 202, json: { ok: true, code: target.code, reminded: turn ? [turn.email] : [] } });
       } else if (endpoint === "pack") {
         setResponse(sealed
           ? { status: 200, text: `content-type: application/zip\ncontent-disposition: attachment; filename="evidence-${target.code}.zip"\n\nevidence/event-ledger.csv   CERTIFICATE-OF-COMPLETION.html\ndocument/contract.pdf       verify.html\nmanifest.json               README.txt\ncertificate/evidence-key.pem` }
@@ -71,7 +85,7 @@ export function ApiTab() {
           ))}
         </div>
         <div className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-2 font-mono text-[11px]">
-          <span className="font-semibold text-sky-600 dark:text-sky-400">GET</span>
+          <span className={cn("font-semibold", ep.method === "POST" ? "text-primary" : "text-sky-600 dark:text-sky-400")}>{ep.method ?? "GET"}</span>
           <span className="min-w-0 truncate">https://api.docurama.eu{path}</span>
           <button type="button" onClick={send} disabled={busy}
             className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 font-sans text-[11px] font-medium text-primary-foreground active:scale-[0.98] disabled:opacity-60">
@@ -80,9 +94,16 @@ export function ApiTab() {
         </div>
         <p className="text-[11px] text-muted-foreground">
           {ep.auth
-            ? <>Sent with an <span className="font-mono">X-API-Key</span> header (Settings → API). Envelope: {target.title}; pick another in Documents.</>
+            ? <>Sent with an <span className="font-mono">X-API-Key</span> header (Settings → API){ep.method === "POST" ? ", ENVELOPES scope" : ""}. Envelope: {target.title}; pick another in Documents.</>
             : "Public: anyone with the code can call it, no key needed."}
         </p>
+        {endpoint === "remind" && (
+          <label className="block">
+            <span className="text-[11px] font-medium text-muted-foreground">Request body (editable): the message is optional, up to 500 characters</span>
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={4} spellCheck={false}
+              className="mt-1 w-full resize-none rounded-lg border bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-100 outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          </label>
+        )}
         <div aria-live="polite">
           <p className="text-[11px] font-medium text-muted-foreground">Response</p>
           <pre className="mt-1 min-h-24 overflow-x-auto rounded-lg border bg-zinc-950 p-3 font-mono text-[11px] leading-relaxed text-zinc-100">
@@ -92,7 +113,7 @@ export function ApiTab() {
           </pre>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          The API reads envelopes, templates and evidence; envelopes are sent from the portal. AI assistants read the same data through the MCP server at <span className="font-mono">/api/mcp</span>.
+          The API reads envelopes, templates and evidence, and sends reminders; envelopes are sent from the portal. AI assistants read the same data through the MCP server at <span className="font-mono">/api/mcp</span>.
         </p>
       </div>
       <aside className="min-h-0 overflow-y-auto border-t p-4 lg:border-l lg:border-t-0" aria-label="Webhook deliveries">

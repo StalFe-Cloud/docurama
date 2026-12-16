@@ -76,7 +76,7 @@ const ALSO_INCLUDED = [
   { icon: Mail, title: msg("Documents delivered, not hoarded"), body: msg("At completion every party receives two attachments: the signed document and a separate signature certificate. Files leave our servers after 7 days by default; the code and the certificate keep proving the signatures.") },
   { icon: CalendarClock, title: msg("Deadlines and expiry"), body: msg("A sign-by date on every document, reminders 3 days and 1 day before, then it expires. Choose how long files and evidence are kept, with legal holds when you need them.") },
   { icon: BellRing, title: msg("Smart reminders"), body: msg("Manual nudges, per-envelope jobs or platform schedules with quiet hours and SMS escalation, sent only to the people whose turn it is.") },
-  { icon: MessageSquare, title: msg("SMS and WhatsApp alerts"), body: msg("Fourteen researched providers, from WhatsApp Cloud API's free tier to EU-hosted gateways.") },
+  { icon: MessageSquare, title: msg("SMS codes and reminders"), body: msg("Signer codes, and a reminder by SMS after the days you choose, through your own Twilio or Vonage account. Nobody else holds the numbers.") },
   {
     icon: ScrollText,
     title: msg("Templates & Legal Contracts"),

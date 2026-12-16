@@ -24,6 +24,7 @@ export const OUTBOX_TEMPLATE: Record<EmailKind, string> = {
   expired: "EXPIRED_NOTICE", files: "FILES_NOTICE",
   approve: "APPROVAL_REQUEST", approved: "APPROVED_NOTICE", skipped: "NOT_NEEDED_NOTICE", withdrawn: "WITHDRAWN_NOTICE", delegated: "DELEGATED_NOTICE",
   stepdone: "STEP_COMPLETED_NOTICE", ccview: "COPY_VIEW_LINK",
+  question: "SIGNER_QUESTION", answer: "SENDER_ANSWER", mention: "TEAM_MENTION",
 };
 
 export type OutgoingEmail = {
@@ -235,6 +236,8 @@ export async function queueInvitations(client: Client, envelope: EnvelopeRef, re
 /** Reminders to the given signers (their personal links). */
 export async function queueReminders(client: Client, envelope: EnvelopeRef, signers: { name: string; email: string; accessToken: string | null; locale?: string | null }[], input: {
   origin: string; createdAt?: Date;
+  /** The sender's personal note for this reminder ({{message}}); never the invitation's message again. */
+  message?: string | null;
 }): Promise<number> {
   return queueEnvelopeEmails(client, {
     tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
@@ -242,7 +245,56 @@ export async function queueReminders(client: Client, envelope: EnvelopeRef, sign
       const locale = recipientLocale(s, envelope);
       return {
         kind: "reminder" as const, to: s.email, link: `${input.origin}/sign/${s.accessToken}`, locale,
-        vars: { ...envelopeVars(envelope, locale), "recipient.name": s.name, "recipient.email": s.email },
+        vars: { ...envelopeVars(envelope, locale), "message": input.message?.trim() ?? "", "recipient.name": s.name, "recipient.email": s.email },
+      };
+    }),
+  });
+}
+
+/** A signer's question, to the sender; a reply to the email reaches the signer. */
+export async function queueQuestion(client: Client, envelope: EnvelopeRef, input: {
+  origin: string; createdAt?: Date; signer: { name: string; email: string }; question: string;
+}): Promise<number> {
+  const locale = senderLocale(envelope);
+  return queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: input.signer.email,
+    emails: [{
+      kind: "question", to: envelope.createdBy.email, locale,
+      link: `${input.origin}/documents?code=${encodeURIComponent(envelope.publicCode)}`,
+      vars: { ...envelopeVars(envelope, locale), "recipient.name": senderName(envelope.createdBy), "recipient.email": envelope.createdBy.email,
+        "signer.name": input.signer.name, "message": input.question },
+    }],
+  });
+}
+
+/** The sender's answer, to the signer, with their own signing link. */
+export async function queueAnswer(client: Client, envelope: EnvelopeRef, input: {
+  origin: string; createdAt?: Date; signer: { name: string; email: string; accessToken: string | null; locale?: string | null }; answer: string;
+}): Promise<number> {
+  const locale = recipientLocale(input.signer, envelope);
+  return queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt, replyTo: envelope.createdBy.email,
+    emails: [{
+      kind: "answer", to: input.signer.email, locale,
+      link: input.signer.accessToken ? `${input.origin}/sign/${input.signer.accessToken}` : null,
+      vars: { ...envelopeVars(envelope, locale), "recipient.name": input.signer.name, "recipient.email": input.signer.email, "message": input.answer },
+    }],
+  });
+}
+
+/** Teammates mentioned in a team note (members of the same workspace only, checked by the caller). */
+export async function queueMentions(client: Client, envelope: EnvelopeRef, input: {
+  origin: string; createdAt?: Date; author: string; note: string;
+  members: { email: string; firstName?: string | null; lastName?: string | null; locale?: string | null }[];
+}): Promise<number> {
+  return queueEnvelopeEmails(client, {
+    tenantId: envelope.tenantId, origin: input.origin, createdAt: input.createdAt,
+    emails: input.members.map((m) => {
+      const locale = asLocale(m.locale);
+      return {
+        kind: "mention" as const, to: m.email, locale,
+        link: `${input.origin}/documents?code=${encodeURIComponent(envelope.publicCode)}`,
+        vars: { ...envelopeVars(envelope, locale), "sender.name": input.author, "recipient.name": senderName(m), "recipient.email": m.email, "message": input.note },
       };
     }),
   });

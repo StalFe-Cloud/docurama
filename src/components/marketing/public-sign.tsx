@@ -68,7 +68,9 @@ export type SignPageState =
   | { phase: "skipped"; title: string; code: string; tenantName: string; recipientName: string; byName: string | null }
   | { phase: "completed"; title: string; code: string; tenantName: string; hasDocument?: boolean }
   | { phase: "verify"; title: string; code: string; tenantName: string; recipientName: string;
-      maskedEmail: string; channels: Array<"EMAIL" | "SMS">; accountName: string | null }
+      maskedEmail: string; channels: Array<"EMAIL" | "SMS">; accountName: string | null;
+      /** The mobile the sender entered for this signer, masked ("••• 1234"); used when the field is left empty. */
+      knownPhone?: string | null }
   | { phase: "wait"; title: string; code: string; tenantName: string; waitingOn: string[]; step: { index: number; total: number };
       route: RouteView; approver: boolean; document: SignDocument | null }
   | {
@@ -84,6 +86,8 @@ export type SignPageState =
       recipientName: string; recipientEmail: string;
       /** Signers sign; approvers review, then approve or reject. */
       role: "SIGNER" | "APPROVER";
+      /** This person's questions to the sender, with the answers (src/lib/envelope-conversation.ts). */
+      questions?: SignerQuestion[];
       route: RouteView;
       /** The sender's workspace lets recipients forward the document to a colleague. */
       canDelegate?: boolean;
@@ -602,6 +606,8 @@ function SignInner({ token, state, brand, portalReturn }: { token: string; state
                   </div>
                 )}
 
+                <SignerQuestions initial={state.questions ?? []} senderName={state.senderName} post={post} />
+
                 {state.document && (
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-4">
                     <div className="min-w-0">
@@ -959,6 +965,96 @@ function SignInner({ token, state, brand, portalReturn }: { token: string; state
 const PERSON_STATUS: Record<string, string> = { SIGNED: "Signed", APPROVED: "Approved", SKIPPED: "Not needed", DECLINED: "Declined" };
 
 /** The signing order: steps in order, who is in each, and where things stand. */
+export type SignerQuestion = {
+  id: string; body: string; createdAt: string;
+  answers: { body: string; authorName: string; createdAt: string }[];
+};
+
+/**
+ * Ask the sender before signing. The question is emailed to them; their
+ * answer arrives by email and appears here. The audit trail records that a
+ * question was asked and answered, and the evidence pack keeps the text.
+ */
+function SignerQuestions({ initial, senderName, post }: {
+  initial: SignerQuestion[]; senderName: string;
+  post: (payload: Record<string, unknown>) => Promise<Record<string, unknown>>;
+}) {
+  const { tr } = useI18n();
+  const [questions, setQuestions] = useState<SignerQuestion[]>(initial);
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const ask = async () => {
+    const question = draft.trim();
+    if (!question) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const res = await post({ op: "question", question });
+      if (Array.isArray(res.questions)) setQuestions(res.questions as SignerQuestion[]);
+      setDraft("");
+      setOpen(false);
+      setNotice({ ok: true, text: tr("Sent. {sender} gets your question by email; the answer will reach you by email and appear here.", { sender: senderName }) });
+    } catch (error) {
+      setNotice({ ok: false, text: error instanceof Error ? error.message : tr("The question could not be sent.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="mt-4 rounded-lg border p-4" aria-label={tr("Questions for the sender")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium">{tr("Questions for the sender")}</p>
+        {!open && (
+          <Button type="button" variant="outline" size="sm" onClick={() => { setOpen(true); setNotice(null); }}>
+            {tr("Ask a question")}
+          </Button>
+        )}
+      </div>
+      {questions.length === 0 && !open && (
+        <p className="mt-1 text-xs text-muted-foreground">{tr("Unsure about something? Ask {sender} before you sign.", { sender: senderName })}</p>
+      )}
+      {questions.length > 0 && (
+        <ol className="mt-3 space-y-3">
+          {questions.map((q) => (
+            <li key={q.id} className="space-y-1.5 text-sm">
+              <p className="rounded-lg bg-muted/50 px-3 py-2"><span className="sr-only">{tr("Your question:")} </span>{q.body}</p>
+              {q.answers.length === 0
+                ? <p className="pl-3 text-xs text-muted-foreground">{tr("Waiting for an answer")}</p>
+                : q.answers.map((a, i) => (
+                    <p key={i} className="ml-6 rounded-lg border-l-2 border-primary bg-primary/5 px-3 py-2">
+                      <span className="block text-xs font-medium text-muted-foreground">{a.authorName}</span>
+                      {a.body}
+                    </p>
+                  ))}
+            </li>
+          ))}
+        </ol>
+      )}
+      {open && (
+        <form className="mt-3 space-y-2" onSubmit={(e) => { e.preventDefault(); void ask(); }}>
+          <Label htmlFor="signer-question" className="sr-only">{tr("Your question")}</Label>
+          <textarea
+            id="signer-question" value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} rows={3}
+            placeholder={tr("For example: is the delivery date in clause 7 negotiable?")}
+            className="w-full resize-y rounded-md border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" size="sm" disabled={busy || !draft.trim()}>{busy ? tr("Sending…") : tr("Send the question")}</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>{tr("Cancel")}</Button>
+            <span className="text-xs text-muted-foreground">{draft.length}/1000</span>
+          </div>
+          <p className="text-xs text-muted-foreground">{tr("The audit trail records that you asked; the question and its answer are kept with the document's evidence.")}</p>
+        </form>
+      )}
+      {notice && <p className={cn("mt-2 text-xs", notice.ok ? "text-muted-foreground" : "text-destructive")} role="status">{notice.text}</p>}
+    </section>
+  );
+}
+
 function RouteRail({ route }: { route: RouteView }) {
   const { tr, trPlural } = useI18n();
   const single = route.steps.length === 1;
@@ -1141,14 +1237,14 @@ function VerifyGate({ state, post, inline = false, onVerified, submitLabel }: {
         {channel === "SMS" && !sent && (
           <div className="space-y-2 text-left">
             <Label htmlFor="otp-phone">{tr("Mobile number (international format)")}</Label>
-            <Input id="otp-phone" inputMode="tel" autoComplete="tel" placeholder="+33612345678"
+            <Input id="otp-phone" inputMode="tel" autoComplete="tel" placeholder={state.knownPhone ? tr("Leave empty to use {phone}", { phone: state.knownPhone }) : "+33612345678"}
               value={phone} onChange={(e) => setPhone(e.target.value)} />
           </div>
         )}
 
         {!sent ? (
           <Button data-testid="otp-send" className="w-full" onClick={send}
-            disabled={busy !== null || (channel === "SMS" && phone.trim().length < 8)}>
+            disabled={busy !== null || (channel === "SMS" && !state.knownPhone && phone.trim().length < 8)}>
             {busy === "send" ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <Lock className="h-4 w-4" aria-hidden />}
             {channel === "EMAIL" ? tr("Email a code to {email}", { email: state.maskedEmail }) : tr("Text me a code")}
           </Button>

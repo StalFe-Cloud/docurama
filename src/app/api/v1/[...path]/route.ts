@@ -7,6 +7,9 @@ import { apiAccessAllowed } from "@/lib/billing";
 import { verifyEnvelopeCode } from "@/lib/verify";
 import { envelopeFile, unavailable } from "@/lib/envelope-download";
 import { parseStepRules } from "@/lib/routing";
+import { EnvelopeActionError, remindEnvelope } from "@/lib/envelope-actions";
+import { appOrigin } from "@/lib/app-origin";
+import { processOutbox } from "@/lib/mail";
 
 /**
  * Public integration API (v1) - the surface documented in Settings → API.
@@ -21,6 +24,8 @@ import { parseStepRules } from "@/lib/routing";
  *   GET /api/v1/envelopes/{idOrCode}/signed-pdf      (PAdES-signed document; 410 once deleted by retention)
  *   GET /api/v1/envelopes/{idOrCode}/certificate     (signature certificate, PAdES; 410 once deleted)
  *   GET /api/v1/templates
+ *   POST /api/v1/envelopes/{idOrCode}/remind  { "message"?: string }  (ENVELOPES or FULL scope;
+ *                                       email to whoever's turn it is, one per 6 hours)
  *   GET /api/v1/verify/{code}          (public - no key required; falls back
  *                                       to pushed attestations for codes that
  *                                       belong to self-hosted instances)
@@ -168,6 +173,34 @@ export async function GET(req: NextRequest, ctx: Ctx) {
     if (err instanceof Response) return err;
     if (err instanceof EvidencePackError) return jsonError(err.message, err.status);
     console.error("[api v1]", err);
+    return jsonError("Request failed", 500);
+  }
+}
+
+/** Write operations: only reminders today; envelopes are sent from the portal. */
+export async function POST(req: NextRequest, ctx: Ctx) {
+  try {
+    const { path } = await ctx.params;
+    const [resource, ...rest] = path;
+    const auth = await resolveApiKey(req);
+    if (auth.error) return auth.error;
+    const { row } = auth;
+
+    if (resource === "envelopes" && rest.length === 2 && rest[1] === "remind") {
+      if (row.scope !== "ENVELOPES" && row.scope !== "FULL") return jsonError("This key does not have the ENVELOPES scope", 403);
+      const body = (await req.json().catch(() => ({}))) as { message?: unknown } | null;
+      const result = await remindEnvelope({
+        tenantId: row.tenantId!, key: rest[0], actor: `API key ${row.name} (${row.prefix})`, message: body?.message, origin: appOrigin(),
+      });
+      void processOutbox(20).catch(() => undefined);
+      return jsonOk({ ok: true, code: result.code, reminded: result.reminded }, 202);
+    }
+
+    return jsonError(`Unknown v1 operation: POST /${path.join("/")}`, 404);
+  } catch (err) {
+    if (err instanceof Response) return err;
+    if (err instanceof EnvelopeActionError) return jsonError(err.message, err.status);
+    console.error("[api v1 POST]", err);
     return jsonError("Request failed", 500);
   }
 }

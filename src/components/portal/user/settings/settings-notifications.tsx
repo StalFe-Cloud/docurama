@@ -270,7 +270,7 @@ function RemindersCard({ s }: { s: NotifData["settings"] }) {
             checked={form.escalateToSms}
             onCheckedChange={(v) => setForm({ ...form, escalateToSms: v })}
             label={tr("Escalate to SMS after N days")}
-            desc={tr("Switch to SMS/WhatsApp via the gateway from Settings → SMS after {escalateAfterDays} days idle", { escalateAfterDays: form.escalateAfterDays })}
+            desc={tr("After {escalateAfterDays} idle days, one reminder goes by SMS instead of email to signers with a mobile number, through the gateway in Settings → SMS", { escalateAfterDays: form.escalateAfterDays })}
           />
         </div>
         {form.escalateToSms && (
@@ -280,7 +280,7 @@ function RemindersCard({ s }: { s: NotifData["settings"] }) {
               <Input id="esc-days" type="number" min={1} max={60} value={form.escalateAfterDays} onChange={(e) => setForm({ ...form, escalateAfterDays: Number(e.target.value) })} className="h-11" />
             </div>
             <div className="flex items-end">
-              <p className="text-xs text-muted-foreground">{tr("Escalation uses the SMS/WhatsApp gateway configured in Settings → SMS. Standard message rates apply.")}</p>
+              <p className="text-xs text-muted-foreground">{tr("Add the signer's mobile when sending. SMS goes through the gateway in Settings → SMS (Twilio or Vonage); standard rates apply. WhatsApp needs a message template approved by Meta and is not sent yet.")}</p>
             </div>
           </div>
         )}

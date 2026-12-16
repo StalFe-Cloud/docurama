@@ -103,6 +103,13 @@ document/contract.pdf       verify.html
 manifest.json               README.txt
 certificate/evidence-key.pem`,
       },
+      {
+        method: "POST", path: "/api/v1/envelopes/{id}/remind", auth: "api-key",
+        summary: "Remind whoever's turn it is, by email, with an optional personal message (up to 500 characters). Needs the ENVELOPES or FULL scope. One manual reminder per envelope every 6 hours (429 otherwise); 409 when the envelope is not out for signature",
+        request: `{ "message": "Hello Jonas, the deadline is Friday. Thank you!" }`,
+        response: `HTTP 202
+{ "ok": true, "code": "DOC-8F3K2M9P", "reminded": ["jonas.weber@nordlicht.example"] }`,
+      },
     ],
   },
   {
@@ -219,7 +226,8 @@ export const WEBHOOK_EVENTS = [
   { event: "envelope.expired", when: "The signing deadline passed before everyone signed" },
   { event: "envelope.files_deleted", when: "The envelope's files were deleted under the retention policy" },
   { event: "envelope.anonymised", when: "Personal data was removed from the evidence record (the seal stays verifiable)" },
-  { event: "reminder.sent", when: "A reminder (manual or scheduled job) was sent" },
+  { event: "reminder.sent", when: "A reminder (manual, API or scheduled job) was sent" },
+  { event: "envelope.question", when: "A signer asked the sender a question (the text is not in the payload)" },
 ];
 
 export function quickstartSnippets(base: string, keyPlaceholder = "dk_live_xxxx"): { lang: string; code: string }[] {

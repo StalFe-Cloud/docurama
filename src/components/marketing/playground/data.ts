@@ -17,7 +17,13 @@ export interface Signer {
 }
 
 /** Envelope events, named as the product records them (EnvelopeEvent.action). */
-export type EventAction = "SENT" | "VIEWED" | "TURN" | "SIGNED" | "SEALED" | "REMINDED" | "DEADLINE_CHANGED" | "DECLINED" | "VOIDED";
+export type EventAction = "SENT" | "VIEWED" | "TURN" | "SIGNED" | "SEALED" | "REMINDED" | "DEADLINE_CHANGED" | "DECLINED" | "VOIDED" | "QUESTION_ASKED" | "QUESTION_ANSWERED";
+
+/** A signer's question to the sender and the answer (shown on their signing page). */
+export interface Question { id: string; by: string; text: string; at: string; answer?: { by: string; text: string; at: string } }
+
+/** Team-only note: never seen by signers, the evidence pack or the API. */
+export interface Note { id: string; by: string; text: string; at: string }
 
 export interface ThreadItem {
   id: string;
@@ -42,6 +48,8 @@ export interface Envelope {
   remindedAt?: number;
   /** What the signer does after a reminder (scripted). */
   script: "sign" | "view";
+  questions: Question[];
+  notes: Note[];
 }
 
 export interface Member {
@@ -69,7 +77,10 @@ export const SEED_ENVELOPES: Envelope[] = [
     thread: [
       { id: "e1a", action: "SENT", actor: YOU, text: "Sent to Lena Müller by email", at: "09:12" },
       { id: "e1b", action: "VIEWED", actor: "Lena Müller", text: "Lena Müller opened the document", at: "09:40" },
+      { id: "e1c", action: "QUESTION_ASKED", actor: "Lena Müller", text: "Lena Müller asked you a question", at: "09:44" },
     ],
+    questions: [{ id: "q1", by: "Lena Müller", text: "Is clause 7 on delivery penalties negotiable before I sign?", at: "09:44" }],
+    notes: [],
   },
   {
     id: "e2", code: "DOC-4RW8T1", title: "Mutual NDA, Atelier Lumen", pages: 3, status: "PARTIALLY_SIGNED", unread: true, script: "sign", deadline: "30 Dec",
@@ -83,11 +94,15 @@ export const SEED_ENVELOPES: Envelope[] = [
       { id: "e2c", action: "TURN", actor: "Docurama", text: "Tomás Ribeiro's turn: invitation sent by email", at: "Mon" },
       { id: "e2d", action: "REMINDED", actor: "Docurama", text: "Automatic reminder to Tomás Ribeiro by email (every 3 days)", at: "08:05" },
     ],
+    questions: [],
+    notes: [{ id: "n1", by: "Hugo Moreau", text: "@Alexandra Fischer Tomás is travelling until Thursday. His mobile is on the envelope, so the next automatic reminder can go by SMS.", at: "08:20" }],
   },
   {
     id: "e3", code: "DOC-9PL3X6", title: "Employment contract, Camille Dubois", pages: 8, status: "SENT", unread: false, script: "view", deadline: "19 Dec",
     signers: [{ name: "Camille Dubois", email: "camille.dubois@example.fr", company: "Joining StålFe SAS", status: "PENDING" }],
     thread: [{ id: "e3a", action: "SENT", actor: YOU, text: "Sent to Camille Dubois by email", at: "Tue" }],
+    questions: [],
+    notes: [],
   },
   {
     id: "e4", code: "DOC-2HV5N8", title: "Purchase order PO-2026-0418", pages: 2, status: "COMPLETED", unread: false, script: "sign", deadline: "-",
@@ -97,6 +112,8 @@ export const SEED_ENVELOPES: Envelope[] = [
       { id: "e4b", action: "SIGNED", actor: "Marco Bianchi", text: "Marco Bianchi signed", at: "Mon" },
       { id: "e4c", action: "SEALED", actor: "Docurama", text: "Sealed: PAdES signature and RFC 3161 timestamp. Evidence pack ready", at: "Mon" },
     ],
+    questions: [],
+    notes: [],
   },
   {
     id: "e5", code: "DOC-6MJ1C4", title: "Studio lease renewal", pages: 11, status: "DECLINED", unread: false, script: "view", deadline: "-",
@@ -106,6 +123,8 @@ export const SEED_ENVELOPES: Envelope[] = [
       { id: "e5b", action: "VIEWED", actor: "Sofia Lindqvist", text: "Sofia Lindqvist opened the document", at: "Last week" },
       { id: "e5c", action: "DECLINED", actor: "Sofia Lindqvist", text: "Declined by Sofia Lindqvist: the rent indexation date is wrong, it should be 1 March", at: "Last week" },
     ],
+    questions: [],
+    notes: [],
   },
 ];
 

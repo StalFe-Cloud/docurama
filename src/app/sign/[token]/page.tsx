@@ -7,7 +7,8 @@ import { ConsentTermsError, envelopeConsentTerms } from "@/lib/consent";
 import { getSessionUser } from "@/lib/auth";
 import { portalReturnFor } from "@/lib/portal-return";
 import { effectiveSignerAuthMethod, methodChannels } from "@/lib/signing-policy";
-import { SIGN_SESSION_COOKIE, maskEmail, readSignerSession, sessionSatisfies } from "@/lib/signer-auth";
+import { SIGN_SESSION_COOKIE, maskEmail, maskPhone, readSignerSession, sessionSatisfies } from "@/lib/signer-auth";
+import { signerQuestions } from "@/lib/envelope-conversation";
 import { PublicSign, type RouteView, type SignBrand, type SignPageState } from "@/components/marketing/public-sign";
 import { canAct, hasActed, isActor, parseStepRules, routeProgress, ruleOf, stepNumbers, type RouteRecipient, type StepRules } from "@/lib/routing";
 
@@ -148,6 +149,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         phase: "verify", title: env.title, code: env.publicCode, tenantName: env.tenant.name,
         recipientName: recipient.name, maskedEmail: maskEmail(recipient.email),
         channels: methodChannels(effectiveSignerAuthMethod(recipient.authMethod, env.tenant.esignPrefs)), accountName,
+        knownPhone: recipient.phone ? maskPhone(recipient.phone) : null,
       };
     } else {
       // Anti-phishing trust signal: when the sender's email domain is
@@ -194,6 +196,7 @@ export default async function SignPage({ params }: { params: Promise<{ token: st
         senderDomainVerified: verifiedDomain?.domain ?? null,
         recipientName: recipient.name, recipientEmail: recipient.email,
         role: approver ? "APPROVER" : "SIGNER",
+        questions: await signerQuestions(db, recipient.id),
         route,
         canDelegate: !!env.tenant.esignPrefs?.allowDelegation,
         // The text as sent; the template itself may have been edited since.

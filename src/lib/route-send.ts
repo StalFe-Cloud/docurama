@@ -13,6 +13,8 @@ import { queueCopyView, queueTurn, queueWithdrawn } from "@/lib/notify";
 type Tx = Prisma.TransactionClient;
 
 export type RecipientDraft = { name: string; email: string; role: RecipientRole; step?: number;
+  /** Optional E.164 mobile for SMS reminders. */
+  phone?: string | null;
   /** Copy recipients: the step from which they may also view the document (null: a copy at the end only). */
   viewStep?: number | null };
 

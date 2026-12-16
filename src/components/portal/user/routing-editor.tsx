@@ -33,6 +33,8 @@ import {
 
 import { useI18n, T } from "@/lib/i18n";
 export type RoutedRecipient = { name: string; email: string; role?: string; step?: number; verification?: string;
+  /** Optional mobile for SMS reminders (Settings, Notifications: escalate to SMS). */
+  phone?: string;
   /** Copy recipients: the step from which they may also view the document (null/absent: a copy at the end only). */
   viewStep?: number | null };
 export type RoutingChoice = { mode: RoutingMode; rules: StepRules;

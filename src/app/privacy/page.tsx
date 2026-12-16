@@ -70,6 +70,13 @@ export default function PrivacyPage() {
                   (Art. 6(1)(b)) and to maintain tamper-evident audit trails that protect the integrity
                   of signed documents (Art. 6(1)(f)).
                 </p>
+                <p className="mt-2 text-muted-foreground">
+                  Around a document, only if people use these features: a mobile number the sender
+                  enters for a signer (used only for SMS codes and one SMS reminder), questions a
+                  signer asks the sender and the answers (kept with the document's evidence), and team
+                  notes that workspace members write (visible to that workspace only, never to signers
+                  or to us). All of it is deleted when the document's record is anonymised.
+                </p>
               </div>
               <div>
                 <p className="font-medium">Audit and security records</p>
@@ -142,6 +149,11 @@ export default function PrivacyPage() {
               <li>Stripe: subscription payments and invoicing for paid plans; it processes billing contact and payment data. Document content is never sent to Stripe.</li>
               <li>Sigstore Rekor (public transparency log) and an RFC 3161 timestamp authority: they receive cryptographic fingerprints of sealed records, not document content.</li>
             </ul>
+            <p className="mt-3">
+              Text messages (SMS codes and reminders) go through the SMS provider account a workspace
+              connects itself (Twilio or Vonage). That provider works for the workspace, under its own
+              contract; we do not send SMS through an account of ours.
+            </p>
             <p className="mt-3">
               We will update this section and notify affected workspace owners before adding a
               subprocessor that receives personal data.

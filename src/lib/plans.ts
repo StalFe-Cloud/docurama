@@ -136,7 +136,7 @@ export const PLAN_CATALOG: Record<PlanCode, PlanDef> = {
       msg("Long-term signed PDFs (PAdES B-LTA)"),
       msg("Signing order: everyone at once, one after another, or custom steps, with approvers and presets"),
       msg("Files kept up to 1 year after signing"),
-      msg("SMS + WhatsApp delivery"),
+      msg("SMS codes and SMS reminders (your gateway)"),
       msg("API access and webhooks"),
       msg("DNS domain attestation"),
       msg("Unlimited templates"),
@@ -310,7 +310,7 @@ export const PLAN_GUIDES: Record<PlanCode, PlanGuide> = {
       { label: msg("Connect your sending domain so invitations come from you (Settings → Account)"), href: "/settings/account" },
       { label: msg("Create an API key and wire the envelope API into your stack (Settings → API)"), href: "/settings/api" },
       { label: msg("Invite the team and organize members into small teams (Settings → Users)"), href: "/settings/users" },
-      { label: msg("Enable SMS/WhatsApp delivery for urgent signers (Settings → SMS)"), href: "/settings/sms" },
+      { label: msg("Enable SMS codes and reminders for urgent signers (Settings → SMS)"), href: "/settings/sms" },
     ],
     demos: [
       { label: msg("Developers: API + webhooks demo"), href: "/developers", desc: msg("Envelope endpoints, signed webhooks and the MCP server, live.") },

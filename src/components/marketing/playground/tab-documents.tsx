@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Ban, BellRing, CalendarClock, Check, Eye, FileCheck2, MailCheck, Search, ShieldCheck, Undo2, UserRound, XCircle } from "lucide-react";
+import { ArrowLeft, Ban, BellRing, CalendarClock, Check, Eye, FileCheck2, Lock, MailCheck, MessageCircle, MessageCircleQuestion, Search, ShieldCheck, Sparkles, StickyNote, Undo2, UserRound, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { STATUS_LABEL, STATUS_TONE, initials, type Envelope, type EventAction } from "./data";
 import { usePlayground } from "./store";
@@ -10,7 +10,10 @@ import { usePlayground } from "./store";
 const EVENT_ICON: Record<EventAction, typeof Check> = {
   SENT: MailCheck, VIEWED: Eye, TURN: UserRound, SIGNED: Check, SEALED: ShieldCheck,
   REMINDED: BellRing, DEADLINE_CHANGED: CalendarClock, DECLINED: XCircle, VOIDED: Ban,
+  QUESTION_ASKED: MessageCircleQuestion, QUESTION_ANSWERED: MessageCircle,
 };
+
+type Mode = "reminder" | "answer" | "note";
 
 export function DocumentsTab() {
   const { state, select } = usePlayground();
@@ -73,10 +76,13 @@ export function DocumentsTab() {
 }
 
 function EnvelopeDetail({ env, onBack }: { env: Envelope; onBack: () => void }) {
-  const { remind, extend, voidEnvelope, verify } = usePlayground();
+  const { remind, suggest, answer, addNote, extend, voidEnvelope, verify } = usePlayground();
   const [notice, setNotice] = useState<string | null>(null);
   const [voiding, setVoiding] = useState(false);
   const [reason, setReason] = useState("");
+  const openQuestion = env.questions.find((q) => !q.answer);
+  const [mode, setMode] = useState<Mode>(openQuestion ? "answer" : "reminder");
+  const [draft, setDraft] = useState("");
   const timelineRef = useRef<HTMLOListElement>(null);
   const active = env.status === "SENT" || env.status === "PARTIALLY_SIGNED";
   const turn = env.signers.find((s) => s.status !== "SIGNED");
@@ -88,8 +94,22 @@ function EnvelopeDetail({ env, onBack }: { env: Envelope; onBack: () => void }) 
   }, [env.thread.length]);
 
   const sendReminder = () => {
-    const refused = remind(env.id);
-    setNotice(refused ?? `Reminder queued: ${turn?.name} gets an email with their signing link.`);
+    const refused = remind(env.id, draft);
+    setNotice(refused ?? `Reminder queued: ${turn?.name} gets an email with their signing link${draft.trim() ? " and your note" : ""}.`);
+    if (!refused) setDraft("");
+  };
+  const submit = () => {
+    const text = draft.trim();
+    if (mode === "reminder") return sendReminder();
+    if (!text) return;
+    if (mode === "answer" && openQuestion) {
+      answer(env.id, openQuestion.id, text);
+      setNotice(`Answer sent: ${openQuestion.by} gets it by email and on their signing page.`);
+    } else if (mode === "note") {
+      addNote(env.id, text);
+      setNotice("Note saved. Only your workspace sees it.");
+    }
+    setDraft("");
   };
 
   return (
@@ -144,6 +164,26 @@ function EnvelopeDetail({ env, onBack }: { env: Envelope; onBack: () => void }) 
         })}
       </ol>
 
+      {/* Questions from signers and team notes, as in the portal's envelope drawer */}
+      {(env.questions.length > 0 || env.notes.length > 0) && (
+        <div className="max-h-40 space-y-2 overflow-y-auto border-t px-4 py-3">
+          {env.questions.map((q) => (
+            <div key={q.id} className="space-y-1 text-xs">
+              <p className="rounded-lg bg-muted/60 px-3 py-2"><span className="font-medium">{q.by} asks:</span> {q.text}</p>
+              {q.answer
+                ? <p className="ml-6 rounded-lg border-l-2 border-primary bg-primary/5 px-3 py-2"><span className="font-medium">You:</span> {q.answer.text}</p>
+                : <p className="ml-6 text-[11px] text-muted-foreground">Waiting for your answer. Automatic reminders to {q.by.split(" ")[0]} pause until then.</p>}
+            </div>
+          ))}
+          {env.notes.map((n) => (
+            <p key={n.id} className="rounded-lg border border-dashed px-3 py-2 text-xs">
+              <span className="mb-0.5 flex items-center gap-1 text-[10px] text-muted-foreground"><Lock className="h-2.5 w-2.5" aria-hidden /> Team note · {n.by} · {n.at}</span>
+              {n.text}
+            </p>
+          ))}
+        </div>
+      )}
+
       {/* Actions the portal offers on an envelope */}
       <div className="space-y-2 border-t bg-background p-3">
         {notice && <p className="text-[11px] text-muted-foreground" role="status">{notice}</p>}
@@ -160,17 +200,42 @@ function EnvelopeDetail({ env, onBack }: { env: Envelope; onBack: () => void }) 
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             {active && (
-              <>
-                <button type="button" onClick={sendReminder} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground active:scale-[0.98]">
-                  <BellRing className="h-3.5 w-3.5" aria-hidden /> Send reminder
-                </button>
+              <form className="w-full space-y-2" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+                <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="What to write">
+                  {([
+                    ["reminder", "Reminder", BellRing],
+                    ...(openQuestion ? [["answer", "Answer the question", MessageCircleQuestion] as const] : []),
+                    ["note", "Team note", StickyNote],
+                  ] as const).map(([key, label, Icon]) => (
+                    <button key={key} type="button" role="tab" aria-selected={mode === key} onClick={() => { setMode(key); setDraft(""); }}
+                      className={cn("inline-flex items-center gap-1 border-b-2 px-2 pb-1 text-[11px] font-medium", mode === key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                      <Icon className="h-3 w-3" aria-hidden /> {label}
+                    </button>
+                  ))}
+                  {mode === "reminder" && (
+                    <button type="button" onClick={() => setDraft(suggest(env.id))} className="ml-auto inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] text-primary hover:bg-primary/10">
+                      <Sparkles className="h-3 w-3" aria-hidden /> Suggest wording
+                    </button>
+                  )}
+                </div>
+                <label className="block">
+                  <span className="sr-only">{mode === "reminder" ? "Personal note for the reminder (optional)" : mode === "answer" ? "Your answer" : "Team note"}</span>
+                  <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={2} maxLength={500}
+                    placeholder={mode === "reminder" ? "Optional note, added to the reminder email" : mode === "answer" ? `Your answer to ${openQuestion?.by ?? "the signer"}` : "Only your workspace sees this"}
+                    className="w-full resize-none rounded-lg border bg-background px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="submit" disabled={mode !== "reminder" && !draft.trim()} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground active:scale-[0.98] disabled:opacity-50">
+                    {mode === "reminder" ? <><BellRing className="h-3.5 w-3.5" aria-hidden /> Send reminder</> : mode === "answer" ? "Send answer" : "Save note"}
+                  </button>
                 <button type="button" onClick={() => { extend(env.id); setNotice("Deadline moved. The signers' links stay the same."); }} className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium hover:bg-muted">
                   <CalendarClock className="h-3.5 w-3.5" aria-hidden /> Extend deadline
                 </button>
                 <button type="button" onClick={() => { setReason(""); setVoiding(true); }} className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium text-rose-600 hover:bg-rose-500/10">
                   <Ban className="h-3.5 w-3.5" aria-hidden /> Void
                 </button>
-              </>
+                </div>
+              </form>
             )}
             {env.status === "COMPLETED" && (
               <button type="button" onClick={() => verify(env.code)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-medium text-primary-foreground active:scale-[0.98]">
@@ -184,7 +249,7 @@ function EnvelopeDetail({ env, onBack }: { env: Envelope; onBack: () => void }) 
         )}
         {active && (
           <p className="text-[11px] text-muted-foreground">
-            Reminders go by email to whoever&apos;s turn it is, at most one every 6 hours. Automatic reminders run every 3 days and can switch to SMS or WhatsApp through your own gateway.
+            Reminders go by email to whoever&apos;s turn it is, one manual reminder every 6 hours, with your note if you add one. Automatic reminders run on your schedule and can switch to one SMS, through your own gateway, for signers whose mobile you entered.
           </p>
         )}
       </div>

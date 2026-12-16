@@ -13,14 +13,15 @@ export type EmailKind =
   | "cc" | "signed" | "viewed" | "declined" | "sent"      // fixed wording
   | "expired" | "files"
   | "approve" | "approved" | "skipped" | "withdrawn" | "delegated" // signing order
-  | "stepdone" | "ccview";                                // step notices
+  | "stepdone" | "ccview"                                 // step notices
+  | "question" | "answer" | "mention";                    // envelope conversation
 
 export const EDITABLE_EMAILS = ["invite", "reminder", "completed", "copy"] as const;
 export type EditableEmail = (typeof EDITABLE_EMAILS)[number];
 
 export const EMAIL_LABELS: Record<EditableEmail, { title: string; desc: string }> = {
   invite: { title: "Signature request email", desc: "Sent to each signer with their personal signing link." },
-  reminder: { title: "Reminder email", desc: "Sent by manual and automated reminders to the signer whose turn it is." },
+  reminder: { title: "Reminder email", desc: "Sent by manual and automated reminders to the signer whose turn it is. {{message}} is the sender's personal note, when they write one." },
   completed: { title: "Completed notification email", desc: "Sent to the sender once every signer has signed." },
   copy: { title: "Documents copy email", desc: "Sent to every signer and copy recipient once everyone has signed: the signed document and the signature certificate, attached (Settings, Data & retention) and linked." },
 };
@@ -51,6 +52,21 @@ export const EMAIL_VARIABLES: { key: keyof EmailVars; desc: string }[] = [
 type Template = { subject: string; body: string; button?: string };
 
 export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
+  question: {
+    subject: "{{signer.name}} has a question about {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{signer.name}} asked a question before signing \"{{document.title}}\":\n\n{{message}}\n\nAnswer it from the document page: your answer is emailed to them and shown on their signing page. Replying to this email reaches them directly, but is not recorded with the document.\n\nOpen the document:\n{{link}}",
+    button: "Answer the question",
+  },
+  answer: {
+    subject: "{{sender.name}} answered your question: {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} answered your question about \"{{document.title}}\":\n\n{{message}}\n\nYour personal signing link:\n{{link}}",
+    button: "Open the document",
+  },
+  mention: {
+    subject: "{{sender.name}} mentioned you on {{document.title}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} mentioned you in a team note on \"{{document.title}}\" ({{document.code}}):\n\n{{message}}\n\nTeam notes are visible to your workspace only.\n\nOpen the document:\n{{link}}",
+    button: "Open the document",
+  },
   invite: {
     subject: "{{sender.name}} asks for your signature: {{document.title}}",
     body: "Hello {{recipient.name}},\n\n{{sender.name}} ({{workspace.name}}) sent you \"{{document.title}}\" to sign electronically.\n\n{{message}}\n\nPlease sign by {{sign.by}}.\n\nOpen your personal signing link (unique to you, do not forward):\n{{link}}\n\nVerification code once completed: {{document.code}}",
@@ -58,7 +74,7 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
   },
   reminder: {
     subject: "Reminder: {{document.title}} is waiting for you",
-    body: "Hello {{recipient.name}},\n\n{{sender.name}} reminds you that \"{{document.title}}\" is waiting for you. Please respond by {{sign.by}}.\n\nYour personal link:\n{{link}}",
+    body: "Hello {{recipient.name}},\n\n{{sender.name}} reminds you that \"{{document.title}}\" is waiting for you. Please respond by {{sign.by}}.\n\n{{message}}\n\nYour personal link:\n{{link}}",
     button: "Open the document",
   },
   completed: {
@@ -142,6 +158,21 @@ export const EMAIL_DEFAULTS: Record<EmailKind, Template> = {
 
 /** French versions of every email (same placeholders), used when the email's language is French. */
 export const EMAIL_DEFAULTS_FR: Record<EmailKind, Template> = {
+  question: {
+    subject: "{{signer.name}} a une question sur {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{signer.name}} a posé une question avant de signer « {{document.title}} » :\n\n{{message}}\n\nRépondez depuis la page du document : votre réponse lui est envoyée par e-mail et s'affiche sur sa page de signature. Répondre à cet e-mail lui parvient directement, mais n'est pas consigné avec le document.\n\nOuvrir le document :\n{{link}}",
+    button: "Répondre à la question",
+  },
+  answer: {
+    subject: "{{sender.name}} a répondu à votre question : {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} a répondu à votre question sur « {{document.title}} » :\n\n{{message}}\n\nVotre lien de signature personnel :\n{{link}}",
+    button: "Ouvrir le document",
+  },
+  mention: {
+    subject: "{{sender.name}} vous a mentionné sur {{document.title}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} vous a mentionné dans une note d'équipe sur « {{document.title}} » ({{document.code}}) :\n\n{{message}}\n\nLes notes d'équipe ne sont visibles que par votre espace.\n\nOuvrir le document :\n{{link}}",
+    button: "Ouvrir le document",
+  },
   invite: {
     subject: "{{sender.name}} vous demande de signer : {{document.title}}",
     body: "Bonjour {{recipient.name}},\n\n{{sender.name}} ({{workspace.name}}) vous a envoyé « {{document.title}} » à signer électroniquement.\n\n{{message}}\n\nMerci de signer avant le {{sign.by}}.\n\nOuvrez votre lien de signature personnel (il vous est propre, ne le transférez pas) :\n{{link}}\n\nCode de vérification une fois signé : {{document.code}}",
@@ -149,7 +180,7 @@ export const EMAIL_DEFAULTS_FR: Record<EmailKind, Template> = {
   },
   reminder: {
     subject: "Rappel : {{document.title}} vous attend",
-    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} vous rappelle que « {{document.title}} » vous attend. Merci de répondre avant le {{sign.by}}.\n\nVotre lien personnel :\n{{link}}",
+    body: "Bonjour {{recipient.name}},\n\n{{sender.name}} vous rappelle que « {{document.title}} » vous attend. Merci de répondre avant le {{sign.by}}.\n\n{{message}}\n\nVotre lien personnel :\n{{link}}",
     button: "Ouvrir le document",
   },
   completed: {

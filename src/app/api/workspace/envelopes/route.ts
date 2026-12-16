@@ -8,18 +8,20 @@ import { serializableTransaction } from "@/lib/transaction";
 import { db } from "@/lib/db";
 import { queueEnvelopeEvent, retryFailedDeliveries } from "@/lib/webhooks";
 import { processOutbox } from "@/lib/mail";
-import { queueInvitations, queueReminders } from "@/lib/notify";
+import { queueInvitations } from "@/lib/notify";
+import { EnvelopeActionError, remindEnvelope, suggestReminderFor } from "@/lib/envelope-actions";
+import { addNote, answerQuestion, deleteNote } from "@/lib/envelope-conversation";
 import { jsonError, jsonOk } from "@/lib/serializers";
 import { foldForSearch } from "@/lib/search";
 import { requestClientIp } from "@/lib/request-metadata";
 import { GET as workspaceGet } from "../[section]/route";
 import { requestOrigin } from "@/lib/onboarding";
 import { parseSignerAuthMethod, type SignerAuthMethod } from "@/lib/signing-policy";
-import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
+import { SignerAuthError, normalizePhone, resolveRecipientAuthMethods } from "@/lib/signer-auth";
 import { checkPlacedFields } from "@/lib/placed-fields";
 import { datesOnEnd, deadlineOnSend, deleteEnvelopeFiles } from "@/lib/lifecycle";
 import { RANGES, DAY_MS, endOfChosenDay } from "@/lib/retention";
-import { RouteError, describeRoute, dueNow, parseStepRules } from "@/lib/routing";
+import { RouteError, describeRoute } from "@/lib/routing";
 import { asLocale, isLocale } from "@/lib/locale";
 import {
   SwapError, announceTurn, parseRecipientRole, parseStepRulesInput, parseViewStep, planRecipients, resolveNotifyEachStep, resolveRoutingMode,
@@ -110,7 +112,11 @@ export async function POST(req: NextRequest) {
         const step = typeof item.step === "number" ? item.step : undefined;
         // Copy recipients: "can also view from step N" (null: a copy at the end only).
         const viewStep = role === "CC" ? parseViewStep(item.viewStep) : null;
-        return { name, email, role, step, viewStep };
+        // Optional mobile for SMS reminders; copy recipients are never texted.
+        const rawPhone = typeof item.phone === "string" ? item.phone.trim() : "";
+        const phone = rawPhone && role !== "CC" ? normalizePhone(rawPhone) : null;
+        if (rawPhone && role !== "CC" && !phone) throw jsonError(`The mobile number for ${name} is not valid (use the international format, e.g. +33 6 12 34 56 78)`);
+        return { name, email, role, step, viewStep, phone };
       });
       if (!recipients.some((item) => item.role === "SIGNER")) return jsonError("At least one signer is required");
       const stepRulesInput = parseStepRulesInput(data.stepRules);
@@ -167,7 +173,7 @@ export async function POST(req: NextRequest) {
         await tx.recipient.createMany({ data: planned.recipients.map((item, index) => ({
           envelopeId: created.id, name: item.name, email: item.email, role: item.role, authMethod: methods[index],
           order: index + 1, step: item.step, status: item.status, invitedAt: item.invitedAt, accessToken: item.accessToken,
-          viewFromStep: item.viewFromStep,
+          viewFromStep: item.viewFromStep, phone: item.phone ?? null,
         })) });
         // Invited now: the first step's people and every copy recipient; later steps when their turn comes.
         const now1 = planned.recipients.filter((item) => item.status === "PENDING");
@@ -210,25 +216,36 @@ export async function POST(req: NextRequest) {
     }
 
     if (body.op === "remind") {
-      await serializableTransaction(async (tx) => {
+      await serializableTransaction((tx) => requireActiveMembership(tx, me));
+      const result = await remindEnvelope({ tenantId: me.tenantId, key: id, actor, message: data.message, origin, now });
+      wakeDelivery();
+      return jsonOk({ ok: true, message: "Reminder queued", reminded: result.reminded });
+    }
+
+    if (body.op === "remind.suggest") {
+      await serializableTransaction((tx) => requireActiveMembership(tx, me));
+      const suggestion = await suggestReminderFor({ tenantId: me.tenantId, key: id, senderName: actor, now });
+      return jsonOk({ ok: true, ...suggestion });
+    }
+
+    // ── Envelope conversation (src/lib/envelope-conversation.ts) ──
+    if (body.op === "note.add" || body.op === "note.delete" || body.op === "answer") {
+      const result = await serializableTransaction(async (tx) => {
         const tenantId = await requireActiveMembership(tx, me);
-        const envelope = await tx.envelope.findFirst({ where: { id, tenantId }, include: { recipients: true } });
-        if (!envelope) throw jsonError("Envelope not found", 404);
-        if (!["SENT", "PARTIALLY_SIGNED"].includes(envelope.status)) throw jsonError("Reminders can only be sent for active envelopes");
-        if (envelope.lastRemindedAt && now.getTime() - envelope.lastRemindedAt.getTime() < 6 * 3_600_000) {
-          throw jsonError("A reminder was already sent recently - please wait before sending another.");
+        if (body.op === "note.add") {
+          const added = await addNote(tx, { tenantId, envelopeId: id, author: { id: me.id, name: actor }, body: data.body, mentionIds: data.mentions, origin, now });
+          return added.mentioned ? `Note added; ${added.mentioned} teammate${added.mentioned > 1 ? "s" : ""} notified` : "Note added";
         }
-        // Only the people whose turn it is; later steps have not been invited yet.
-        const pending = dueNow(envelope.recipients, parseStepRules(envelope.stepRules));
-        if (!pending.length) throw jsonError("Nobody is waiting to sign or approve right now");
-        await queueReminders(tx, { tenantId, publicCode: envelope.publicCode, title: envelope.title, createdBy: me, signingDeadline: envelope.signingDeadline, locale: envelope.locale }, pending, { origin, createdAt: now });
-        await tx.envelope.update({ where: { id }, data: { lastRemindedAt: now, reminderCount: { increment: 1 } } });
-        await tx.envelopeEvent.create({ data: { envelopeId: id, actor, action: "REMINDED", at: now,
-          detail: `${pending.length} reminder email(s) queued` } });
-        await queueEnvelopeEvent(tx, tenantId, "reminder.sent", { code: envelope.publicCode, title: envelope.title, status: envelope.status });
+        if (body.op === "note.delete") {
+          const membership = await tx.member.findFirst({ where: { tenantId, userId: me.id }, select: { role: true } });
+          await deleteNote(tx, { tenantId, noteId: String(data.noteId ?? ""), userId: me.id, canModerate: membership?.role === "OWNER" || membership?.role === "ADMIN" });
+          return "Note deleted";
+        }
+        await answerQuestion(tx, { tenantId, questionId: String(data.questionId ?? ""), author: actor, body: data.body, origin, now });
+        return "Answer sent";
       });
       wakeDelivery();
-      return jsonOk({ ok: true, message: "Reminder queued" });
+      return jsonOk({ ok: true, message: result });
     }
 
     if (body.op === "void") {
@@ -324,6 +341,7 @@ export async function POST(req: NextRequest) {
     return jsonError("Unsupported operation");
   } catch (error) {
     if (error instanceof Response) return error;
+    if (error instanceof EnvelopeActionError) return jsonError(error.message, error.status);
     console.error("[envelopes POST]", error);
     return jsonError("Operation failed", 500);
   }

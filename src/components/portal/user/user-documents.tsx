@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import QRCode from "qrcode";
 import { Bell, Ban, Eye, FileSignature, Send, Plus, Trash2, UploadCloud, FileText, Loader2, Scale, Link2, QrCode, FileArchive, ServerCog, ShieldCheck, Sparkles, PenLine } from "lucide-react";
 import { EnvelopeLifecycle, lifecycleLine } from "@/components/portal/user/envelope-lifecycle";
+import { ReminderComposer, SignerQuestionsPanel, TeamNotes, type EnvelopeNoteRow, type EnvelopeQuestion, type WorkspaceMember } from "@/components/portal/user/envelope-conversation";
 import { apiGet, apiPost, apiUpload, ApiError } from "@/lib/client";
 import { DocumentBuilder, type BuilderDraft, type BuilderRecipient, type PlacedField } from "./document-builder";
 import { ROLE_LABELS, RoutingEditor, presetSlots, removeRecipient, routePayload, type RoutedRecipient, type RoutingChoice, type RoutingPresetView } from "./routing-editor";
@@ -59,6 +60,9 @@ type EnvelopeDetail = {
   recipients: Recipient[];
   tenantName?: string;
   events: { id: string; at: string; actor: string; action: string; detail: string | null; ipHash: string | null }[];
+  questions?: EnvelopeQuestion[];
+  notes?: EnvelopeNoteRow[];
+  members?: WorkspaceMember[];
 };
 
 const STATUS_TABS = ["ALL", "SENT", "PARTIALLY_SIGNED", "COMPLETED", "VOIDED", "DECLINED", "EXPIRED"];
@@ -149,10 +153,12 @@ export function UserDocuments() {
       toast.error(err instanceof Error ? err.message : "The preset could not be saved");
     }
   };
-  // Notification emails link to /documents?code=DOC-…: open on that document.
+  // Notification emails link to /documents?code=DOC-…: open on that document,
+  // with its drawer (where a signer's question is answered) once it is found.
+  const [openCode, setOpenCode] = useState<string | null>(null);
   useEffect(() => {
     const code = new URLSearchParams(window.location.search).get("code");
-    if (code && /^DOC-[A-Z0-9]{4,16}$/i.test(code)) setSearch(code.toUpperCase());
+    if (code && /^DOC-[A-Z0-9]{4,16}$/i.test(code)) { setSearch(code.toUpperCase()); setOpenCode(code.toUpperCase()); }
   }, []);
 
   useEffect(() => {
@@ -186,6 +192,11 @@ export function UserDocuments() {
     queryFn: () => apiGet<{ rows: EnvelopeRow[]; total: number; perPage: number; myQueue: EnvelopeRow[] }>(`/api/workspace/envelopes?page=${page}&perPage=10&status=${status}&q=${encodeURIComponent(search)}`),
   });
 
+  useEffect(() => {
+    if (!openCode) return;
+    const match = data?.rows?.find((r) => r.publicCode === openCode);
+    if (match) { setDetailId(match.id); setOpenCode(null); }
+  }, [openCode, data]);
   const detail = useQuery({
     queryKey: ["workspace", "envelope-detail", detailId],
     queryFn: () => apiGet<EnvelopeDetail>(`/api/workspace/envelope-detail?id=${detailId}`),
@@ -264,7 +275,7 @@ export function UserDocuments() {
             const list = (override?.recipients && override.recipients.length > 0 ? override.recipients : form.recipients).filter((r) => r.email.trim());
             // Steps (custom steps) and copy recipients' view steps, as the signing order editor shows them.
             const routed = routePayload((override?.routing ?? routing).mode, list);
-            return list.map((r, i) => ({ name: r.name, email: r.email, role: r.role ?? "SIGNER", verification: r.verification, ...routed[i] }));
+            return list.map((r, i) => ({ name: r.name, email: r.email, role: r.role ?? "SIGNER", verification: r.verification, ...(r.phone?.trim() ? { phone: r.phone.trim() } : {}), ...routed[i] }));
           })(),
           fields: override?.fields ?? draftFieldsFor(form.recipients.filter((r) => r.email.trim())),
         },
@@ -685,13 +696,12 @@ export function UserDocuments() {
               />
 
               {["SENT", "PARTIALLY_SIGNED"].includes(env.status) && (
-                <Button
-                  className="h-11 w-full"
-                  disabled={act.isPending}
-                  onClick={() => act.mutate({ op: "remind", id: env.id })}
-                >
-                  <Bell className="h-4 w-4" aria-hidden />{" "}{tr("Send reminder (rate-limited to 1 per 6h)")}</Button>
+                <ReminderComposer envelopeId={env.id} lastRemindedAt={env.lastRemindedAt} onDone={invalidate} />
               )}
+
+              <SignerQuestionsPanel envelopeId={env.id} questions={detail.data?.questions ?? []} onDone={invalidate} />
+
+              <TeamNotes envelopeId={env.id} notes={detail.data?.notes ?? []} members={detail.data?.members ?? []} onDone={invalidate} />
             </div>
           )}
         </SheetContent>
@@ -893,6 +903,20 @@ export function UserDocuments() {
                     }}
                     className="h-11"
                   />
+                  {(r.role ?? "SIGNER") !== "CC" && (
+                    <Input
+                      id={`recipient-${i + 1}-phone`}
+                      aria-label={`Recipient ${i + 1} mobile, optional, for SMS reminders`}
+                      type="tel" inputMode="tel" value={r.phone ?? ""} placeholder={tr("Mobile (optional)")}
+                      title={tr("Optional. Used only for an SMS reminder through your gateway (Settings, Notifications) and pre-filled for SMS codes.")}
+                      onChange={(e) => {
+                        const next = [...form.recipients];
+                        next[i] = { ...next[i], phone: e.target.value };
+                        setForm({ ...form, recipients: next });
+                      }}
+                      className="h-11 w-36 shrink-0"
+                    />
+                  )}
                   <select
                     aria-label={`Recipient ${i + 1} role`} data-testid={`recipient-${i + 1}-role`}
                     value={r.role ?? "SIGNER"}

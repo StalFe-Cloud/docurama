@@ -14,7 +14,7 @@ import { processOutbox } from "@/lib/mail";
 import { EnvelopeQuotaError, currentAllowance, envelopeDeniedMessage, reserveEnvelopeAllowance } from "@/lib/billing";
 import { requestOrigin } from "@/lib/onboarding";
 import { parseSignerAuthMethod } from "@/lib/signing-policy";
-import { SignerAuthError, resolveRecipientAuthMethods } from "@/lib/signer-auth";
+import { SignerAuthError, maskPhone, resolveRecipientAuthMethods } from "@/lib/signer-auth";
 import { RouteError, dueNow, parseStepRules } from "@/lib/routing";
 import { asLocale, isLocale } from "@/lib/locale";
 import { announceTurn, parseRecipientRole, parseStepRulesInput, parseViewStep, planRecipients, resolveNotifyEachStep, resolveRoutingMode, revealCopies } from "@/lib/route-send";
@@ -98,7 +98,9 @@ export async function GET(req: NextRequest, ctx: Ctx) {
         const status = q.get("status");
         const where: Record<string, unknown> = { tenantId: tenantId! };
         if (status && status !== "ALL") where.status = status;
-        if (search) where.titleLower = { contains: search };
+        // Title words, or the verification code that notification emails link to (?code=DOC-…).
+        const rawQ = (q.get("q") ?? "").trim().toUpperCase();
+        if (search) where.OR = [{ titleLower: { contains: search } }, ...(/^DOC-[A-Z0-9]{2,16}$/.test(rawQ) ? [{ publicCode: { startsWith: rawQ } }] : [])];
         const [total, rows, myQueue] = await Promise.all([
           db.envelope.count({ where }),
           db.envelope.findMany({
@@ -133,9 +135,17 @@ export async function GET(req: NextRequest, ctx: Ctx) {
             events: { orderBy: { at: "asc" } },
             tenant: { select: { name: true } },
             createdBy: { select: { firstName: true, lastName: true } },
+            notes: { orderBy: { createdAt: "asc" } },
+            messages: { orderBy: { createdAt: "asc" } },
           },
         });
         if (!e) return jsonError("Envelope not found in this workspace", 404);
+        // Team notes and @mentions: members of this workspace only.
+        const [members, myMembership] = await Promise.all([
+          db.member.findMany({ where: { tenantId: tenantId!, status: "ACTIVE", user: { status: "ACTIVE" } }, select: { userId: true, user: { select: { firstName: true, lastName: true } } } }),
+          db.member.findFirst({ where: { tenantId: tenantId!, userId: me.id }, select: { role: true } }),
+        ]);
+        const canModerate = myMembership?.role === "OWNER" || myMembership?.role === "ADMIN";
         // WS9a fix: pick fields explicitly rather than spreading the relation-
         // loaded row, which would leak recipient accessTokens through iso(e).
         return jsonOk({
@@ -181,8 +191,21 @@ export async function GET(req: NextRequest, ctx: Ctx) {
               ["SENT", "PARTIALLY_SIGNED"].includes(e.status) && ["PENDING", "DELIVERED"].includes(r.status)
                 ? `/sign/${r.accessToken}`
                 : null,
+            phone: r.phone ? maskPhone(r.phone) : null,
           })),
           events: isos(e.events),
+          // Signer questions with their answers (src/lib/envelope-conversation.ts).
+          questions: e.messages.filter((m) => m.kind === "QUESTION").map((q) => ({
+            id: q.id, recipientId: q.recipientId, authorName: q.authorName, body: q.body,
+            createdAt: q.createdAt.toISOString(), answeredAt: q.answeredAt?.toISOString() ?? null,
+            answers: e.messages.filter((a) => a.kind === "ANSWER" && a.questionId === q.id)
+              .map((a) => ({ id: a.id, authorName: a.authorName, body: a.body, createdAt: a.createdAt.toISOString() })),
+          })),
+          notes: e.notes.map((n) => ({
+            id: n.id, authorName: n.authorName, body: n.body, createdAt: n.createdAt.toISOString(),
+            canDelete: n.authorId === me.id || canModerate,
+          })),
+          members: members.filter((m) => m.userId !== me.id).map((m) => ({ id: m.userId, name: `${m.user.firstName} ${m.user.lastName}`.trim() })),
         });
       }
 

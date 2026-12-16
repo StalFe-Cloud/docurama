@@ -222,5 +222,18 @@
  "You will receive the signed files once everyone has signed.": "Vous recevrez les fichiers signés une fois que tout le monde aura signé.",
  "The signed files": "Les fichiers signés",
  "Back to your documents": "Retour à vos documents",
- "Back to your workspace": "Retour à votre espace"
+ "Back to your workspace": "Retour à votre espace",
+ "Sent. {sender} gets your question by email; the answer will reach you by email and appear here.": "Envoyé. {sender} reçoit votre question par e-mail ; la réponse vous parviendra par e-mail et s'affichera ici.",
+ "The question could not be sent.": "La question n'a pas pu être envoyée.",
+ "Questions for the sender": "Questions à l'expéditeur",
+ "Ask a question": "Poser une question",
+ "Unsure about something? Ask {sender} before you sign.": "Un doute ? Posez votre question à {sender} avant de signer.",
+ "Your question:": "Votre question :",
+ "Waiting for an answer": "En attente de réponse",
+ "Your question": "Votre question",
+ "For example: is the delivery date in clause 7 negotiable?": "Par exemple : la date de livraison de l'article 7 est-elle négociable ?",
+ "Sending…": "Envoi…",
+ "Send the question": "Envoyer la question",
+ "The audit trail records that you asked; the question and its answer are kept with the document's evidence.": "La piste d'audit consigne que vous avez posé une question ; la question et sa réponse sont conservées avec les preuves du document.",
+ "Leave empty to use {phone}": "Laisser vide pour utiliser le {phone}"
 }

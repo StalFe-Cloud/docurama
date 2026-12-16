@@ -27,6 +27,7 @@ type Action =
   | { type: "tab"; tab: TabKey }
   | { type: "select"; id: string }
   | { type: "append"; id: string; item: ThreadItem; patch?: (env: Envelope) => Envelope }
+  | { type: "patch"; id: string; patch: (env: Envelope) => Envelope }
   | { type: "create"; envelope: Envelope }
   | { type: "sign"; id: string; signerIndex: number; at: string }
   | { type: "invite"; member: Member }
@@ -57,6 +58,8 @@ function reducer(state: State, action: Action): State {
           return action.patch ? action.patch(next) : next;
         }),
       };
+    case "patch":
+      return { ...state, envelopes: state.envelopes.map((e) => (e.id === action.id ? action.patch(e) : e)) };
     case "create":
       return {
         ...state,
@@ -101,8 +104,14 @@ interface Api {
   state: State;
   setTab: (tab: TabKey) => void;
   select: (id: string) => void;
-  /** Manual reminder by email to whoever's turn it is; null when sent, else why not. */
-  remind: (id: string) => string | null;
+  /** Manual reminder by email to whoever's turn it is, with an optional note; null when sent, else why not. */
+  remind: (id: string, message?: string) => string | null;
+  /** Suggested wording from the envelope's facts (the product's "Suggest wording", no AI). */
+  suggest: (id: string) => string;
+  /** Answer a signer's question: emailed to them and shown on their signing page. */
+  answer: (id: string, questionId: string, text: string) => void;
+  /** Team-only note. */
+  addNote: (id: string, text: string) => void;
   /** New signing deadline, a week later. */
   extend: (id: string) => void;
   /** Void with a reason; the signers are told by email. */
@@ -156,13 +165,13 @@ export function PlaygroundProvider({ children }: { children: ReactNode }) {
     state,
     setTab: (tab) => dispatch({ type: "tab", tab }),
     select: (id) => dispatch({ type: "select", id }),
-    remind: (id) => {
+    remind: (id, message) => {
       const env = envelopesRef.current.find((e) => e.id === id);
       if (!env || !["SENT", "PARTIALLY_SIGNED"].includes(env.status)) return "Reminders can only be sent for active envelopes";
       if (env.remindedAt && Date.now() - env.remindedAt < REMIND_PAUSE_MS) return "A reminder was already sent recently - please wait before sending another.";
       const signer = env.signers.find((s) => s.status !== "SIGNED");
       if (!signer) return "Nobody is waiting to sign right now";
-      dispatch({ type: "append", id, item: { id: uid("t"), action: "REMINDED", actor: YOU, text: `Reminder sent to ${signer.name} by email`, at: nowLabel() },
+      dispatch({ type: "append", id, item: { id: uid("t"), action: "REMINDED", actor: YOU, text: `Reminder sent to ${signer.name} by email${message?.trim() ? " with your note" : ""}`, at: nowLabel() },
         patch: (e) => ({ ...e, remindedAt: Date.now() }) });
       deliver("reminder.sent", env.code);
       if (signer.status === "PENDING") {
@@ -180,6 +189,34 @@ export function PlaygroundProvider({ children }: { children: ReactNode }) {
       }
       return null;
     },
+    suggest: (id) => {
+      const env = envelopesRef.current.find((e) => e.id === id);
+      const signer = env?.signers.find((s) => s.status !== "SIGNED");
+      if (!env || !signer) return "";
+      const opened = signer.status === "VIEWED" ? " You opened it today." : "";
+      return `Hello ${signer.name.split(" ")[0]}, a quick note about "${env.title}" (${env.pages} pages).${opened} It needs your signature by ${env.deadline}. If anything is unclear, you can ask me a question from the signing page.\n\nThank you, ${YOU.split(" ")[0]}`;
+    },
+    answer: (id, questionId, text) => {
+      const env = envelopesRef.current.find((e) => e.id === id);
+      const q = env?.questions.find((x) => x.id === questionId);
+      if (!env || !q) return;
+      const at = nowLabel();
+      dispatch({ type: "append", id, item: { id: uid("t"), action: "QUESTION_ANSWERED", actor: YOU, text: `You answered ${q.by}'s question; emailed to them and shown on their signing page`, at },
+        patch: (e) => ({ ...e, questions: e.questions.map((x) => (x.id === questionId ? { ...x, answer: { by: YOU, text, at } } : x)) }) });
+      // Scripted: with the answer in hand, the signer signs.
+      if (env.script === "sign" && ["SENT", "PARTIALLY_SIGNED"].includes(env.status)) {
+        later(2600, () => {
+          const index = env.signers.findIndex((s) => s.status !== "SIGNED");
+          if (index < 0) return;
+          dispatch({ type: "sign", id, signerIndex: index, at: nowLabel() });
+          deliver("envelope.signed", env.code);
+          if (env.signers.filter((s) => s.status !== "SIGNED").length === 1) deliver("envelope.completed", env.code);
+        });
+      }
+    },
+    addNote: (id, text) => {
+      dispatch({ type: "patch", id, patch: (e) => ({ ...e, notes: [...e.notes, { id: uid("n"), by: YOU, text, at: nowLabel() }] }) });
+    },
     extend: (id) => {
       const env = envelopesRef.current.find((e) => e.id === id);
       if (!env) return;
@@ -196,7 +233,7 @@ export function PlaygroundProvider({ children }: { children: ReactNode }) {
     },
     create: ({ title, pages, signers }) => {
       const envelope: Envelope = {
-        id: uid("e"), code: newCode(), title, pages, status: "SENT", unread: false, script: "sign",
+        id: uid("e"), code: newCode(), title, pages, status: "SENT", unread: false, script: "sign", questions: [], notes: [],
         deadline: new Date(Date.now() + 14 * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
         signers: signers.map((s) => ({ ...s, status: "PENDING" })),
         thread: [{

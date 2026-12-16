@@ -26,6 +26,8 @@ import {
   otpRequestAllowed, readSignerSession, realizedAuthMethod, sessionSatisfies, signSessionCookieAttributes, verifySignerChallenge,
 } from "@/lib/signer-auth";
 import { SmsDeliveryError } from "@/lib/sms";
+import { askQuestion, signerQuestions } from "@/lib/envelope-conversation";
+import { EnvelopeActionError } from "@/lib/envelope-actions";
 import { ConsentTermsError, assertConsentAcknowledgement, envelopeConsentTerms, type ConsentTerms } from "@/lib/consent";
 
 /** Signing tokens authenticate recipients; every state decision is re-read in
@@ -343,7 +345,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!input || typeof input !== "object" || Array.isArray(input)) return jsonError("Invalid signing request", 400);
     const body = input as Record<string, unknown>;
     const op = body.op;
-    if (!["view", "sign", "approve", "decline", "delegate", "locale", "otp-request", "otp-verify", "verify-as-account"].includes(String(op))) return jsonError("Unknown operation", 400);
+    if (!["view", "sign", "approve", "decline", "delegate", "locale", "otp-request", "otp-verify", "verify-as-account", "question"].includes(String(op))) return jsonError("Unknown operation", 400);
     // The recipient's language (the switch on the signing page): their emails follow it.
     if (op === "locale") {
       if (!isLocale(body.locale)) return jsonError("Unknown language");
@@ -373,7 +375,8 @@ export async function POST(req: NextRequest, ctx: Ctx) {
           if (!allowed.includes(channel)) return jsonError("That verification channel is not available for this document.", 400);
           const result = await issueSignerChallenge(
             { id: recipient.id, email: recipient.email, name: recipient.name, envelopeTitle: envelope.title, tenantId: envelope.tenantId },
-            channel, channel === "SMS" ? String(body.phone ?? "") : null,
+            // The number the signer typed, else the one the sender entered for them.
+            channel, channel === "SMS" ? (String(body.phone ?? "").trim() || recipient.phone || "") : null,
           );
           return jsonOk({ ok: true, ...result, channel, channels: allowed });
         }
@@ -432,6 +435,20 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       });
       wakeWebhooks();
       return jsonOk({ ok: true, status });
+    }
+
+    if (op === "question") {
+      // Asking needs the same proof as reading the document.
+      await verificationGate(token, rawSession);
+      const ip = requestClientIp(req);
+      if (ip !== "unknown" && !otpRequestAllowed(`question:${ip}`, 20)) return jsonError("Too many questions from this connection. Please try again later.", 429);
+      const askedBy = await serializableTransaction(async (tx) => {
+        const recipient = await loadRecipient(tx, token);
+        await askQuestion(tx, { recipient, envelope: recipient.envelope, body: body.question, origin, now: actionAt });
+        return recipient.id;
+      });
+      wakeWebhooks();
+      return jsonOk({ ok: true, questions: await signerQuestions(db, askedBy) });
     }
 
     if (op === "decline") {
@@ -625,6 +642,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
       sealed: updated.sealed, code: updated.envelope.publicCode, signedAt: actionAt.toISOString(), waitingOn: updated.waitingOn });
   } catch (error) {
     if (error instanceof Response) return error;
+    if (error instanceof EnvelopeActionError) return jsonError(error.message, error.status);
     console.error("[sign POST]", error);
     return jsonError("Signing failed. Please try again.", 500);
   }

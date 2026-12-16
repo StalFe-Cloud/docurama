@@ -14,6 +14,8 @@
  *   document/FILES-DELETED.txt        instead of the files, once the retention
  *                                     policy deleted them: recorded fingerprints
  *   evidence/event-ledger.csv         the complete event ledger
+ *   evidence/questions-and-answers.csv  signers' questions to the sender and the
+ *                                     answers, when there were any (team notes never)
  *   evidence/envelope.json            machine-readable envelope record
  *   evidence/seal-manifest.json       seal v2 manifest; its SHA-256 is the
  *                                     sealed digest (src/lib/seal.ts)
@@ -88,6 +90,7 @@ async function loadEnvelope(key: string, tenantId: string) {
     include: {
       recipients: { orderBy: { order: "asc" } },
       events: { orderBy: { at: "asc" } },
+      messages: { orderBy: { createdAt: "asc" } },
       tenant: { select: { name: true } },
       document: true,
       template: { select: { name: true, bodyMarkdown: true } },
@@ -687,6 +690,14 @@ export async function buildEvidencePack(envelopeKey: string, tenantId: string): 
   const timestampPath = manifestPath && e.sealTimestamp && seal.timestamp ? "evidence/seal-timestamp.tsr" : null;
   if (timestampPath) artifacts.push({ path: timestampPath, data: Buffer.from(e.sealTimestamp!, "base64") });
   artifacts.push({ path: "evidence/event-ledger.csv", data: Buffer.from(csvLines.join("\r\n") + "\r\n", "utf8") });
+  // What signers asked before signing, and what they were told (src/lib/envelope-conversation.ts).
+  if (e.messages.length) {
+    // Text a signer typed must never run as a spreadsheet formula.
+    const textCell = (v: string) => csvCell(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
+    const rows = ["at,kind,question_id,author,text", ...e.messages.map((m) =>
+      [m.createdAt.toISOString(), m.kind, m.kind === "ANSWER" ? m.questionId ?? "" : m.id, textCell(m.authorName), textCell(m.body)].join(","))];
+    artifacts.push({ path: "evidence/questions-and-answers.csv", data: Buffer.from(rows.join("\r\n") + "\r\n", "utf8") });
+  }
 
   const envelopeRecord = {
     code: e.publicCode,
