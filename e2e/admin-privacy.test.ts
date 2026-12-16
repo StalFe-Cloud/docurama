@@ -98,3 +98,30 @@ describe("admin console: envelope metadata only", () => {
     expect(recent[0]).toMatchObject({ id: envelope.id, publicCode: "DOC-PRIV0001", signerCount: 2, signedCount: 1 });
   });
 });
+
+async function post(section: string, body: Record<string, unknown>) {
+  const res = await adminRoute.POST(new NextRequest(`http://127.0.0.1:3000/api/admin/${section}`, {
+    method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" },
+  }), { params: Promise.resolve({ section }) });
+  expect(res.status).toBe(200);
+  return res.json();
+}
+
+describe("compliance registers: no invented defaults", () => {
+  test("a risk is scored likelihood x impact and owned by the publisher unless stated", async () => {
+    await post("compliance", { op: "risk-save", data: { title: "Scored risk", category: "Availability", likelihood: "HIGH", impact: "CRITICAL", owner: "" } });
+    await post("compliance", { op: "risk-save", data: { title: "Low risk", category: "Privacy", likelihood: "LOW", impact: "LOW" } });
+    const high = await db.risk.findFirstOrThrow({ where: { title: "Scored risk" } });
+    expect(high).toMatchObject({ score: 20, owner: "VOIRIA SAS (direction)" });
+    expect((await db.risk.findFirstOrThrow({ where: { title: "Low risk" } })).score).toBe(4);
+    await post("compliance", { op: "risk-save", id: high.id, data: { title: "Scored risk", category: "Availability", likelihood: "LOW", impact: "MEDIUM", owner: "Ops" } });
+    expect(await db.risk.findUniqueOrThrow({ where: { id: high.id } })).toMatchObject({ score: 6, owner: "Ops" });
+  });
+
+  test("a control and an incident without an owner name the publisher, not an invented role", async () => {
+    await post("compliance", { op: "control-save", data: { ref: "TEST-1", title: "Test control", category: "Privacy" } });
+    expect(await db.control.findUniqueOrThrow({ where: { ref: "TEST-1" } })).toMatchObject({ framework: "GDPR", owner: "VOIRIA SAS (direction)" });
+    await post("compliance", { op: "incident-save", data: { title: "Test incident", description: "x", severity: "LOW" } });
+    expect((await db.incident.findFirstOrThrow({ where: { title: "Test incident" } })).assignee).toBe("VOIRIA SAS (direction)");
+  });
+});

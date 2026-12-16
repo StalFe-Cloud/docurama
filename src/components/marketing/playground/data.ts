@@ -82,7 +82,7 @@ export const SEED_ENVELOPES: Envelope[] = [
   },
   {
     id: "e3", code: "DOC-9PL3X6", title: "Employment contract, Camille Dubois", pages: 8, status: "SENT", unread: false, script: "view",
-    signers: [{ name: "Camille Dubois", email: "camille.dubois@example.fr", company: "Joining StålFe AB", status: "PENDING" }],
+    signers: [{ name: "Camille Dubois", email: "camille.dubois@example.fr", company: "Joining Docurama", status: "PENDING" }],
     thread: [{ id: "e3a", kind: "event", actor: YOU, text: "Sent to Camille Dubois by email", at: "Mon" }],
   },
   {
@@ -116,7 +116,7 @@ export const TEMPLATES: Template[] = [
 ];
 
 export const SEED_TEAM: Member[] = [
-  { name: YOU, email: "alex@stalfe.example", role: "Owner", status: "Active" },
+  { name: YOU, email: "alex@docurama.example", role: "Owner", status: "Active" },
   { name: "Hugo Moreau", email: "hugo.moreau@stalfe.example", role: "Admin", status: "Active" },
 ];
 

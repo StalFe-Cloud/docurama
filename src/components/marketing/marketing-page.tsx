@@ -293,7 +293,7 @@ export function MarketingPage() {
                 </button>
               ) : (
                 <>
-                  {t("hero.caption", "The StålFe demo workspace replayed end to end: a mill certificate goes to the foundry, is signed, sealed and proven with cryptographic evidence.")}{" "}
+                  {t("hero.caption", "The Docurama demo workspace replayed end to end: a mill certificate goes to the foundry, is signed, sealed and proven with cryptographic evidence.")}{" "}
                   <button type="button" onClick={() => setHeroMode("try")} className="font-medium text-foreground underline-offset-4 hover:underline">
                     {t("hero.tryIt", "Try it yourself")}
                   </button>

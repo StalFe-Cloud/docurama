@@ -41,7 +41,7 @@ const EXAMPLES: Example[] = [
     label: "NDA",
     icon: Lock,
     caption:
-      "A mutual NDA routes through two signers in strict order. StålFe signs first, the turn passes to Gusswerk Rheinland, and the envelope completes only when both have signed.",
+      "A mutual NDA routes through two signers in strict order. Docurama signs first, the turn passes to Gusswerk Rheinland, and the envelope completes only when both have signed.",
     Component: ExampleNda,
   },
   {
@@ -82,7 +82,7 @@ export function LiveExamples() {
           Watch a real flow for your document type
         </h2>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-          Five live replays from the StålFe workspace. Each one runs in the
+          Five live replays from the Docurama workspace. Each one runs in the
           actual product: routing, signing, sealing and evidence, with no cuts.
           Pick a document type and it plays.
         </p>

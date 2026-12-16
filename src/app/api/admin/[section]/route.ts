@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { COMPLIANCE_OWNER, riskScore } from "@/lib/compliance-registers";
 import { publicAdminApiKey, publicAdminSettings, publicAdminUser, publicAdminWebhook } from "@/lib/admin-serializers";
 import { promises as dns } from "dns";
 import { randomBytes } from "crypto";
@@ -528,7 +529,7 @@ export async function GET(req: NextRequest, ctx: Ctx) {
         ]);
 
         const bundle = {
-          exportType: "VOIRIA SAS (Docurama) - ISMS / SOC 2 / ISO 27001 Auditor Bundle",
+          exportType: "VOIRIA SAS (Docurama) - Compliance records for auditors (GDPR, eIDAS, ISO 27001-aligned; not certified)",
           exportedAt: new Date().toISOString(),
           exportedBy: `${admin.firstName} ${admin.lastName}`,
           platformAuditChain: {
@@ -1257,10 +1258,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
               where: { id },
               data: {
                 title,
-                framework: String(data.framework ?? "SOC 2"),
+                framework: String(data.framework ?? "GDPR"),
                 category: String(data.category ?? "Security"),
                 status: String(data.status ?? "IMPLEMENTED"),
-                owner: String(data.owner ?? "Security"),
+                owner: String(data.owner || COMPLIANCE_OWNER),
                 lastReviewedAt: new Date(),
               },
             });
@@ -1274,10 +1275,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
               data: {
                 ref,
                 title,
-                framework: String(data.framework ?? "SOC 2"),
+                framework: String(data.framework ?? "GDPR"),
                 category: String(data.category ?? "Security"),
                 status: String(data.status ?? "IMPLEMENTED"),
-                owner: String(data.owner ?? "Security"),
+                owner: String(data.owner || COMPLIANCE_OWNER),
               },
             });
             return jsonOk({ ok: true, message: `Control ${ref} created` });
@@ -1329,10 +1330,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
                 category: String(data.category ?? "Security"),
                 likelihood: String(data.likelihood ?? "MEDIUM"),
                 impact: String(data.impact ?? "MEDIUM"),
-                score: Number(data.score ?? 9),
+                score: riskScore(String(data.likelihood ?? "MEDIUM"), String(data.impact ?? "MEDIUM")),
                 mitigation: data.mitigation ? String(data.mitigation) : null,
                 status: String(data.status ?? "OPEN"),
-                owner: String(data.owner ?? "Security"),
+                owner: String(data.owner || COMPLIANCE_OWNER),
               },
             });
             return jsonOk({ ok: true, message: `Risk "${title}" updated` });
@@ -1343,10 +1344,10 @@ export async function POST(req: NextRequest, ctx: Ctx) {
                 category: String(data.category ?? "Security"),
                 likelihood: String(data.likelihood ?? "MEDIUM"),
                 impact: String(data.impact ?? "MEDIUM"),
-                score: Number(data.score ?? 9),
+                score: riskScore(String(data.likelihood ?? "MEDIUM"), String(data.impact ?? "MEDIUM")),
                 mitigation: data.mitigation ? String(data.mitigation) : null,
                 status: String(data.status ?? "OPEN"),
-                owner: String(data.owner ?? "Security"),
+                owner: String(data.owner || COMPLIANCE_OWNER),
               },
             });
             return jsonOk({ ok: true, message: `Risk "${title}" created` });
@@ -1366,7 +1367,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
                 description,
                 severity: String(data.severity ?? "SEV3"),
                 status: String(data.status ?? "OPEN"),
-                assignee: String(data.assignee ?? "Security Lead"),
+                assignee: String(data.assignee || COMPLIANCE_OWNER),
               },
             });
             return jsonOk({ ok: true, message: `Incident "${title}" updated` });
@@ -1377,7 +1378,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
                 description,
                 severity: String(data.severity ?? "SEV3"),
                 status: String(data.status ?? "OPEN"),
-                assignee: String(data.assignee ?? "Security Lead"),
+                assignee: String(data.assignee || COMPLIANCE_OWNER),
               },
             });
             return jsonOk({ ok: true, message: `Incident "${title}" logged` });

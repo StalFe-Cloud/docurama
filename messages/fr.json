@@ -26,7 +26,7 @@
     "subtitle": "Le portail d'e-signature d'entreprise avec scellement cryptographique PAdES, horodatage RFC 3161 et piste d'audit vérifiable.",
     "startFree": "Commencer l'essai gratuit",
     "verifyDoc": "Vérifier un document",
-    "caption": "Démonstration de l'espace StålFe de bout en bout : un certificat d'usine envoyé au partenaire de fonderie, signé, scellé et attesté par preuve cryptographique."
+    "caption": "Démonstration de l'espace Docurama de bout en bout : un certificat d'usine envoyé au partenaire de fonderie, signé, scellé et attesté par preuve cryptographique."
   },
   "trust": {
     "summary": "Résidence des données en UE. Processus alignés sur le RGPD et eIDAS, avec des contrôles favorisant la conformité 21 CFR Part 11. Statut public sur docurama.eu/status, sécurité de la plateforme sur docurama.eu/security."

@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 import { useI18n } from "@/lib/i18n";
+import { COMPLIANCE_OWNER, currentQuarter } from "@/lib/compliance-registers";
 type ComplianceDocumentItem = {
   id: string;
   key: string;
@@ -66,7 +67,7 @@ export function AdminCompliance() {
   const [controlDialog, setControlDialog] = useState<{
     open: boolean; id?: string; form: { ref: string; title: string; framework: string; category: string; status: string; owner: string };
   }>({
-    open: false, form: { ref: "", title: "", framework: "SOC 2", category: "Security", status: "IMPLEMENTED", owner: "Security" },
+    open: false, form: { ref: "", title: "", framework: "GDPR", category: "Security", status: "IMPLEMENTED", owner: COMPLIANCE_OWNER },
   });
 
   const [policyDialog, setPolicyDialog] = useState<{
@@ -78,13 +79,13 @@ export function AdminCompliance() {
   const [riskDialog, setRiskDialog] = useState<{
     open: boolean; id?: string; form: { title: string; category: string; likelihood: string; impact: string; status: string; owner: string; mitigation: string };
   }>({
-    open: false, form: { title: "", category: "Security", likelihood: "MEDIUM", impact: "MEDIUM", status: "OPEN", owner: "Security", mitigation: "" },
+    open: false, form: { title: "", category: "Security", likelihood: "MEDIUM", impact: "MEDIUM", status: "OPEN", owner: COMPLIANCE_OWNER, mitigation: "" },
   });
 
   const [incidentDialog, setIncidentDialog] = useState<{
     open: boolean; id?: string; form: { title: string; severity: string; status: string; assignee: string; description: string };
   }>({
-    open: false, form: { title: "", severity: "MEDIUM", status: "OPEN", assignee: "Security Lead", description: "" },
+    open: false, form: { title: "", severity: "MEDIUM", status: "OPEN", assignee: COMPLIANCE_OWNER, description: "" },
   });
 
   const [vendorDialog, setVendorDialog] = useState<{
@@ -102,13 +103,13 @@ export function AdminCompliance() {
   const [changeDialog, setChangeDialog] = useState<{
     open: boolean; form: { title: string; type: string; description: string; requestedBy: string };
   }>({
-    open: false, form: { title: "", type: "STANDARD", description: "", requestedBy: "Security Lead" },
+    open: false, form: { title: "", type: "STANDARD", description: "", requestedBy: COMPLIANCE_OWNER },
   });
 
   const [reviewDialog, setReviewDialog] = useState<{
     open: boolean; form: { quarter: string; reviewer: string; scope: string };
   }>({
-    open: false, form: { quarter: "2026-Q3", reviewer: "Security Lead", scope: "All production access" },
+    open: false, form: { quarter: currentQuarter(), reviewer: COMPLIANCE_OWNER, scope: "Platform admin accounts" },
   });
   const queryClient = useQueryClient();
 
@@ -148,7 +149,7 @@ export function AdminCompliance() {
     <div className="space-y-6">
       <PageHeader
         title={tr("Compliance")}
-        description={tr("SOC 2 / ISO 27001 / GDPR control plane: evidence, retention, legal holds, incidents, risks and recovery drills.")}
+        description={tr("GDPR and eIDAS records, aligned with ISO 27001 (no certification claimed): evidence, retention, legal holds, incidents, risks and restore drills.")}
         actions={
           <div className="flex items-center gap-2">
             <Button
@@ -255,7 +256,7 @@ export function AdminCompliance() {
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
               <div>
                 <CardTitle className="text-base">{tr("Security & Privacy Controls")}</CardTitle>
-                <p className="text-xs text-muted-foreground mt-0.5">{tr("Framework controls mapped across SOC 2, ISO 27001, and GDPR.")}</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{tr("Controls mapped to GDPR, eIDAS and ISO 27001, with their real status.")}</p>
               </div>
               <Button
                 size="sm"
@@ -263,7 +264,7 @@ export function AdminCompliance() {
                 onClick={() => {
                   setControlDialog({
                     open: true,
-                    form: { ref: "", title: "", framework: "SOC 2", category: "Security", status: "IMPLEMENTED", owner: "Security" },
+                    form: { ref: "", title: "", framework: "GDPR", category: "Security", status: "IMPLEMENTED", owner: COMPLIANCE_OWNER },
                   });
                 }}
               >
@@ -436,7 +437,7 @@ export function AdminCompliance() {
                 onClick={() => {
                   setIncidentDialog({
                     open: true,
-                    form: { title: "", severity: "MEDIUM", status: "OPEN", assignee: "Security Lead", description: "" },
+                    form: { title: "", severity: "MEDIUM", status: "OPEN", assignee: COMPLIANCE_OWNER, description: "" },
                   });
                 }}
               >
@@ -502,7 +503,7 @@ export function AdminCompliance() {
               <Button
                 size="sm"
                 className="h-9 gap-1.5"
-                onClick={() => setReviewDialog({ open: true, form: { quarter: "2026-Q3", reviewer: "Security Lead", scope: "All production access" } })}
+                onClick={() => setReviewDialog({ open: true, form: { quarter: currentQuarter(), reviewer: COMPLIANCE_OWNER, scope: "Platform admin accounts" } })}
               >
                 <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Schedule Review")}</Button>
             </CardHeader>
@@ -544,7 +545,7 @@ export function AdminCompliance() {
                 onClick={() => {
                   setRiskDialog({
                     open: true,
-                    form: { title: "", category: "Security", likelihood: "MEDIUM", impact: "MEDIUM", status: "OPEN", owner: "Security", mitigation: "" },
+                    form: { title: "", category: "Security", likelihood: "MEDIUM", impact: "MEDIUM", status: "OPEN", owner: COMPLIANCE_OWNER, mitigation: "" },
                   });
                 }}
               >
@@ -619,7 +620,7 @@ export function AdminCompliance() {
               <Button
                 size="sm"
                 className="h-9 gap-1.5"
-                onClick={() => setChangeDialog({ open: true, form: { title: "", type: "STANDARD", description: "", requestedBy: "Security Lead" } })}
+                onClick={() => setChangeDialog({ open: true, form: { title: "", type: "STANDARD", description: "", requestedBy: COMPLIANCE_OWNER } })}
               >
                 <Plus className="h-4 w-4" aria-hidden />{" "}{tr("Request Change")}</Button>
             </CardHeader>
@@ -1311,7 +1312,7 @@ export function AdminCompliance() {
                 value={riskDialog.form.mitigation}
                 onChange={(e) => setRiskDialog({ ...riskDialog, form: { ...riskDialog.form, mitigation: e.target.value } })}
                 rows={2}
-                placeholder={tr("Automated fallback to local timestamping and B-B signature level")}
+                placeholder={tr("What lowers the likelihood or the impact")}
                 className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background"
               />
             </div>
@@ -1343,7 +1344,7 @@ export function AdminCompliance() {
                 id="vnd-name"
                 value={vendorDialog.form.name}
                 onChange={(e) => setVendorDialog({ ...vendorDialog, form: { ...vendorDialog.form, name: e.target.value } })}
-                placeholder={tr("e.g. Hetzner Online GmbH")}
+                placeholder={tr("e.g. Contabo GmbH")}
                 className="h-10"
               />
             </div>
@@ -1353,7 +1354,7 @@ export function AdminCompliance() {
                 id="vnd-svc"
                 value={vendorDialog.form.service}
                 onChange={(e) => setVendorDialog({ ...vendorDialog, form: { ...vendorDialog.form, service: e.target.value } })}
-                placeholder={tr("Primary infrastructure (eu-west-1)")}
+                placeholder={tr("Hosting of the application and its database")}
                 className="h-10"
               />
             </div>
@@ -1415,7 +1416,7 @@ export function AdminCompliance() {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>{subprocessorDialog.id ? "Edit Subprocessor" : "Add Subprocessor (GDPR Art. 28)"}</DialogTitle>
-            <DialogDescription>{tr("Maintain the public subprocessor register required under GDPR/SOC 2.")}</DialogDescription>
+            <DialogDescription>{tr("Maintain the public subprocessor register required by GDPR Art. 28.")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1.5">
@@ -1424,7 +1425,7 @@ export function AdminCompliance() {
                 id="sub-name"
                 value={subprocessorDialog.form.name}
                 onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, name: e.target.value } })}
-                placeholder={tr("e.g. DigiCert Inc.")}
+                placeholder={tr("e.g. Hostinger")}
                 className="h-10"
               />
             </div>
@@ -1434,7 +1435,7 @@ export function AdminCompliance() {
                 id="sub-purp"
                 value={subprocessorDialog.form.purpose}
                 onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, purpose: e.target.value } })}
-                placeholder={tr("RFC 3161 trusted timestamps")}
+                placeholder={tr("Outgoing and incoming email")}
                 className="h-10"
               />
             </div>
@@ -1445,7 +1446,7 @@ export function AdminCompliance() {
                   id="sub-loc"
                   value={subprocessorDialog.form.location}
                   onChange={(e) => setSubprocessorDialog({ ...subprocessorDialog, form: { ...subprocessorDialog.form, location: e.target.value } })}
-                  placeholder={tr("EU (Germany, France)")}
+                  placeholder={tr("EU data centre")}
                   className="h-10"
                 />
               </div>
@@ -1503,7 +1504,7 @@ export function AdminCompliance() {
                 id="chg-title"
                 value={changeDialog.form.title}
                 onChange={(e) => setChangeDialog({ ...changeDialog, form: { ...changeDialog.form, title: e.target.value } })}
-                placeholder={tr("e.g. Upgrade PostgreSQL engine to 16.2")}
+                placeholder={tr("e.g. Raise the coupon limit to 12 months")}
                 className="h-10"
               />
             </div>
@@ -1570,7 +1571,7 @@ export function AdminCompliance() {
                   id="rev-q"
                   value={reviewDialog.form.quarter}
                   onChange={(e) => setReviewDialog({ ...reviewDialog, form: { ...reviewDialog.form, quarter: e.target.value } })}
-                  placeholder="2026-Q3"
+                  placeholder={currentQuarter()}
                   className="h-10"
                 />
               </div>
@@ -1591,7 +1592,7 @@ export function AdminCompliance() {
                 rows={2}
                 value={reviewDialog.form.scope}
                 onChange={(e) => setReviewDialog({ ...reviewDialog, form: { ...reviewDialog.form, scope: e.target.value } })}
-                placeholder={tr("All platform administrators, database access keys, and production SSH bastions.")}
+                placeholder={tr("Platform admin accounts and SSH access to the server.")}
                 className="flex w-full rounded-md border border-input bg-background p-2.5 text-xs ring-offset-background"
               />
             </div>

@@ -3,7 +3,7 @@
 /**
  * Live bento demo · the documents table.
  *
- * An ambient, cursor-free replay of the StålFe documents workspace: rows
+ * An ambient, cursor-free replay of the Docurama documents workspace: rows
  * land, statuses evolve (draft to sent, partially signed to completed),
  * progress bars fill, a reminder goes out, and evidence digests type
  * themselves in as envelopes seal.
@@ -86,7 +86,7 @@ export function TableDemo() {
     <div ref={viewRef} className="demo-root">
       <DemoCanvas
         w={W} h={H}
-        label="Live view of the StålFe documents workspace: envelopes move from draft to sent to completed, progress bars fill, reminders go out, and evidence digests appear as documents seal."
+        label="Live view of the Docurama documents workspace: envelopes move from draft to sent to completed, progress bars fill, reminders go out, and evidence digests appear as documents seal."
       >
         <div style={{ position: "absolute", inset: 0, background: "#fff", opacity: st.exit ? 0 : 1, transition: "opacity .4s ease" }}>
           {/* Header */}

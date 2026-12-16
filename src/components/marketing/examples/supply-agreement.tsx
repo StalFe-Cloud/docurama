@@ -3,7 +3,7 @@
 /**
  * Live example · Supply agreement from a template.
  *
- * The annual supply agreement is a template in the StålFe workspace. One
+ * The annual supply agreement is a template in the Docurama workspace. One
  * click opens a prefilled envelope (title, both signers, routing), it is
  * sent, both parties sign in sequence, and the sealed copy carries a public
  * verification code.
@@ -215,7 +215,7 @@ export function ExampleSupplyAgreement() {
               <p style={{ position: "absolute", left: 24, top: 128, fontSize: 9.5, fontWeight: 600, color: "#37352f" }}>Recipients (sign in routing order)</p>
               {[
                 { n: "Lars Bergström", e: "lars@nordjarm.example", role: "SIGNER 1" },
-                { n: "Alexandra Fischer", e: "alex@stalfe.example", role: "SIGNER 2" },
+                { n: "Alexandra Fischer", e: "alex@docurama.example", role: "SIGNER 2" },
               ].map((r, i) => (
                 <div
                   key={r.e}

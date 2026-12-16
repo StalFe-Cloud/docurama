@@ -3,8 +3,8 @@
 /**
  * Live example · Mutual NDA.
  *
- * A mutual NDA between StålFe and Gusswerk Rheinland routes through two
- * signers in strict order: StålFe signs first, the turn passes to Gusswerk,
+ * A mutual NDA between Docurama and Gusswerk Rheinland routes through two
+ * signers in strict order: Docurama signs first, the turn passes to Gusswerk,
  * and only then does the envelope complete and seal.
  */
 
@@ -12,7 +12,7 @@ import { PenLine, UserRound } from "lucide-react";
 import {
   Bar, DemoCanvas, DemoChrome, DemoChip, HeroCursor, INK, MUTED, FAINT, HAIR,
   SOFT, EMERALD, EMERALD_SOFT, RoundStamp, SignatureField, SIG_ALEX, SIG_KLAUS,
-  StalfeLetterhead, ToastCard, useExample,
+  DemoLetterhead, ToastCard, useExample,
 } from "../demo-kit";
 
 const W = 1000;
@@ -88,7 +88,7 @@ export function ExampleNda() {
     <div ref={viewRef} className="demo-root">
       <DemoCanvas
         w={W} h={H}
-        label="Live example: a mutual NDA between StålFe and Gusswerk Rheinland routes through two signers in order. StålFe signs first, the turn passes to Gusswerk, and the envelope completes when both parties have signed."
+        label="Live example: a mutual NDA between Docurama and Gusswerk Rheinland routes through two signers in order. Docurama signs first, the turn passes to Gusswerk, and the envelope completes when both parties have signed."
       >
         <div style={{ position: "absolute", inset: 0, background: "#fafaf9" }}>
           <DemoChrome url="app.docurama.eu/documents/DOC-2M4T8K" />
@@ -123,7 +123,7 @@ export function ExampleNda() {
                 </span>
                 <span style={{ minWidth: 0 }}>
                   <span style={{ display: "block", fontSize: 10.5, fontWeight: 600, color: INK }}>Alexandra Fischer</span>
-                  <span style={{ display: "block", fontSize: 8.5, color: FAINT }}>StålFe AB · Quality Manager</span>
+                  <span style={{ display: "block", fontSize: 8.5, color: FAINT }}>Docurama · Quality Manager</span>
                 </span>
               </div>
               <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -181,7 +181,7 @@ export function ExampleNda() {
             <div style={{ position: "absolute", inset: 0, transform: "translate(4px,4px) rotate(.3deg)", background: "#fff", border: `1px solid ${HAIR}`, borderRadius: 6 }} />
             <div style={{ position: "absolute", inset: 0, background: "#fff", border: `1px solid ${HAIR}`, borderRadius: 6, boxShadow: "0 8px 24px -12px rgba(26,26,26,.18)" }}>
               <div style={{ position: "absolute", left: 20, top: 14 }}>
-                <StalfeLetterhead compact />
+                <DemoLetterhead compact />
               </div>
               <div style={{ position: "absolute", right: 20, top: 18, fontSize: 8, color: FAINT, fontFamily: "var(--font-geist-mono), monospace" }}>MUTUAL NDA · 6 PAGES</div>
 
@@ -189,7 +189,7 @@ export function ExampleNda() {
                 MUTUAL NON-DISCLOSURE AGREEMENT
               </p>
               <p style={{ position: "absolute", left: 0, right: 0, top: 74, textAlign: "center", fontSize: 8.5, color: MUTED }}>
-                between StålFe AB and Gusswerk Rheinland GmbH
+                between Docurama and Gusswerk Rheinland GmbH
               </p>
 
               {/* Clause skeleton */}
