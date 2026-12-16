@@ -201,7 +201,7 @@ describe("atomic quota and lifecycle actions", () => {
     expect((await send(f)).status).toBe(200);
     const e = await latestEnvelope(f);
     const reminders = await Promise.all([0, 1].map(() => request("/api/workspace/envelopes", f.token, { op: "remind", id: e.id })));
-    expect(reminders.map((item) => item.status).sort()).toEqual([200, 400]);
+    expect(reminders.map((item) => item.status).sort()).toEqual([200, 429]);
     expect(await direct.mailOutbox.count({ where: { template: "REMINDER", linkUrl: { contains: e.recipients[0].accessToken! } } })).toBe(1);
     expect((await request("/api/workspace/envelopes", f.token, { op: "void", id: e.id, data: { reason: "Fixture cancellation" } })).status).toBe(200);
     expect(await direct.webhookDelivery.count({ where: { endpointId: ep.id, event: "envelope.voided" } })).toBe(1);
